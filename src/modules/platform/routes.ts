@@ -41,13 +41,14 @@ export async function platformRoutes(app: FastifyInstance) {
 
     p.get('/me', async (req) => ({ admin: platformAdmin(req) }));
 
-    p.post('/auth/password', async (req) => {
+    p.post('/auth/password', async (req, reply) => {
       const b = z.object({ current: z.string().min(1).max(200), next: passwordSchema }).parse(req.body);
       const me = platformAdmin(req);
       const a = await pone<any>(`SELECT password_hash FROM platform_admins WHERE id=$1`, [me.id]);
       if (!a || !verifyPassword(b.current, a.password_hash)) throw errors.validation('Current password is wrong', 'كلمة المرور الحالية غير صحيحة');
-      await pq(`UPDATE platform_admins SET password_hash=$2 WHERE id=$1`, [me.id, hashPassword(b.next)]);
+      const r = await pone<any>(`UPDATE platform_admins SET password_hash=$2, session_version=session_version+1 WHERE id=$1 RETURNING session_version`, [me.id, hashPassword(b.next)]);
       await platformAudit({ actor: actorOf(req), action: 'platform.password_changed' });
+      await issuePlatformSession(reply, { id: me.id, sv: r.session_version }); // other sessions end, this one stays
       return { ok: true };
     });
 
