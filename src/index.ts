@@ -21,6 +21,8 @@ import { auditRoutes } from './modules/audit/routes';
 import { overviewRoutes } from './modules/overview/routes';
 import { catalogSetupRoutes } from './modules/catalog/setup-routes';
 import { productRoutes } from './modules/catalog/product-routes';
+import { inventoryRoutes } from './modules/inventory/routes';
+import { inventoryDocRoutes } from './modules/inventory/doc-routes';
 import { seedExistingStores } from './modules/catalog/service';
 import { templateByCode } from './catalog/templates';
 import { mediaServeRoutes } from './modules/media/routes';
@@ -86,6 +88,8 @@ async function main() {
       await store.register(auditRoutes);
       await store.register(catalogSetupRoutes);
       await store.register(productRoutes);
+      await store.register(inventoryRoutes);
+      await store.register(inventoryDocRoutes);
     });
   }, { prefix: '/api/v1' });
   app.all('/api/*', async (_req, reply) => reply.code(404).send({ error: 'not_found', message: 'Unknown API route' }));

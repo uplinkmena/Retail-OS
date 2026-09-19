@@ -36,9 +36,9 @@ async function seed() {
   const p = {};
   await api(p, 'POST', '/api/v1/platform/auth/login', { email: process.env.QA_EMAIL, password: process.env.QA_PASSWORD });
   const stores = [
-    { template: 'SUPERMARKET', name: 'ماركت الياسمين', slug: 'yasmin-market', look: 'wardiya', city: 'القاهرة' },
-    { template: 'FASHION', name: 'بيت الموضة', slug: 'fashion-house', look: 'raff', city: 'الإسكندرية' },
-    { template: 'ROASTERY', name: 'محمصة البركة', slug: 'baraka-roastery', look: 'souq', city: 'المنصورة' },
+    { template: 'SUPERMARKET', name: 'ماركت الياسمين', slug: 'yasmin-market', look: 'wardiya', city: 'القاهرة', warehouses: true, expiry: true },
+    { template: 'FASHION', name: 'بيت الموضة', slug: 'fashion-house', look: 'raff', city: 'الإسكندرية', warehouses: true, expiry: false },
+    { template: 'ROASTERY', name: 'محمصة البركة', slug: 'baraka-roastery', look: 'souq', city: 'المنصورة', warehouses: false, expiry: true },
   ];
   for (const s of stores) {
     const exists = await api(p, 'GET', `/api/v1/platform/slug-check?slug=${s.slug}`);
@@ -54,6 +54,7 @@ async function seed() {
     if (s.template === 'SUPERMARKET') await api(o, 'POST', '/api/v1/branches', { name: 'فرع المعادي', city: 'القاهرة', address: 'شارع 9، المعادي', phone: '0225551111' });
     const meta = await api(o, 'GET', '/api/v1/catalog/meta');
     const piece = meta.units.find((u) => u.code === 'piece').id;
+    const made = [];
     let n = 0;
     for (const [name, price, color] of CATALOG[s.slug]) {
       n++;
@@ -63,9 +64,45 @@ async function seed() {
         const r = await fetch(`${BASE}/api/v1/products/${p.id}/images`, { method: 'POST', headers: { 'Content-Type': 'image/png', Origin: BASE, Cookie: o.c }, body: png(color, [255, 255, 255]) });
         if (!r.ok) throw new Error('image upload ' + r.status);
       }
+      made.push(p);
     }
+    await seedStock(o, s, made, piece);
   }
   return stores;
+}
+
+/** Real stock behind the screens: goods received, a shortage, lots with dates, a transfer on the way and an open count. */
+async function seedStock(o, s, products, piece) {
+  const meta = await api(o, 'GET', '/api/v1/inventory/meta');
+  const wh = meta.warehouses[0].id;
+  const line = (p, qty, cost) => ({ variant_id: p.variants[0].id, qty, unit_cost: cost });
+  await api(o, 'POST', '/api/v1/inventory/adjustments', {
+    warehouse_id: wh, kind: 'opening', reason: 'رصيد أول المدة',
+    lines: products.map((p, i) => line(p, [40, 25, 120, 8, 60, 15, 200, 30][i % 8], Math.round(Number(p.variants[0].price) * 0.78 * 100) / 100)),
+  });
+  // one item runs low and one is written off, so the alerts on the stock page are real
+  await api(o, 'PUT', `/api/v1/inventory/stock/${products[3].variants[0].id}/reorder`, { warehouse_id: wh, reorder_point: 20, reorder_qty: 50 });
+  await api(o, 'PUT', `/api/v1/inventory/stock/${products[1].variants[0].id}/reorder`, { warehouse_id: wh, reorder_point: 30, reorder_qty: 60 });
+  await api(o, 'POST', '/api/v1/inventory/adjustments', { warehouse_id: wh, kind: 'damage', reason: 'اتكسر في العرض', lines: [{ variant_id: products[0].variants[0].id, qty: 3 }] });
+  await api(o, 'POST', '/api/v1/inventory/reservations', { warehouse_id: wh, variant_id: products[2].variants[0].id, qty: 5, customer_label: 'أم محمد — تليفون 0100' });
+
+  if (s.expiry) {
+    const fresh = await api(o, 'POST', '/api/v1/products', { name: 'لبن طازة 1 لتر', base_unit_id: piece, track_expiry: true, variants: [{ price: 42, cost: 33 }] });
+    const soon = new Date(Date.now() + 9 * 86400000).toISOString().slice(0, 10);
+    const later = new Date(Date.now() + 120 * 86400000).toISOString().slice(0, 10);
+    await api(o, 'POST', '/api/v1/inventory/adjustments', { warehouse_id: wh, kind: 'receive', reason: 'فاتورة مورد 1187', lines: [
+      { variant_id: fresh.variants[0].id, qty: 24, unit_cost: 33, batch_no: 'L-2411', expires_on: soon },
+      { variant_id: fresh.variants[0].id, qty: 36, unit_cost: 33.5, batch_no: 'L-2502', expires_on: later },
+    ] });
+  }
+  if (s.warehouses) {
+    const w2 = await api(o, 'POST', '/api/v1/warehouses', { code: 'WH-CENTRAL', name: 'المخزن المركزي', kind: 'central' });
+    await api(o, 'POST', '/api/v1/inventory/adjustments', { warehouse_id: w2.id, kind: 'opening', reason: 'رصيد المخزن المركزي', lines: products.slice(0, 4).map((p, i) => line(p, [90, 140, 60, 75][i], Math.round(Number(p.variants[0].price) * 0.75 * 100) / 100)) });
+    await api(o, 'POST', '/api/v1/inventory/transfers', { from_warehouse_id: w2.id, to_warehouse_id: wh, note: 'تموين الفرع', lines: products.slice(0, 3).map((p, i) => ({ variant_id: p.variants[0].id, qty: [12, 20, 6][i] })), send: true });
+  }
+  const count = await api(o, 'POST', '/api/v1/inventory/counts', { warehouse_id: wh, name: 'جرد نهاية الشهر', scope: 'full' });
+  const sheet = await api(o, 'GET', `/api/v1/inventory/counts/${count.id}?limit=6`);
+  await api(o, 'PUT', `/api/v1/inventory/counts/${count.id}/lines`, { lines: sheet.lines.slice(0, 4).map((l, i) => ({ line_id: l.id, counted: Math.max(0, Number(l.on_hand) + [0, -2, 0, 1][i]) })) });
 }
 /** Latest cookie for a store owner (used to prime the label print page). */
 async function ownerJar(slug) { const o = {}; await api(o, 'POST', '/api/v1/auth/login', { store: slug, username: 'owner', password: PW2 }); return o; }
@@ -115,9 +152,11 @@ async function ownerJar(slug) { const o = {}; await api(o, 'POST', '/api/v1/auth
     const ctx = await browser.createBrowserContext();
     await shot(ctx, `/login?store=${s.slug}`, 390, `${s.look}_login`);
     await login(ctx, `/login?store=${s.slug}`, async (pg) => { await pg.type('input[autocomplete=username]', 'owner'); await pg.type('input[type=password]', PW2); });
-    const pages = [['/', 'home'], ['/products', 'products'], ['/products/new', 'product_new'], ['/catalog', 'catalog'], ['/labels', 'labels'], ['/settings/catalog', 'settings_catalog'], ['/staff', 'staff'], ['/modules', 'modules'], ['/settings/branding', 'branding']];
+    const pages = [['/', 'home'], ['/products', 'products'], ['/products/new', 'product_new'], ['/catalog', 'catalog'], ['/labels', 'labels'], ['/settings/catalog', 'settings_catalog'], ['/staff', 'staff'], ['/modules', 'modules'], ['/settings/branding', 'branding'],
+      ['/stock', 'stock'], ['/stock/moves', 'stock_moves'], ['/stock/adjustments', 'adjustments'], ['/stock/adjustments/new', 'adjustment_new'], ['/stock/counts', 'counts'], ['/settings/inventory', 'settings_inventory'],
+      ...(s.warehouses ? [['/stock/transfers', 'transfers']] : []), ...(s.expiry ? [['/stock/expiry', 'expiry']] : [])];
     for (const [p, n] of pages) await shot(ctx, p, 1440, `${s.look}_${n}`);
-    for (const [p, n] of [['/', 'home'], ['/products', 'products']]) await shot(ctx, p, 390, `${s.look}_${n}`);
+    for (const [p, n] of [['/', 'home'], ['/products', 'products'], ['/stock', 'stock']]) await shot(ctx, p, 390, `${s.look}_${n}`);
     // a product page and the label print sheet (the print sheet is also decoded by a barcode reader afterwards)
     const o = await ownerJar(s.slug);
     const list = await api(o, 'GET', '/api/v1/products?limit=3');

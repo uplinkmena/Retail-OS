@@ -118,6 +118,9 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:var(--s-4) 0}
 .row{display:flex;align-items:center;gap:var(--s-2);flex-wrap:wrap}
 .row.between{justify-content:space-between}
 .hstack{display:flex;align-items:center;gap:var(--s-2)}
+.self-start{align-self:flex-start}
+.unit{margin-inline-start:4px}
+.pm{direction:ltr;unicode-bidi:isolate}
 .grow{flex:1;min-width:0}
 .grid{display:grid;gap:12px}
 .grid.auto-2{grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr))}

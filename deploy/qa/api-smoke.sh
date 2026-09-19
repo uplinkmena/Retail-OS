@@ -14,6 +14,8 @@ req() { local jar=$1 m=$2 p=$3 d=${4:-}; local args=(-s -o $T/body -w '%{http_co
   [ -n "$d" ] && args+=(-H 'Content-Type: application/json' --data "$d"); CODE=$(curl "${args[@]}"); BODY=$(cat $T/body); }
 expect() { [ "$CODE" = "$2" ] && ok "$1 ($CODE)" || bad "$1" "HTTP $CODE $(echo "$BODY" | head -c 200)"; }
 j() { echo "$BODY" | jq -r "$1"; }
+# chk <jq filter> <label> : the filter must be true for the check to pass (numbers come back as strings from pg)
+chk() { echo "$BODY" | jq -e "$1" >/dev/null 2>&1 && ok "$2" || bad "$2" "$(echo "$BODY" | head -c 200)"; }
 
 echo "== platform"
 req p POST /api/v1/platform/auth/login "{\"email\":\"$PE\",\"password\":\"wrong-password\"}"; expect "platform bad password rejected" 401
@@ -167,6 +169,88 @@ CODE=$(curl -s -o $T/body -w '%{http_code}' -b $T/m -X POST "$B/api/v1/products/
 req m GET "/api/v1/products?q=$(python3 -c 'import urllib.parse;print(urllib.parse.quote("سكر"))')"; [ "$(j .total)" -ge 1 ] && ok "imported product searchable" || bad "import search" "$BODY"
 req m GET "/api/v1/catalog/scan?code=$G1"; [ "$(j .unit_price)" = 97 ] && ok "import updated the existing price (97)" || bad "import update" "$BODY"
 CODE=$(curl -s -o $T/body -w '%{http_code}' -b $T/m "$B/api/v1/products/export.csv"); head -c 200 $T/body | grep -q "barcode" && [ "$CODE" = 200 ] && ok "CSV export" || bad "export" "$CODE"
+
+echo "== inventory: balances and the ledger"
+req m GET /api/v1/inventory/meta; expect "inventory meta" 200; WH1=$(j '.warehouses[0].id')
+req m POST /api/v1/warehouses '{"code":"WH-2","name":"مخزن مركزي","kind":"central"}'; expect "create a central warehouse" 201; WH2=$(j .id)
+req c POST /api/v1/inventory/adjustments "{\"warehouse_id\":\"$WH1\",\"kind\":\"receive\",\"lines\":[{\"variant_id\":\"$V1\",\"qty\":5,\"unit_cost\":10}]}"; expect "cashier cannot adjust stock" 403
+req m POST /api/v1/inventory/adjustments "{\"warehouse_id\":\"$WH1\",\"kind\":\"receive\",\"reason\":\"فاتورة مورد QA\",\"lines\":[{\"variant_id\":\"$V1\",\"qty\":20,\"unit_cost\":12}]}"; expect "receive 20 pieces at 12" 201
+req m GET /api/v1/inventory/stock/$V1; chk '[.levels[]|select((.on_hand|tonumber)==20)]|length == 1' "balance is 20"
+chk '[.levels[]|select((.avg_cost//0|tonumber)==12)]|length >= 1' "average cost is 12"
+req m POST /api/v1/inventory/adjustments "{\"warehouse_id\":\"$WH1\",\"kind\":\"receive\",\"lines\":[{\"variant_id\":\"$V1\",\"qty\":20,\"unit_cost\":8}]}"; expect "receive 20 more at 8" 201
+req m GET /api/v1/inventory/stock/$V1; chk '[.levels[]|select((.avg_cost//0|tonumber)==10)]|length >= 1' "weighted average becomes 10"
+req m POST /api/v1/inventory/adjustments "{\"warehouse_id\":\"$WH1\",\"kind\":\"damage\",\"reason\":\"اتكسر في النقل\",\"lines\":[{\"variant_id\":\"$V1\",\"qty\":5}]}"; expect "write off 5 damaged" 201
+chk '.value|tonumber == 50' "damage valued at the average (50)"
+req m POST /api/v1/inventory/adjustments "{\"warehouse_id\":\"$WH1\",\"kind\":\"loss\",\"lines\":[{\"variant_id\":\"$V1\",\"qty\":999}]}"; expect "cannot issue more than is on hand" 409
+req m GET "/api/v1/inventory/moves?variant_id=$V1"; chk '.items[0].balance_after|tonumber == 35' "ledger shows the running balance (35)"
+chk '[.items[]|select(.reason=="damage")]|length == 1' "the damage move is in the ledger"
+req m GET "/api/v1/inventory/stock?state=in&warehouse_id=$WH1"; chk '.items|length >= 1' "stock list filters by warehouse"
+req m PUT /api/v1/inventory/stock/$V1/reorder "{\"warehouse_id\":\"$WH1\",\"reorder_point\":40,\"reorder_qty\":60}"; expect "set a reorder point" 200
+req m GET "/api/v1/inventory/alerts?warehouse_id=$WH1"; chk '.counts.low >= 1' "item below its reorder point shows as running low"
+req m GET "/api/v1/inventory/stock?state=low&warehouse_id=$WH1"; chk '.items|length >= 1' "running-low filter"
+
+echo "== inventory: reservations"
+req m POST /api/v1/inventory/reservations "{\"warehouse_id\":\"$WH1\",\"variant_id\":\"$V1\",\"qty\":5,\"customer_label\":\"أم محمد\"}"; expect "reserve 5 for a customer" 201; RES=$(j .id)
+req m GET "/api/v1/inventory/stock?warehouse_id=$WH1"; chk '[.items[]|select(.reserved|tonumber==5)]|length == 1' "reserved quantity is held"
+chk '[.items[]|select(.available|tonumber==30)]|length == 1' "available drops to 30 while on hand stays 35"
+req m POST /api/v1/inventory/reservations "{\"warehouse_id\":\"$WH1\",\"variant_id\":\"$V1\",\"qty\":999}"; expect "cannot reserve more than is free" 409
+req m DELETE /api/v1/inventory/reservations/$RES; expect "release the reservation" 200
+
+echo "== inventory: transfer between warehouses"
+req m POST /api/v1/inventory/transfers "{\"from_warehouse_id\":\"$WH1\",\"to_warehouse_id\":\"$WH2\",\"lines\":[{\"variant_id\":\"$V1\",\"qty\":10}],\"send\":true}"; expect "send a transfer" 201; TRF=$(j .id)
+req m GET /api/v1/inventory/stock/$V1; chk '[.levels[]|select(.on_hand|tonumber==25)]|length == 1' "source warehouse drops to 25"
+chk '[.levels[]|select(.incoming|tonumber==10)]|length == 1' "destination shows 10 incoming, not on hand"
+req m POST /api/v1/inventory/transfers "{\"from_warehouse_id\":\"$WH1\",\"to_warehouse_id\":\"$WH1\",\"lines\":[{\"variant_id\":\"$V1\",\"qty\":1}]}"; expect "cannot transfer to the same warehouse" 400
+req m GET /api/v1/inventory/transfers/$TRF; TL=$(j '.lines[0].id')
+req m POST /api/v1/inventory/transfers/$TRF/receive "{\"lines\":[{\"line_id\":\"$TL\",\"qty_received\":8}]}"; expect "receive 8 of the 10 sent" 200
+req m GET /api/v1/inventory/stock/$V1; chk '[.levels[]|select(.on_hand|tonumber==8)]|length == 1' "destination receives 8"
+chk '[.levels[]|select(.incoming|tonumber>0)]|length == 0' "nothing stays marked incoming"
+req m GET /api/v1/inventory/transfers/$TRF; chk '(.lines[0].qty_sent|tonumber) - (.lines[0].qty_received|tonumber) == 2' "the 2 that never arrived stay on the line"
+
+echo "== inventory: stock count"
+req m POST /api/v1/inventory/counts "{\"warehouse_id\":\"$WH2\",\"name\":\"جرد QA\",\"scope\":\"full\"}"; expect "open a count" 201; CNT=$(j .id)
+req m POST /api/v1/inventory/counts "{\"warehouse_id\":\"$WH2\",\"scope\":\"full\"}"; expect "only one open count per warehouse" 409
+req m POST /api/v1/inventory/counts/$CNT/scan "{\"code\":\"$G1\",\"qty\":6,\"mode\":\"set\"}"; expect "count by scanning a barcode" 200
+chk '.counted|tonumber == 6' "scan sets the counted quantity"
+req m POST /api/v1/inventory/counts/$CNT/scan '{"code":"96385074","qty":1,"mode":"add"}'; chk '.counted|tonumber == 18' "a carton barcode counts 12 pieces"
+req m POST /api/v1/inventory/counts/$CNT/scan "{\"code\":\"$G1\",\"qty\":7,\"mode\":\"set\"}"; expect "correct the count to 7" 200
+req m POST /api/v1/inventory/counts/$CNT/post; expect "post the count" 200
+chk '.diff_qty|tonumber == -1' "the difference is 8 → 7"
+req m GET /api/v1/inventory/stock/$V1; chk '[.levels[]|select(.on_hand|tonumber==7)]|length == 1' "the shelf now says 7"
+req m GET "/api/v1/inventory/moves?variant_id=$V1&reason=count"; chk '.items|length == 1' "the count wrote one ledger row"
+
+echo "== inventory: batches and expiry"
+req m POST /api/v1/products "{\"name\":\"لبن كامل الدسم\",\"base_unit_id\":\"$PIECE\",\"track_expiry\":true,\"variants\":[{\"price\":40,\"cost\":30,\"barcodes\":[\"5449000000996\"]}]}"; expect "create a product with an expiry date" 201; EV=$(j '.variants[0].id')
+req m POST /api/v1/inventory/adjustments "{\"warehouse_id\":\"$WH1\",\"kind\":\"receive\",\"lines\":[{\"variant_id\":\"$EV\",\"qty\":5,\"unit_cost\":30}]}"; expect "expiry item needs a batch or a date" 400
+req m POST /api/v1/inventory/adjustments "{\"warehouse_id\":\"$WH1\",\"kind\":\"receive\",\"lines\":[{\"variant_id\":\"$EV\",\"qty\":10,\"unit_cost\":30,\"batch_no\":\"L-MAR\",\"expires_on\":\"2027-03-01\"},{\"variant_id\":\"$EV\",\"qty\":10,\"unit_cost\":31,\"batch_no\":\"L-JAN\",\"expires_on\":\"2027-01-01\"}]}"; expect "receive two batches" 201
+req m GET "/api/v1/inventory/batches?state=all"; chk '[.items[]|select(.batch_no=="L-JAN")]|length == 1' "batches are listed"
+req m POST /api/v1/inventory/adjustments "{\"warehouse_id\":\"$WH1\",\"kind\":\"consume\",\"lines\":[{\"variant_id\":\"$EV\",\"qty\":12}]}"; expect "issue 12 pieces" 201
+req m GET "/api/v1/inventory/batches?state=all"; chk '[.items[]|select(.batch_no=="L-JAN")]|length == 0' "FEFO emptied the batch that expires first"
+chk '[.items[]|select(.batch_no=="L-MAR" and (.qty|tonumber)==8)]|length == 1' "the later batch keeps 8"
+req m POST /api/v1/inventory/adjustments "{\"warehouse_id\":\"$WH1\",\"kind\":\"receive\",\"lines\":[{\"variant_id\":\"$EV\",\"qty\":6,\"unit_cost\":30,\"batch_no\":\"L-OLD\",\"expires_on\":\"2020-01-01\"}]}"; expect "receive an already expired batch" 201
+req m GET "/api/v1/inventory/batches?state=expired"; chk '[.items[]|select(.batch_no=="L-OLD")]|length == 1' "expired batches are flagged"; EB=$(j '.items[]|select(.batch_no=="L-OLD").id')
+req m POST /api/v1/inventory/batches/write-off "{\"batch_ids\":[\"$EB\"],\"reason\":\"QA expiry\"}"; expect "write off the expired batch" 200
+chk '.qty|tonumber == 6' "6 pieces written off"
+req m GET "/api/v1/inventory/batches?state=expired"; chk '[.items[]|select(.batch_no=="L-OLD")]|length == 0' "the expired batch is empty afterwards"
+req s GET /api/v1/inventory/stock; expect "a store with no inventory module is refused at the door" 403
+
+echo "== inventory: serials / IMEI"
+mk ELECTRONICS "موبايلات QA" qa-mobiles; expect "create electronics store" 201; EPW=$(j .temp_password)
+req e POST /api/v1/auth/login '{"store":"qa-mobiles","username":"owner","password":"'"$EPW"'"}'; expect "electronics owner login" 200
+req e POST /api/v1/auth/password "{\"current\":\"$EPW\",\"next\":\"Mobiles-Pass-1\"}"; expect "electronics owner sets a password" 200
+req e GET /api/v1/catalog/meta; EPIECE=$(j '.units[]|select(.code=="piece").id')
+req e POST /api/v1/products "{\"name\":\"موبايل QA\",\"base_unit_id\":\"$EPIECE\",\"serial_kind\":\"imei\",\"variants\":[{\"price\":18000,\"cost\":15000}]}"; expect "create a product tracked by IMEI" 201; MV=$(j '.variants[0].id')
+req e GET /api/v1/inventory/meta; EWH=$(j '.warehouses[0].id')
+req e GET /api/v1/inventory/batches; expect "a store that tracks serials but not expiry is refused batches" 403
+req e POST /api/v1/inventory/adjustments "{\"warehouse_id\":\"$EWH\",\"kind\":\"receive\",\"lines\":[{\"variant_id\":\"$MV\",\"qty\":2,\"unit_cost\":15000,\"serials\":[\"356938035643809\",\"356938035643810\"]}]}"; expect "receive two phones by IMEI" 201
+req e GET "/api/v1/inventory/serials?q=356938035643809"; chk '.items[0].status == "in_stock"' "the IMEI is in stock"; SER=$(j '.items[0].id')
+req e POST /api/v1/inventory/adjustments "{\"warehouse_id\":\"$EWH\",\"kind\":\"receive\",\"lines\":[{\"variant_id\":\"$MV\",\"qty\":1,\"unit_cost\":15000,\"serials\":[\"356938035643809\"]}]}"; expect "the same IMEI cannot be received twice" 409
+req e POST /api/v1/inventory/adjustments "{\"warehouse_id\":\"$EWH\",\"kind\":\"receive\",\"lines\":[{\"variant_id\":\"$MV\",\"qty\":2,\"unit_cost\":15000,\"serials\":[\"111111111111111\"]}]}"; expect "quantity must match the number of IMEIs" 400
+req e GET /api/v1/inventory/serials/$SER; chk '.moves|length == 1' "the piece has its own history"
+req e POST /api/v1/inventory/adjustments "{\"warehouse_id\":\"$EWH\",\"kind\":\"damage\",\"reason\":\"وقع من العميل\",\"lines\":[{\"variant_id\":\"$MV\",\"qty\":1,\"serials\":[\"356938035643810\"]}]}"; expect "write off one phone by IMEI" 201
+req e GET "/api/v1/inventory/serials?status=scrapped"; chk '[.items[]|select(.serial=="356938035643810")]|length == 1' "the written-off phone leaves stock"
+req e GET /api/v1/inventory/stock/$MV; chk '[.levels[]|select(.on_hand|tonumber==1)]|length == 1' "one phone left"
+req m GET "/api/v1/inventory/serials?q=356938035643809"; chk '(.items|length) == 0' "another store never sees these IMEIs"
 
 echo "== platform controls"
 req p POST /api/v1/platform/tenants/$MKT/status '{"status":"suspended","reason":"QA suspend test"}'; expect "platform suspends store" 200

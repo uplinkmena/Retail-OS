@@ -63,6 +63,15 @@ const groups = computed(() => [
     { to: '/catalog', label: t('التصنيفات والوحدات'), icon: 'layers', perm: 'product.view' },
     { to: '/labels', label: t('الملصقات والأسعار'), icon: 'barcode', perm: 'product.view', mod: 'labels' },
   ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
+  { label: t('المخزون'), items: [
+    { to: '/stock', label: t('الأرصدة'), icon: 'box', perm: 'inventory.view', mod: 'inventory' },
+    { to: '/stock/adjustments', label: t('التسويات'), icon: 'layers', perm: 'inventory.view', mod: 'inventory' },
+    { to: '/stock/transfers', label: t('التحويلات'), icon: 'truck', perm: 'inventory.view', mod: 'warehouses' },
+    { to: '/stock/counts', label: t('الجرد'), icon: 'clock', perm: 'inventory.count', mod: 'inventory' },
+    { to: '/stock/expiry', label: t('الصلاحية'), icon: 'calendar', perm: 'inventory.view', mod: 'batches_expiry' },
+    { to: '/stock/serials', label: t('السيريال و IMEI'), icon: 'hash', perm: 'inventory.view', mod: 'serials' },
+    { to: '/stock/moves', label: t('دفتر الحركة'), icon: 'activity', perm: 'inventory.view', mod: 'inventory' },
+  ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
   { label: t('الإدارة'), items: [
     { to: '/staff', label: t('الموظفون'), icon: 'users', perm: 'user.view' },
     { to: '/roles', label: t('الأدوار والصلاحيات'), icon: 'shield', perm: 'role.view' },
@@ -72,11 +81,19 @@ const groups = computed(() => [
     { to: '/audit', label: t('سجل التدقيق'), icon: 'activity', perm: 'audit.view' },
   ].filter((i) => !i.perm || can(i.perm)) },
 ]);
-const isOn = (to: string) => (to === '/' ? route.path === '/' : route.path === to || route.path.startsWith(to + '/'));
+/** Only the most specific matching link lights up, so /stock/adjustments does not also highlight /stock. */
+const active = computed(() => {
+  const all = groups.value.flatMap((g) => g.items).map((i) => i.to);
+  const hits = all.filter((to) => (to === '/' ? route.path === '/' : route.path === to || route.path.startsWith(to + '/')));
+  return hits.sort((a, b) => b.length - a.length)[0] || '';
+});
+const isOn = (to: string) => active.value === to;
 const commands = computed(() => [
   { label: t('انتقال'), items: groups.value.flatMap((g) => g.items).map((i) => ({ id: i.to, label: i.label, icon: i.icon, action: () => router.push(i.to) })) },
   { label: t('إجراءات'), items: [
     ...(can('product.manage') ? [{ id: 'new-product', label: t('إضافة صنف'), icon: 'plus', action: () => router.push('/products/new') }] : []),
+    ...(can('inventory.adjust') && hasModule('inventory') ? [{ id: 'receive', label: t('استلام بضاعة'), icon: 'download', action: () => router.push({ path: '/stock/adjustments/new', query: { kind: 'receive' } }) }] : []),
+    ...(can('inventory.count') && hasModule('inventory') ? [{ id: 'new-count', label: t('جرد جديد'), icon: 'clock', action: () => router.push('/stock/counts') }] : []),
     ...(can('user.manage') ? [{ id: 'new-staff', label: t('إضافة موظف'), icon: 'plus', action: () => router.push({ path: '/staff', query: { new: '1' } }) }] : []),
     ...(can('branch.manage') ? [{ id: 'new-branch', label: t('إضافة فرع'), icon: 'plus', action: () => router.push({ path: '/branches', query: { new: '1' } }) }] : []),
     { id: 'password', label: t('تغيير كلمة المرور'), icon: 'lock', action: () => router.push('/account') },

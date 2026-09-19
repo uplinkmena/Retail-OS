@@ -128,6 +128,32 @@
       </template>
     </div>
 
+    <!-- inventory -->
+    <div v-else-if="tab === 'inventory'" class="stack lg settle">
+      <UiSkeleton v-if="!inv" :lines="6" />
+      <template v-else>
+        <section class="panel">
+          <div class="panel-head"><h2>{{ $t('قواعد المخزون') }}</h2></div>
+          <div class="panel-body stack">
+            <UiSwitch v-model="inv.allow_negative" :label="$t('اسمح بالرصيد السالب')" :hint="$t('لو مقفول، النظام بيرفض أي صرف أكتر من الموجود. سيبه مقفول إلا لو بتدخل بياناتك على مراحل.')" />
+            <UiField :label="$t('التسويات من القيمة دي وفوق ({0}) تحتاج موافقة مدير', [currencyLabel(s?.currency)])" :hint="$t('صفر = من غير موافقة خالص. بتتحسب بتكلفة البضاعة، والمدير لازم يكون معاه صلاحية «الموافقة على العمليات الحساسة».')" v-slot="x">
+              <UiInput :id="x.id" v-model.number="inv.approval_value" type="number" min="0" />
+            </UiField>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>{{ $t('التنبيهات') }}</h2></div>
+          <div class="panel-body stack">
+            <div class="form-grid">
+              <UiField :label="$t('«قرب ينتهي» يبدأ قبل الانتهاء بكام يوم')" v-slot="x"><UiInput :id="x.id" v-model.number="inv.near_expiry_days" type="number" min="1" max="365" /></UiField>
+              <UiField :label="$t('الصنف يعتبر راكد لو ماتحركش كام يوم')" v-slot="x"><UiInput :id="x.id" v-model.number="inv.dead_stock_days" type="number" min="7" max="730" /></UiField>
+            </div>
+          </div>
+        </section>
+        <div class="row" v-if="can('settings.manage')"><UiButton variant="primary" :loading="busy" @click="saveInventory">{{ $t('حفظ') }}</UiButton></div>
+      </template>
+    </div>
+
     <!-- tax -->
     <section v-else-if="tab === 'tax'" class="panel settle">
       <div class="panel-head"><h2>{{ $t('الضريبة') }}</h2></div>
@@ -146,7 +172,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import PageHeader from '../../shell/PageHeader.vue';
-import { UiTabs, UiField, UiInput, UiSelect, UiTextarea, UiSwitch, UiButton, UiIcon, UiSkeleton, UiError, toast, confirm } from '../../ui';
+import { UiTabs, UiField, UiInput, UiSelect, UiTextarea, UiSwitch, UiButton, UiIcon, UiSkeleton, UiError, currencyLabel, toast, confirm } from '../../ui';
 import { api, errText } from '../../api';
 import { can, hasModule, loadMe, me } from '../session';
 import ChipsInput from '../components/ChipsInput.vue';
@@ -154,7 +180,7 @@ import { applyTheme, LOOK_DEFAULTS, theme } from '../../theme';
 import { t, L, locale } from '../../i18n';
 
 const route = useRoute(); const router = useRouter();
-const tabs = computed(() => [{ key: 'branding', label: t('الشكل والهوية') }, { key: 'profile', label: t('بيانات المتجر') }, { key: 'localization', label: t('العملة واللغة') }, { key: 'tax', label: t('الضريبة') }, { key: 'catalog', label: t('الكتالوج والباركود') }]);
+const tabs = computed(() => [{ key: 'branding', label: t('الشكل والهوية') }, { key: 'profile', label: t('بيانات المتجر') }, { key: 'localization', label: t('العملة واللغة') }, { key: 'tax', label: t('الضريبة') }, { key: 'catalog', label: t('الكتالوج والباركود') }, ...(hasModule('inventory') ? [{ key: 'inventory', label: t('المخزون') }] : [])]);
 const tab = ref((route.params.section as string) || 'branding');
 watch(tab, (v) => router.replace(`/settings/${v}`));
 const s = ref<any>(null); const loading = ref(true); const error = ref<any>(null); const busy = ref(false); const uploading = ref(false);
@@ -200,6 +226,17 @@ const cf = ref<any>(null); const scaleTest = ref(''); const scaleResult = ref<an
 const scaleOk = computed(() => !!cf.value && cf.value.scale.prefixes.length > 0 && cf.value.scale.prefixes.every((p: string) => /^\d+$/.test(p) && p.length + Number(cf.value.scale.plu_length) + Number(cf.value.scale.value_length) + 1 === 13));
 const slug = (v: string, i: number) => (v.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || `field_${i + 1}`).slice(0, 30);
 watch(tab, async (v) => { if (v === 'catalog' && !cf.value) { const m = await api.get('/api/v1/catalog/meta'); cf.value = { share_global: m.settings.share_global, scale: { ...m.settings.scale }, product_fields: (m.settings.product_fields || []).map((x: any) => ({ ...x, options: x.options || [], key_locked: true })) }; } }, { immediate: true });
+// ---- inventory settings
+const inv = ref<any>(null);
+watch(tab, async (v) => { if (v === 'inventory' && !inv.value) inv.value = { ...(await api.get('/api/v1/inventory/meta')).settings }; }, { immediate: true });
+async function saveInventory() {
+  busy.value = true;
+  try {
+    inv.value = await api.put('/api/v1/inventory/settings', { allow_negative: !!inv.value.allow_negative, approval_value: Number(inv.value.approval_value) || 0, near_expiry_days: Number(inv.value.near_expiry_days), dead_stock_days: Number(inv.value.dead_stock_days) });
+    toast.success(t('تم الحفظ'));
+  } catch (e) { toast.error(errText(e)); } finally { busy.value = false; }
+}
+
 async function saveCatalog() {
   busy.value = true;
   try {
