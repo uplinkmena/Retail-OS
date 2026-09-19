@@ -1,0 +1,111 @@
+/**
+ * Feature modules a store can switch on or off without code changes.
+ * `since` is the roadmap milestone that ships the module (docs/ROADMAP.md). A module whose milestone
+ * has not shipped yet can still be enabled — the choice is stored and takes effect when it ships —
+ * but the UI labels it honestly as "under construction" and nothing pretends it works.
+ */
+export const BUILT_MILESTONE = 1;
+
+export type ModuleDef = { key: string; ar: string; en: string; desc: string; group: string; since: number; core?: boolean; requires?: string[] };
+
+export const MODULE_GROUPS: { key: string; ar: string; en: string }[] = [
+  { key: 'sell', ar: 'البيع', en: 'Selling' },
+  { key: 'stock', ar: 'المنتجات والمخزون', en: 'Products & stock' },
+  { key: 'customers', ar: 'العملاء والولاء', en: 'Customers & loyalty' },
+  { key: 'orders', ar: 'الطلبات والتوصيل', en: 'Orders & delivery' },
+  { key: 'services', ar: 'الخدمات والمواعيد والصيانة', en: 'Services, bookings & repairs' },
+  { key: 'supply', ar: 'الموردون والمشتريات', en: 'Suppliers & purchasing' },
+  { key: 'comms', ar: 'الواتساب والتواصل', en: 'WhatsApp & messaging' },
+  { key: 'org', ar: 'المؤسسة والتحكم', en: 'Organisation & control' },
+  { key: 'intel', ar: 'الذكاء والتحليلات', en: 'Intelligence & analytics' },
+];
+
+export const MODULES: ModuleDef[] = [
+  // selling
+  { key: 'pos', ar: 'نقطة البيع (الكاشير)', en: 'Point of sale', desc: 'بيع سريع بالباركود والبحث واللمس، مرتجعات، تعليق فواتير، إيصال رقمي.', group: 'sell', since: 4 },
+  { key: 'cash_register', ar: 'الخزنة والورديات', en: 'Cash register & shifts', desc: 'رصيد افتتاحي، إيداع وسحب ومصروفات، تقفيل الوردية وفرق الخزنة.', group: 'sell', since: 4, requires: ['pos'] },
+  { key: 'promotions', ar: 'العروض والكوبونات', en: 'Promotions & coupons', desc: 'خصم نسبة أو مبلغ، اشترِ واحصل، باقات، عروض بالوقت أو الفرع، كوبونات.', group: 'sell', since: 7 },
+  { key: 'credit_accounts', ar: 'البيع الآجل (دفتر الشُكك)', en: 'Customer credit book', desc: 'حساب آجل لكل عميل بحد ائتماني وتذكير بالسداد على واتساب ولينك دفع.', group: 'sell', since: 4, requires: ['crm'] },
+  { key: 'installments', ar: 'التقسيط', en: 'Installments', desc: 'خطط أقساط للأجهزة والموبايلات، جدول سداد وتذكير قبل الميعاد وبيانات الضامن.', group: 'sell', since: 7, requires: ['crm'] },
+  { key: 'e_invoice', ar: 'الفاتورة والإيصال الإلكتروني (ETA)', en: 'ETA e-invoice & e-receipt', desc: 'إرسال الفواتير والإيصالات لمنظومة مصلحة الضرائب المصرية.', group: 'sell', since: 12 },
+  { key: 'customer_display', ar: 'شاشة العميل والأجهزة', en: 'Customer display & hardware', desc: 'شاشة للعميل عند الكاشير، طابعات حرارية، درج نقود، أجهزة Sunmi، الموبايل كسكانر.', group: 'sell', since: 4, requires: ['pos'] },
+  { key: 'offline_pos', ar: 'الكاشير بدون إنترنت', en: 'Offline POS', desc: 'البيع يستمر وقت انقطاع الإنترنت ويتزامن بدون تكرار لما يرجع.', group: 'sell', since: 10, requires: ['pos'] },
+  { key: 'kiosk', ar: 'كشك الخدمة الذاتية وفاحص الأسعار', en: 'Self-service kiosk & price checker', desc: 'شاشة يطلب منها العميل أو يعرف السعر بنفسه.', group: 'sell', since: 12 },
+  // products & stock
+  { key: 'catalog', ar: 'المنتجات والخدمات', en: 'Products & services', desc: 'المنتجات والتصنيفات والماركات والوحدات والأسعار والصور المشتركة.', group: 'stock', since: 2, core: true },
+  { key: 'services', ar: 'بيع الخدمات', en: 'Service items', desc: 'خدمات بمدة وسعر وتكلفة وعمولة (قص شعر، صيانة، تركيب…).', group: 'stock', since: 2 },
+  { key: 'variants', ar: 'المقاسات والألوان', en: 'Variants', desc: 'منتج واحد بمقاسات وألوان لكل واحد باركود ومخزون.', group: 'stock', since: 2 },
+  { key: 'weights', ar: 'البيع بالوزن وباركود الميزان', en: 'Weighed items & scale barcodes', desc: 'كجم وجرام، قراءة الوزن والسعر من ملصق الميزان.', group: 'stock', since: 2 },
+  { key: 'labels', ar: 'ملصقات الباركود ولافتات الأسعار', en: 'Barcode labels & shelf tags', desc: 'طباعة ملصقات الباركود، وأي تغيير في السعر يطلّع اللافتة الجديدة.', group: 'stock', since: 2 },
+  { key: 'inventory', ar: 'المخزون', en: 'Inventory', desc: 'دفتر حركة لكل صنف، تسويات، تالف، محجوز، جرد، نواقص وراكد.', group: 'stock', since: 3 },
+  { key: 'warehouses', ar: 'المخازن والتحويلات', en: 'Warehouses & transfers', desc: 'مخازن مركزية وتحويل بين الفروع بمتابعة كاملة.', group: 'stock', since: 3, requires: ['inventory'] },
+  { key: 'batches_expiry', ar: 'التشغيلات والصلاحية', en: 'Batches & expiry', desc: 'رقم التشغيلة وتاريخ الإنتاج والانتهاء، صرف الأقرب انتهاءً، تنبيهات وعروض قرب الانتهاء.', group: 'stock', since: 3, requires: ['inventory'] },
+  { key: 'serials', ar: 'السيريال وIMEI', en: 'Serial numbers & IMEI', desc: 'تتبع كل قطعة برقمها التسلسلي أو IMEI من الشراء للبيع للضمان.', group: 'stock', since: 3, requires: ['inventory'] },
+  // customers
+  { key: 'crm', ar: 'العملاء وملف العميل', en: 'Customers & Customer 360', desc: 'بيانات العميل ومشترياته ومدفوعاته وخط زمني بكل تعاملاته.', group: 'customers', since: 4 },
+  { key: 'loyalty', ar: 'نقاط الولاء والمستويات', en: 'Loyalty points & tiers', desc: 'نقاط على المشتريات ومستويات بأسماء وقواعد تحددها أنت.', group: 'customers', since: 7, requires: ['crm'] },
+  { key: 'rewards', ar: 'المكافآت والمفاجآت', en: 'Rewards & surprises', desc: 'هدايا وخصومات وكوبونات لكل العملاء أو شريحة أو عميل محدد.', group: 'customers', since: 7, requires: ['crm'] },
+  { key: 'referrals', ar: 'برنامج الإحالة', en: 'Referral program', desc: 'كود دعوة لكل عميل، ومكافأة للطرفين بعد أول شراء، مع منع التلاعب.', group: 'customers', since: 7, requires: ['crm'] },
+  { key: 'reviews', ar: 'تقييم المحل والمنتجات', en: 'Ratings & reviews', desc: 'تقييم من 1 لـ 5 للمحل والطلب والمنتج والتوصيل، مع مراجعة قبل النشر.', group: 'customers', since: 7, requires: ['crm'] },
+  { key: 'customer_requests', ar: 'طلبات واقتراحات العملاء', en: 'Customer request centre', desc: 'اقتراحات وشكاوى وطلب منتجات، بحالات ورد من المحل.', group: 'customers', since: 7, requires: ['crm'] },
+  { key: 'back_in_stock', ar: 'بلّغني لما يرجع', en: 'Back-in-stock alerts', desc: 'العميل يطلب إشعار لما منتج ناقص يتوفر، فتوصله رسالة.', group: 'customers', since: 7, requires: ['crm', 'inventory'] },
+  // orders
+  { key: 'online_store', ar: 'الطلب أونلاين وتطبيق العميل', en: 'Online ordering & customer app', desc: 'تطبيق للعميل بهوية محلك: تصفح وسلة وطلب وتتبع ونقاط.', group: 'orders', since: 6, requires: ['crm'] },
+  { key: 'pickup', ar: 'الاستلام من الفرع', en: 'Click & collect', desc: 'العميل يطلب ويستلم من الفرع بكود استلام، وزر «أنا وصلت».', group: 'orders', since: 6, requires: ['online_store'] },
+  { key: 'delivery', ar: 'التوصيل والمناديب', en: 'Delivery & drivers', desc: 'مناطق ورسوم وحد أدنى، توزيع على المناديب، تطبيق المندوب، إثبات التسليم، عهدة الكاش.', group: 'orders', since: 6, requires: ['online_store'] },
+  { key: 'recurring_orders', ar: 'الطلبات المتكررة', en: 'Recurring orders', desc: 'سلة تتكرر أسبوعيًا بتأكيد من العميل على واتساب.', group: 'orders', since: 6, requires: ['online_store'] },
+  { key: 'orchestration', ar: 'توجيه الطلبات بين الفروع', en: 'Order orchestration', desc: 'كل الطلبات في محرك واحد يختار أنسب فرع أو مخزن للتجهيز.', group: 'orders', since: 11, requires: ['inventory'] },
+  { key: 'endless_aisle', ar: 'الرف اللانهائي (Endless Aisle)', en: 'Endless aisle', desc: 'لو الصنف مش موجود في الفرع، الموظف يحجزه أو يحوّله أو يوصّله من فرع تاني.', group: 'orders', since: 11, requires: ['inventory'] },
+  { key: 'mall_mode', ar: 'وضع المول', en: 'Mall mode', desc: 'سلة واحدة من أكثر من محل وتوصيل واحد.', group: 'orders', since: 12 },
+  // services
+  { key: 'appointments', ar: 'المواعيد والحجوزات', en: 'Appointments', desc: 'حجز بخدمة وموظف ووقت، أوقات متاحة محسوبة تلقائيًا، تذكير على واتساب.', group: 'services', since: 9 },
+  { key: 'queue', ar: 'دور الانتظار', en: 'Walk-in queue', desc: 'قائمة انتظار للزبائن بدون حجز ورسالة «دورك قرّب».', group: 'services', since: 9 },
+  { key: 'memberships', ar: 'الاشتراكات والباقات', en: 'Memberships & packages', desc: 'باقات بجلسات أو زيارات أو رصيد، تجديد وإيقاف ومتابعة المتبقي.', group: 'services', since: 9, requires: ['crm'] },
+  { key: 'repairs', ar: 'الصيانة', en: 'Repairs', desc: 'تذكرة صيانة بالجهاز والسيريال/IMEI والتشخيص وموافقة العميل والقطع والحالة.', group: 'services', since: 9, requires: ['crm'] },
+  { key: 'warranty', ar: 'الضمان', en: 'Warranty', desc: 'ضمان رقمي لكل جهاز وتنبيه قبل انتهائه.', group: 'services', since: 9 },
+  { key: 'trade_in', ar: 'شراء المستعمل', en: 'Trade-in', desc: 'شراء أجهزة مستعملة بفحص IMEI وتقييم الحالة.', group: 'services', since: 9 },
+  // supply
+  { key: 'suppliers', ar: 'الموردون', en: 'Suppliers', desc: 'بيانات الموردين ومناديبهم وحساباتهم.', group: 'supply', since: 8 },
+  { key: 'purchasing', ar: 'طلبات الشراء على واتساب', en: 'Purchase requests via WhatsApp', desc: 'طلب مفصل للمورد يوصله واتساب، ورده يتسجل ويتحول لحالة.', group: 'supply', since: 8, requires: ['suppliers'] },
+  { key: 'representatives', ar: 'مناديب المبيعات', en: 'Field representatives', desc: 'مناديب ميدانيين بياخدوا أوردرات من العملاء والمحلات.', group: 'supply', since: 8 },
+  { key: 'wholesale', ar: 'الجملة وقوائم الأسعار', en: 'Wholesale price lists', desc: 'أسعار جملة وقائمة أسعار خاصة لكل عميل.', group: 'supply', since: 8 },
+  // comms
+  { key: 'whatsapp', ar: 'الواتساب', en: 'WhatsApp', desc: 'ربط رقم المحل، قوالب رسائل لكل حدث، إيصالات وتنبيهات ومتابعة العميل.', group: 'comms', since: 5 },
+  { key: 'owner_daily_report', ar: 'تقرير آخر اليوم للمالك', en: 'Owner daily report', desc: 'المبيعات والربح وفرق الخزنة والنواقص على واتساب كل يوم.', group: 'comms', since: 5, requires: ['whatsapp'] },
+  { key: 'chat_ordering', ar: 'الطلب بالشات', en: 'Chat ordering', desc: 'العميل يكتب طلبه على واتساب فيتحول لسلة جاهزة يأكدها بضغطة.', group: 'comms', since: 11, requires: ['whatsapp', 'online_store'] },
+  // organisation
+  { key: 'multi_branch', ar: 'الفروع المتعددة', en: 'Multiple branches', desc: 'أكثر من فرع بموظفين وخزنة ومخزون وتقارير لكل فرع.', group: 'org', since: 1 },
+  { key: 'approvals', ar: 'الموافقات', en: 'Approvals', desc: 'خصم كبير أو مرتجع أو تسوية تحتاج موافقة مدير، مع تسجيل كامل.', group: 'org', since: 4 },
+  { key: 'api_access', ar: 'الربط البرمجي (API)', en: 'API access', desc: 'مفاتيح API وwebhooks للربط مع أنظمة أخرى.', group: 'org', since: 12 },
+  // intelligence
+  { key: 'analytics', ar: 'التحليلات', en: 'Analytics', desc: 'الإيراد والربح ومتوسط الفاتورة وأداء الفروع والموظفين.', group: 'intel', since: 11 },
+  { key: 'smart_alerts', ar: 'التنبيهات الذكية', en: 'Smart alerts', desc: 'تنبيه قبل نفاد الصنف، فرق خزنة، طلبات متأخرة، مورد لم يرد.', group: 'intel', since: 11 },
+  { key: 'automation', ar: 'الأتمتة (لو حصل كذا اعمل كذا)', en: 'Automation rules', desc: 'قواعد تلقائية: عميل غاب 60 يوم ← عرض، اشتراك قرب يخلص ← تذكير.', group: 'intel', since: 11 },
+  { key: 'auto_purchase', ar: 'طلب الشراء التلقائي', en: 'Auto purchasing', desc: 'توقع النفاد وتجهيز طلب للمورد تبعته بضغطة.', group: 'intel', since: 11, requires: ['inventory', 'purchasing'] },
+  { key: 'cashier_risk', ar: 'مؤشر مخاطر الكاشير', en: 'Cashier risk score', desc: 'تنبيه على المرتجعات والحذف والخصومات وفتح الدرج غير الطبيعي.', group: 'intel', since: 11, requires: ['pos'] },
+  { key: 'ai', ar: 'المساعد الذكي', en: 'AI copilot', desc: 'اسأل عن مبيعاتك ومخزونك بالعربي، في حدود صلاحياتك فقط.', group: 'intel', since: 11 },
+  { key: 'photo_entry', ar: 'صوّر وخلّص', en: 'Photo to product / invoice', desc: 'صورة المنتج تقترح اسمه وتصنيفه، وصورة فاتورة المورد تتحول لفاتورة مشتريات.', group: 'intel', since: 11 },
+];
+
+export const MODULE_KEYS = MODULES.map((m) => m.key);
+export const moduleByKey = (k: string) => MODULES.find((m) => m.key === k);
+export const isBuilt = (m: ModuleDef) => m.since <= BUILT_MILESTONE;
+export const CORE_MODULES = MODULES.filter((m) => m.core).map((m) => m.key);
+
+/** Adds every module a selection depends on (transitively) and the core modules. */
+export function withDependencies(keys: string[]): string[] {
+  const out = new Set<string>([...CORE_MODULES]);
+  const visit = (k: string) => {
+    if (out.has(k) && !CORE_MODULES.includes(k)) return;
+    const m = moduleByKey(k);
+    if (!m) return;
+    out.add(k);
+    (m.requires || []).forEach(visit);
+  };
+  keys.forEach(visit);
+  return MODULE_KEYS.filter((k) => out.has(k));
+}
+/** Modules that stop working if `key` is turned off. */
+export function dependentsOf(key: string, enabled: string[]): string[] {
+  return MODULES.filter((m) => enabled.includes(m.key) && (m.requires || []).includes(key)).map((m) => m.key);
+}

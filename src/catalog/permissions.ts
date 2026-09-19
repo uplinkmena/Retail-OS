@@ -1,0 +1,126 @@
+/**
+ * Every permission that exists in Retail OS. Roles store subsets of these keys.
+ * Server routes check them with need(); the UI only hides what the server would refuse anyway.
+ */
+export const PERMISSION_GROUPS = [
+  { key: 'settings', ar: 'الإعدادات والهوية', en: 'Settings & branding', perms: [
+    ['settings.view', 'عرض إعدادات المتجر', 'View store settings'],
+    ['settings.manage', 'تعديل بيانات المتجر والهوية والضرائب', 'Edit store profile, branding and tax'],
+    ['modules.manage', 'تفعيل وإيقاف خصائص النظام', 'Turn features on and off'],
+  ] },
+  { key: 'branches', ar: 'الفروع والمخازن', en: 'Branches & warehouses', perms: [
+    ['branch.view', 'عرض الفروع والمخازن', 'View branches and warehouses'],
+    ['branch.manage', 'إضافة وتعديل الفروع والمخازن', 'Manage branches and warehouses'],
+  ] },
+  { key: 'staff', ar: 'الموظفون والصلاحيات', en: 'Staff & roles', perms: [
+    ['user.view', 'عرض الموظفين', 'View staff'],
+    ['user.manage', 'إضافة وتعديل وإيقاف الموظفين', 'Add, edit and deactivate staff'],
+    ['user.password', 'تعيين كلمة مرور جديدة لموظف', 'Reset staff passwords'],
+    ['role.view', 'عرض الأدوار', 'View roles'],
+    ['role.manage', 'إنشاء وتعديل الأدوار والصلاحيات', 'Create and edit roles'],
+  ] },
+  { key: 'audit', ar: 'سجل التدقيق', en: 'Audit log', perms: [
+    ['audit.view', 'عرض سجل التدقيق', 'View audit log'],
+    ['audit.export', 'تصدير سجل التدقيق', 'Export audit log'],
+  ] },
+  { key: 'catalog', ar: 'المنتجات والخدمات', en: 'Products & services', perms: [
+    ['product.view', 'عرض المنتجات والخدمات', 'View products and services'],
+    ['product.manage', 'إضافة وتعديل المنتجات والخدمات', 'Manage products and services'],
+    ['product.price', 'تعديل الأسعار', 'Change prices'],
+    ['product.cost', 'رؤية سعر التكلفة والربح', 'See cost and margin'],
+    ['media.manage', 'رفع صور المنتجات', 'Upload product photos'],
+  ] },
+  { key: 'inventory', ar: 'المخزون', en: 'Inventory', perms: [
+    ['inventory.view', 'عرض المخزون', 'View stock'],
+    ['inventory.adjust', 'تسوية المخزون والتالف', 'Adjust stock and write off damage'],
+    ['inventory.transfer', 'تحويل بين الفروع والمخازن', 'Transfer between locations'],
+    ['inventory.count', 'الجرد', 'Stock counts'],
+  ] },
+  { key: 'pos', ar: 'الكاشير', en: 'Point of sale', perms: [
+    ['pos.sell', 'البيع من الكاشير', 'Sell at the POS'],
+    ['pos.discount', 'خصم في حدود المسموح', 'Discount within the limit'],
+    ['pos.discount_override', 'خصم فوق الحد المسموح', 'Discount above the limit'],
+    ['pos.price_override', 'تغيير السعر وقت البيع', 'Override a price at sale'],
+    ['pos.return', 'المرتجعات والاستبدال', 'Returns and exchanges'],
+    ['pos.void', 'إلغاء فاتورة', 'Void an invoice'],
+    ['pos.reprint', 'إعادة طباعة فاتورة', 'Reprint a receipt'],
+  ] },
+  { key: 'cash', ar: 'الخزنة', en: 'Cash', perms: [
+    ['cash.shift', 'فتح وتقفيل الوردية', 'Open and close a shift'],
+    ['cash.move', 'إيداع وسحب ومصروفات', 'Cash in, cash out and expenses'],
+    ['cash.view_all', 'رؤية ورديات كل الموظفين', 'See every shift'],
+  ] },
+  { key: 'customers', ar: 'العملاء', en: 'Customers', perms: [
+    ['customer.view', 'عرض العملاء', 'View customers'],
+    ['customer.manage', 'إضافة وتعديل العملاء', 'Manage customers'],
+    ['customer.credit', 'البيع الآجل وحدود الائتمان', 'Credit sales and limits'],
+    ['customer.export', 'تصدير بيانات العملاء', 'Export customers'],
+  ] },
+  { key: 'loyalty', ar: 'الولاء والمكافآت', en: 'Loyalty & rewards', perms: [
+    ['loyalty.manage', 'إعداد برنامج الولاء', 'Configure loyalty'],
+    ['rewards.send', 'إرسال مكافآت وهدايا', 'Send rewards'],
+    ['referral.manage', 'إدارة الإحالات', 'Manage referrals'],
+    ['membership.manage', 'الاشتراكات والباقات', 'Memberships and packages'],
+    ['review.moderate', 'مراجعة ونشر التقييمات', 'Moderate reviews'],
+    ['request.manage', 'الرد على طلبات واقتراحات العملاء', 'Handle customer requests'],
+  ] },
+  { key: 'orders', ar: 'الطلبات والتوصيل', en: 'Orders & delivery', perms: [
+    ['order.view', 'عرض الطلبات', 'View orders'],
+    ['order.manage', 'تأكيد وتجهيز الطلبات', 'Confirm and prepare orders'],
+    ['order.cancel', 'إلغاء الطلبات', 'Cancel orders'],
+    ['delivery.assign', 'توزيع الطلبات على المناديب', 'Assign deliveries'],
+    ['delivery.perform', 'تنفيذ التوصيل (المندوب)', 'Carry out deliveries (driver)'],
+  ] },
+  { key: 'messaging', ar: 'الواتساب والإشعارات', en: 'WhatsApp & notifications', perms: [
+    ['whatsapp.manage', 'ربط وإعداد الواتساب', 'Connect and configure WhatsApp'],
+    ['template.manage', 'تعديل قوالب الرسائل', 'Edit message templates'],
+    ['campaign.send', 'إرسال حملات ورسائل جماعية', 'Send campaigns'],
+  ] },
+  { key: 'suppliers', ar: 'الموردون والمشتريات', en: 'Suppliers & purchasing', perms: [
+    ['supplier.view', 'عرض الموردين', 'View suppliers'],
+    ['supplier.manage', 'إدارة الموردين والمناديب', 'Manage suppliers and reps'],
+    ['purchase.request', 'إنشاء طلبات شراء', 'Create purchase requests'],
+    ['purchase.approve', 'اعتماد طلبات الشراء', 'Approve purchase requests'],
+  ] },
+  { key: 'services', ar: 'المواعيد والصيانة', en: 'Appointments & repairs', perms: [
+    ['appointment.view', 'عرض المواعيد', 'View appointments'],
+    ['appointment.manage', 'حجز وتعديل المواعيد', 'Book and edit appointments'],
+    ['repair.view', 'عرض تذاكر الصيانة', 'View repair tickets'],
+    ['repair.manage', 'إدارة الصيانة والتشخيص', 'Manage repairs and diagnosis'],
+    ['warranty.manage', 'إدارة الضمانات', 'Manage warranties'],
+  ] },
+  { key: 'insight', ar: 'التقارير والتنبيهات', en: 'Reports & alerts', perms: [
+    ['report.view', 'عرض التقارير التشغيلية', 'View operational reports'],
+    ['report.financial', 'عرض الأرباح والتقارير المالية', 'View profit and financial reports'],
+    ['report.export', 'تصدير التقارير', 'Export reports'],
+    ['alert.view', 'استلام التنبيهات الذكية', 'Receive smart alerts'],
+    ['automation.manage', 'إعداد الأتمتة وقواعد التنبيه', 'Configure automation and alert rules'],
+    ['approval.decide', 'الموافقة على العمليات الحساسة', 'Approve sensitive actions'],
+    ['ai.use', 'استخدام المساعد الذكي', 'Use the AI assistant'],
+  ] },
+] as const;
+
+type Group = (typeof PERMISSION_GROUPS)[number];
+export type Permission = Group['perms'][number][0];
+export const PERMISSIONS: Permission[] = PERMISSION_GROUPS.flatMap((g) => g.perms.map((p) => p[0])) as Permission[];
+export const isPermission = (p: string): p is Permission => (PERMISSIONS as string[]).includes(p);
+
+const ALL = PERMISSIONS;
+const without = (prefixes: string[], list: Permission[] = ALL) => list.filter((p) => !prefixes.some((x) => p === x || p.startsWith(x)));
+const only = (...keys: string[]) => ALL.filter((p) => keys.some((k) => p === k || (k.endsWith('.') && p.startsWith(k))));
+
+/** Default roles a template can seed into a new store. Owners can edit every role except `owner`. */
+export const ROLE_PRESETS: Record<string, { ar: string; en: string; perms: Permission[] }> = {
+  owner: { ar: 'المالك', en: 'Owner', perms: ALL },
+  manager: { ar: 'مدير', en: 'Manager', perms: without(['modules.manage', 'role.manage', 'audit.export']) },
+  branch_manager: { ar: 'مدير فرع', en: 'Branch manager', perms: only('settings.view', 'branch.view', 'user.view', 'user.password', 'role.view', 'audit.view', 'product.', 'media.manage', 'inventory.', 'pos.', 'cash.', 'customer.view', 'customer.manage', 'customer.credit', 'review.moderate', 'request.manage', 'order.', 'delivery.assign', 'supplier.view', 'purchase.request', 'appointment.', 'repair.', 'warranty.manage', 'report.view', 'alert.view', 'approval.decide') },
+  cashier: { ar: 'كاشير', en: 'Cashier', perms: only('product.view', 'media.manage', 'inventory.view', 'pos.sell', 'pos.discount', 'pos.reprint', 'cash.shift', 'customer.view', 'customer.manage', 'order.view', 'order.manage', 'appointment.view') },
+  sales: { ar: 'مبيعات', en: 'Sales', perms: only('product.view', 'media.manage', 'inventory.view', 'pos.sell', 'pos.discount', 'customer.view', 'customer.manage', 'order.view', 'order.manage', 'appointment.view', 'appointment.manage') },
+  inventory_manager: { ar: 'مسؤول مخزن', en: 'Inventory manager', perms: only('branch.view', 'product.view', 'product.manage', 'product.cost', 'media.manage', 'inventory.', 'supplier.view', 'supplier.manage', 'purchase.request', 'report.view', 'alert.view') },
+  accountant: { ar: 'محاسب', en: 'Accountant', perms: only('settings.view', 'branch.view', 'audit.view', 'product.view', 'product.cost', 'inventory.view', 'cash.view_all', 'customer.view', 'customer.credit', 'supplier.view', 'purchase.approve', 'report.', 'order.view') },
+  technician: { ar: 'فني صيانة', en: 'Technician', perms: only('product.view', 'inventory.view', 'customer.view', 'repair.view', 'repair.manage', 'warranty.manage', 'appointment.view') },
+  stylist: { ar: 'مصفف / حلاق', en: 'Stylist / barber', perms: only('product.view', 'customer.view', 'appointment.view', 'appointment.manage', 'pos.sell') },
+  delivery_agent: { ar: 'مندوب توصيل', en: 'Delivery agent', perms: only('order.view', 'delivery.perform') },
+  representative: { ar: 'مندوب مبيعات', en: 'Sales representative', perms: only('product.view', 'inventory.view', 'customer.view', 'customer.manage', 'order.view', 'order.manage', 'supplier.view', 'purchase.request') },
+  support_agent: { ar: 'خدمة عملاء', en: 'Support agent', perms: only('customer.view', 'customer.manage', 'order.view', 'review.moderate', 'request.manage', 'repair.view', 'appointment.view', 'appointment.manage') },
+};

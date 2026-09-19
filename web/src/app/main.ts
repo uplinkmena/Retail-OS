@@ -1,0 +1,60 @@
+import { createApp } from 'vue';
+import { createRouter, createWebHistory } from 'vue-router';
+import { t } from '../i18n';
+import '../ui/tokens.css';
+import App from './App.vue';
+import { setAuthHandlers } from '../api';
+import { bootTheme } from '../theme';
+import { me, loadMe } from './session';
+import { platformMe, loadPlatformMe } from '../platform/session';
+
+bootTheme();
+
+const routes = [
+  // store back office
+  { path: '/login', component: () => import('./views/Login.vue'), meta: { public: true } },
+  { path: '/', component: () => import('./views/Overview.vue') },
+  { path: '/staff', component: () => import('./views/Staff.vue') },
+  { path: '/roles', component: () => import('./views/Roles.vue') },
+  { path: '/branches', component: () => import('./views/Branches.vue') },
+  { path: '/modules', component: () => import('./views/Modules.vue') },
+  { path: '/settings/:section?', component: () => import('./views/Settings.vue') },
+  { path: '/audit', component: () => import('./views/Audit.vue') },
+  { path: '/account', component: () => import('./views/Account.vue'), meta: { allowPending: true } },
+  // UPLINK platform console
+  { path: '/platform/login', component: () => import('../platform/views/PlatformLogin.vue'), meta: { public: true, platform: true } },
+  { path: '/platform', component: () => import('../platform/views/PlatformOverview.vue'), meta: { platform: true } },
+  { path: '/platform/stores', component: () => import('../platform/views/Stores.vue'), meta: { platform: true } },
+  { path: '/platform/stores/new', component: () => import('../platform/views/NewStore.vue'), meta: { platform: true } },
+  { path: '/platform/stores/:id', component: () => import('../platform/views/StoreDetail.vue'), meta: { platform: true } },
+  { path: '/platform/catalog', component: () => import('../platform/views/Catalog.vue'), meta: { platform: true } },
+  { path: '/platform/audit', component: () => import('../platform/views/PlatformAudit.vue'), meta: { platform: true } },
+  { path: '/platform/:pathMatch(.*)*', redirect: '/platform' },
+  { path: '/:pathMatch(.*)*', redirect: '/' },
+];
+const router = createRouter({ history: createWebHistory('/'), routes, scrollBehavior: () => ({ top: 0 }) });
+
+router.beforeEach(async (to) => {
+  if (to.meta.public) return true;
+  if (to.meta.platform) {
+    if (platformMe.value) return true;
+    await loadPlatformMe();
+    return platformMe.value ? true : { path: '/platform/login', query: to.fullPath !== '/platform' ? { next: to.fullPath } : {} };
+  }
+  if (!me.value) await loadMe();
+  if (!me.value) return { path: '/login', query: to.fullPath !== '/' ? { next: to.fullPath } : {} };
+  if (me.value.user.must_change_password && !to.meta.allowPending) return { path: '/account', query: { force: '1' } };
+  return true;
+});
+setAuthHandlers({
+  unauthorized: (url) => {
+    const platform = url.includes('/api/v1/platform/');
+    if (platform) { platformMe.value = null; if (!location.pathname.startsWith('/platform/login')) router.push({ path: '/platform/login', query: { expired: '1' } }); }
+    else { me.value = null; if (!location.pathname.startsWith('/login')) router.push({ path: '/login', query: { expired: '1' } }); }
+  },
+  passwordChange: () => router.push({ path: '/account', query: { force: '1' } }),
+});
+
+const app = createApp(App);
+app.config.globalProperties.$t = t;
+app.use(router).mount('#app');

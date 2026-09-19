@@ -1,0 +1,132 @@
+<template>
+  <div class="shell" :class="{ 'nav-open': navOpen }">
+    <aside class="side" :aria-label="$t('القائمة الرئيسية')">
+      <router-link to="/" class="side-brand" @click="navOpen = false">
+        <img v-if="logo" :src="logo" alt="" class="side-logo" />
+        <span v-else class="side-mono" aria-hidden="true">{{ monogram }}</span>
+        <span class="side-brand-text"><strong class="truncate">{{ me?.tenant.name }}</strong><span class="caption t-3 truncate">{{ me?.tenant.template_name }}</span></span>
+      </router-link>
+      <nav class="side-nav">
+        <template v-for="g in groups" :key="g.label">
+          <div v-if="g.items.length" class="side-group">{{ g.label }}</div>
+          <router-link v-for="it in g.items" :key="it.to" :to="it.to" class="side-link" :class="{ on: isOn(it.to) }" @click="navOpen = false">
+            <UiIcon :name="it.icon" :size="18" /><span>{{ it.label }}</span>
+          </router-link>
+        </template>
+      </nav>
+      <div class="side-foot">
+        <router-link to="/account" class="side-user" @click="navOpen = false">
+          <span class="side-avatar" aria-hidden="true">{{ initials }}</span>
+          <span class="side-user-text"><strong class="truncate">{{ me?.user.name }}</strong><span class="caption t-3 truncate">{{ roleNames }}</span></span>
+        </router-link>
+        <button class="side-icon-btn" type="button" :aria-label="$t('تسجيل الخروج')" :title="$t('تسجيل الخروج')" @click="logout"><UiIcon name="logout" :size="18" /></button>
+      </div>
+    </aside>
+    <div class="side-scrim" @click="navOpen = false"></div>
+
+    <div class="main">
+      <header class="top">
+        <button class="side-icon-btn menu-btn" type="button" :aria-label="$t('القائمة')" @click="navOpen = true"><UiIcon name="menu" :size="20" /></button>
+        <button class="top-search" type="button" @click="cmdOpen = true"><UiIcon name="search" :size="16" /><span>{{ $t('ابحث أو انتقل…') }}</span><kbd>Ctrl K</kbd></button>
+        <div class="grow"></div>
+        <span v-if="branchLabel" class="top-chip" :title="$t('الفروع المتاحة لك')"><UiIcon name="pin" :size="14" />{{ branchLabel }}</span>
+        <button class="side-icon-btn" type="button" :aria-label="$t('تبديل الوضع الفاتح والداكن')" :title="modeTitle" @click="cycleMode"><UiIcon :name="theme.resolved === 'dark' ? 'moon' : 'sun'" :size="18" /></button>
+      </header>
+      <main class="content" id="main"><slot /></main>
+      <footer class="foot caption t-3"><span>UPLINK Retail OS</span><span class="num ltr">v{{ me?.version }}</span></footer>
+    </div>
+    <UiCommand :open="cmdOpen" :commands="commands" @close="cmdOpen = false" />
+  </div>
+</template>
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { UiIcon, UiCommand } from '../ui';
+import { api } from '../api';
+import { me, can } from '../app/session';
+import { theme, applyTheme } from '../theme';
+import { t } from '../i18n';
+
+const route = useRoute(); const router = useRouter();
+const navOpen = ref(false); const cmdOpen = ref(false);
+const logo = computed(() => me.value?.tenant.branding?.logo_url);
+const monogram = computed(() => (me.value?.tenant.name || 'U').trim().charAt(0));
+const initials = computed(() => (me.value?.user.name || '').split(/\s+/).slice(0, 2).map((w: string) => w.charAt(0)).join(''));
+const roleNames = computed(() => (me.value?.user.roles || []).map((r: any) => r.name).join('، '));
+const branchLabel = computed(() => { const b = me.value?.branches || []; if (me.value?.user.all_branches) return b.length > 1 ? t('كل الفروع ({0})', [b.length]) : b[0]?.name; return b.map((x: any) => x.name).join('، '); });
+
+const groups = computed(() => [
+  { label: t('المتجر'), items: [
+    { to: '/', label: t('الرئيسية'), icon: 'home' },
+  ] },
+  { label: t('الإدارة'), items: [
+    { to: '/staff', label: t('الموظفون'), icon: 'users', perm: 'user.view' },
+    { to: '/roles', label: t('الأدوار والصلاحيات'), icon: 'shield', perm: 'role.view' },
+    { to: '/branches', label: t('الفروع والمخازن'), icon: 'store', perm: 'branch.view' },
+    { to: '/modules', label: t('خصائص النظام'), icon: 'modules', perm: 'settings.view' },
+    { to: '/settings', label: t('الإعدادات والهوية'), icon: 'settings', perm: 'settings.view' },
+    { to: '/audit', label: t('سجل التدقيق'), icon: 'activity', perm: 'audit.view' },
+  ].filter((i) => !i.perm || can(i.perm)) },
+]);
+const isOn = (to: string) => (to === '/' ? route.path === '/' : route.path.startsWith(to));
+const commands = computed(() => [
+  { label: t('انتقال'), items: groups.value.flatMap((g) => g.items).map((i) => ({ id: i.to, label: i.label, icon: i.icon, action: () => router.push(i.to) })) },
+  { label: t('إجراءات'), items: [
+    ...(can('user.manage') ? [{ id: 'new-staff', label: t('إضافة موظف'), icon: 'plus', action: () => router.push({ path: '/staff', query: { new: '1' } }) }] : []),
+    ...(can('branch.manage') ? [{ id: 'new-branch', label: t('إضافة فرع'), icon: 'plus', action: () => router.push({ path: '/branches', query: { new: '1' } }) }] : []),
+    { id: 'password', label: t('تغيير كلمة المرور'), icon: 'lock', action: () => router.push('/account') },
+    { id: 'logout', label: t('تسجيل الخروج'), icon: 'logout', action: logout },
+  ] },
+]);
+const modeTitle = computed(() => ({ light: t('الوضع: فاتح'), dark: t('الوضع: داكن'), auto: t('الوضع: حسب الجهاز') } as any)[theme.mode]);
+async function cycleMode() {
+  const next = theme.mode === 'light' ? 'dark' : theme.mode === 'dark' ? 'auto' : 'light';
+  applyTheme({ mode: next });
+  api.put('/api/v1/me/preferences', { mode: next }).catch(() => undefined);
+}
+async function logout() { await api.post('/api/v1/auth/logout').catch(() => undefined); me.value = null; router.push('/login'); }
+const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); cmdOpen.value = true; } };
+onMounted(() => document.addEventListener('keydown', onKey));
+onUnmounted(() => document.removeEventListener('keydown', onKey));
+</script>
+<style>
+.shell{display:flex;min-height:100vh}
+.side{position:sticky;top:0;height:100vh;width:var(--side-w);flex:none;display:flex;flex-direction:column;background:var(--tile);border-inline-end:1px solid var(--line);z-index:var(--z-drawer)}
+.side-brand{display:flex;align-items:center;gap:12px;padding:16px;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none!important}
+.side-logo{width:40px;height:40px;border-radius:var(--r-2);object-fit:contain;background:var(--tile-2)}
+.side-mono{width:40px;height:40px;flex:none;border-radius:var(--r-2);display:grid;place-items:center;background:var(--brand);color:var(--brand-ink);font-family:var(--display);font-weight:700;font-size:19px}
+.side-brand-text{display:flex;flex-direction:column;min-width:0;line-height:1.35}
+.side-nav{flex:1;overflow:auto;padding:10px 10px 16px;display:flex;flex-direction:column;gap:2px}
+.side-group{padding:14px 10px 6px;font-size:11.5px;font-weight:600;color:var(--ink-3);letter-spacing:.02em}
+.side-link{display:flex;align-items:center;gap:12px;height:42px;padding:0 12px;border-radius:var(--r-2);color:var(--ink-2);font-size:var(--fs-sm);font-weight:500;text-decoration:none!important;transition:background var(--t-fast),color var(--t-fast)}
+.side-link:hover{background:var(--tile-2);color:var(--ink)}
+.side-link.on{background:var(--brand-soft);color:var(--ink);font-weight:600}
+.side-link.on .ui-icon{color:var(--brand-text)}
+.side-foot{display:flex;align-items:center;gap:6px;padding:10px;border-top:1px solid var(--line)}
+.side-user{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:6px;border-radius:var(--r-2);color:var(--ink);text-decoration:none!important}
+.side-user:hover{background:var(--tile-2)}
+.side-avatar{width:34px;height:34px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--tile-3);font-weight:700;font-size:13px}
+.side-user-text{display:flex;flex-direction:column;min-width:0;line-height:1.3;font-size:var(--fs-sm)}
+.side-icon-btn{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:var(--r-2);color:var(--ink-2)}
+.side-icon-btn:hover{background:var(--tile-2);color:var(--ink)}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.top{position:sticky;top:0;z-index:var(--z-sticky);height:var(--head-h);display:flex;align-items:center;gap:10px;padding:0 var(--gutter);background:color-mix(in srgb,var(--ground) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.top-search{display:flex;align-items:center;gap:10px;height:38px;min-width:min(340px,100%);padding:0 12px;border:1px solid var(--line);border-radius:var(--r-2);background:var(--tile);color:var(--ink-3);font-size:var(--fs-sm)}
+.top-search:hover{border-color:var(--line-strong)}
+.top-search kbd{margin-inline-start:auto}
+.top-chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:var(--r-pill);background:var(--tile-2);color:var(--ink-2);font-size:var(--fs-caption);max-width:260px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.content{flex:1;width:100%;max-width:var(--content-max);margin:0 auto;padding:24px var(--gutter) 40px}
+.foot{display:flex;justify-content:space-between;gap:12px;padding:14px var(--gutter);border-top:1px solid var(--line)}
+.menu-btn{display:none}
+.side-scrim{display:none}
+@media (max-width:900px){
+  .side{position:fixed;inset-block:0;inset-inline-start:0;transform:translateX(100%);transition:transform var(--t-base) var(--ease);box-shadow:var(--shadow-pop)}
+  [dir="ltr"] .side{transform:translateX(-100%)}
+  .shell.nav-open .side{transform:none}
+  .shell.nav-open .side-scrim{display:block;position:fixed;inset:0;background:var(--scrim);z-index:calc(var(--z-drawer) - 1)}
+  .menu-btn{display:grid}
+  .top-search{min-width:0;flex:1}
+  .top-search span,.top-search kbd{display:none}
+  .top-chip{display:none}
+}
+</style>

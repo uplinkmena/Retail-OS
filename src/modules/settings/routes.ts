@@ -1,0 +1,85 @@
+import { FastifyInstance, FastifyRequest } from 'fastify';
+import { z } from 'zod';
+import { row, withTenant } from '../../platform/db';
+import { auditIn, snapshot } from '../../platform/audit';
+import { actorOf, hexColor, optText, phone } from '../../platform/http';
+import { need, tenant, staff } from '../../platform/auth';
+import { errors } from '../../platform/errors';
+import { IMAGE_TYPES, MAX_IMAGE_BYTES, mediaUrl, storeImage } from '../../platform/media';
+import { LOOK_KEYS, LOOKS } from '../../catalog/themes';
+import { templateByCode } from '../../catalog/templates';
+
+const PROFILE_COLS = 'name, legal_name, tax_number, commercial_register, phone, email, website, city, address, currency, timezone, locale, country';
+
+async function load(tenantId: string) {
+  return withTenant(tenantId, (c) => row<any>(c, `SELECT id, code, slug, business_template, ${PROFILE_COLS}, branding, settings, created_at FROM tenants WHERE id=$1`, [tenantId]));
+}
+function view(t: any) {
+  const tpl = templateByCode(t.business_template);
+  return { ...t, template_name: tpl?.ar ?? t.business_template, branding: { ...t.branding, logo_url: mediaUrl(t.branding?.logo_media_id, 'md') }, looks: LOOKS };
+}
+
+/** Updates a JSON column key-by-key inside one store transaction, auditing the before/after. */
+async function patchStore(req: FastifyRequest, action: string, apply: (cur: any) => { sql: string; params: any[] }, pick: (t: any) => any) {
+  const t = tenant(req);
+  return withTenant(t.id, async (c) => {
+    const cur = await row<any>(c, `SELECT ${PROFILE_COLS}, branding, settings FROM tenants WHERE id=$1 FOR UPDATE`, [t.id]);
+    const { sql, params } = apply(cur);
+    const next = await row<any>(c, `UPDATE tenants SET ${sql} WHERE id=$1 RETURNING ${PROFILE_COLS}, branding, settings`, [t.id, ...params]);
+    await auditIn(c, { tenantId: t.id, actor: actorOf(req), action, target: { type: 'store', id: t.id, label: t.name }, before: pick(cur), after: pick(next) });
+    return next;
+  });
+}
+
+export async function settingsRoutes(app: FastifyInstance) {
+  // raw image bodies for logo upload (validated and re-encoded in storeImage)
+  app.addContentTypeParser(IMAGE_TYPES, { parseAs: 'buffer', bodyLimit: MAX_IMAGE_BYTES }, (_req, body, done) => done(null, body));
+
+  app.get('/settings', { preHandler: need('settings.view') }, async (req) => view(await load(tenant(req).id)));
+
+  app.put('/settings/profile', { preHandler: need('settings.manage') }, async (req) => {
+    const b = z.object({ name: z.string().trim().min(2).max(120), legal_name: optText(160), tax_number: optText(40), commercial_register: optText(40), phone, email: z.string().trim().email().max(160).nullish().or(z.literal('')).transform((v) => v || null), website: optText(200), city: optText(80), address: optText(300) }).parse(req.body);
+    await patchStore(req, 'store.profile_updated', () => ({ sql: 'name=$2, legal_name=$3, tax_number=$4, commercial_register=$5, phone=$6, email=$7, website=$8, city=$9, address=$10', params: [b.name, b.legal_name, b.tax_number, b.commercial_register, b.phone, b.email, b.website, b.city, b.address] }), (x) => snapshot(x, ['branding', 'settings']));
+    return view(await load(tenant(req).id));
+  });
+
+  app.put('/settings/localization', { preHandler: need('settings.manage') }, async (req) => {
+    const b = z.object({ currency: z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/), timezone: z.string().trim().min(3).max(60), locale: z.enum(['ar', 'en']), country: z.string().trim().toUpperCase().regex(/^[A-Z]{2}$/) }).parse(req.body);
+    try { new Intl.DateTimeFormat('en', { timeZone: b.timezone }); } catch { throw errors.validation('Unknown timezone', 'المنطقة الزمنية غير معروفة'); }
+    await patchStore(req, 'store.localization_updated', () => ({ sql: 'currency=$2, timezone=$3, locale=$4, country=$5', params: [b.currency, b.timezone, b.locale, b.country] }), (x) => ({ currency: x.currency, timezone: x.timezone, locale: x.locale, country: x.country }));
+    return view(await load(tenant(req).id));
+  });
+
+  app.put('/settings/branding', { preHandler: need('settings.manage') }, async (req) => {
+    const b = z.object({ look: z.enum(LOOK_KEYS as [string, ...string[]]), mode: z.enum(['light', 'dark', 'auto']), brand: hexColor, receipt_header: optText(300), receipt_footer: optText(300) }).parse(req.body);
+    await patchStore(req, 'store.branding_updated', (cur) => ({ sql: 'branding=$2', params: [JSON.stringify({ ...cur.branding, ...b })] }), (x) => x.branding);
+    return view(await load(tenant(req).id));
+  });
+
+  app.put('/settings/tax', { preHandler: need('settings.manage') }, async (req) => {
+    const b = z.object({ enabled: z.boolean(), rate: z.number().min(0).max(100), inclusive: z.boolean() }).parse(req.body);
+    await patchStore(req, 'store.tax_updated', (cur) => ({ sql: 'settings=$2', params: [JSON.stringify({ ...cur.settings, tax: b })] }), (x) => x.settings?.tax ?? null);
+    return view(await load(tenant(req).id));
+  });
+
+  app.post('/settings/branding/logo', { preHandler: need('settings.manage'), bodyLimit: MAX_IMAGE_BYTES }, async (req) => {
+    const mime = String(req.headers['content-type'] || '').split(';')[0].trim();
+    if (!Buffer.isBuffer(req.body)) throw errors.badMedia();
+    const img = await storeImage(req.body as Buffer, mime, 'logo');
+    const t = tenant(req), s = staff(req);
+    const mediaId = await withTenant(t.id, async (c) => {
+      const m = await row<any>(c, `INSERT INTO media_assets(tenant_id, kind, sha256, mime, bytes, width, height, storage_key, variants, is_public, created_by, original_name)
+        VALUES ($1,'logo',$2,$3,$4,$5,$6,$7,$8,true,$9,$10) RETURNING id`, [t.id, img.sha256, img.mime, img.bytes, img.width, img.height, img.storageKey, JSON.stringify(img.variants), s.id, String(req.headers['x-file-name'] || '').slice(0, 200) || null]);
+      const cur = await row<any>(c, `SELECT branding FROM tenants WHERE id=$1 FOR UPDATE`, [t.id]);
+      await c.query(`UPDATE tenants SET branding=$2 WHERE id=$1`, [t.id, JSON.stringify({ ...cur.branding, logo_media_id: m.id })]);
+      await auditIn(c, { tenantId: t.id, actor: actorOf(req), action: 'store.logo_updated', target: { type: 'media', id: m.id }, before: { logo_media_id: cur.branding?.logo_media_id ?? null }, after: { logo_media_id: m.id, bytes: img.bytes, width: img.width, height: img.height } });
+      return m.id;
+    });
+    return { ok: true, logo_media_id: mediaId, logo_url: mediaUrl(mediaId, 'md') };
+  });
+
+  app.delete('/settings/branding/logo', { preHandler: need('settings.manage') }, async (req) => {
+    await patchStore(req, 'store.logo_removed', (cur) => ({ sql: 'branding=$2', params: [JSON.stringify({ ...cur.branding, logo_media_id: null })] }), (x) => ({ logo_media_id: x.branding?.logo_media_id ?? null }));
+    return { ok: true };
+  });
+}

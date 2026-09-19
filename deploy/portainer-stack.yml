@@ -1,0 +1,57 @@
+# Portainer-managed stack for UPLINK Retail OS. Image is built on the host from this repo:
+#   docker build -t uplink-retail-os:latest /opt/docker/uplink-retail-os
+# Secrets come from the stack environment (fed from /opt/docker/uplink-retail-os/.env by deploy/portainer.sh).
+#   api   - HTTP API + web app (stateless; product photos and logos live on /srv/data/retail-os/media)
+#   redis - rate limits, idempotency, queues (from M5)
+x-env: &env
+  PORT: "3000"
+  PUBLIC_URL: ${PUBLIC_URL}
+  DATABASE_URL: ${DATABASE_URL}
+  REDIS_URL: redis://redis:6379
+  JWT_SECRET: ${JWT_SECRET}
+  MEDIA_DIR: /data/media
+  BOOTSTRAP_PLATFORM_EMAIL: ${BOOTSTRAP_PLATFORM_EMAIL:-owner@uplink.local}
+  BOOTSTRAP_PLATFORM_PASSWORD: ${BOOTSTRAP_PLATFORM_PASSWORD}
+  LOG_LEVEL: ${LOG_LEVEL:-info}
+
+services:
+  api:
+    image: uplink-retail-os:latest
+    container_name: retail-os
+    restart: unless-stopped
+    environment: *env
+    volumes:
+      - /srv/data/retail-os/media:/data/media
+    depends_on:
+      - redis
+    networks:
+      - proxy
+      - internal
+    labels:
+      - traefik.enable=true
+      - traefik.docker.network=proxy
+      - traefik.http.routers.retail-os.rule=Host(`retail.uplink`)
+      - traefik.http.routers.retail-os.entrypoints=websecure
+      - traefik.http.routers.retail-os.tls=true
+      - traefik.http.routers.retail-os.service=retail-os
+      - traefik.http.services.retail-os.loadbalancer.server.port=3000
+
+  redis:
+    image: redis:7-alpine
+    container_name: retail-os-redis
+    restart: unless-stopped
+    command: redis-server --save 60 1 --appendonly yes
+    volumes:
+      - redis_data:/data
+    networks:
+      - internal
+
+volumes:
+  redis_data:
+    name: uplink-retail-os_redis_data
+    external: true
+
+networks:
+  proxy:
+    external: true
+  internal:

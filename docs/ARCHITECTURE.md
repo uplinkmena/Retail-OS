@@ -1,0 +1,49 @@
+# Architecture
+
+## Shape
+A modular monolith (one Node 22 / Fastify process + Redis), PostgreSQL 16 on db01, one Vue 3 web build that serves three surfaces: the store back office (`/`), the UPLINK platform console (`/platform`) and — from M6 — the customer PWA and the driver app.
+
+```
+src/
+  catalog/      single sources of truth: permissions + role presets, modules (feature flags), business templates, looks
+  platform/     db (tenant transactions), auth (sessions, guards), audit (hash chain), media (images), http helpers, errors
+  modules/      one folder per domain: routes (+ service when shared)
+migrations/     plain SQL, applied once in order at start-up
+web/src/        ui/ (component library + tokens for the 3 looks), shell/, app/ (store), platform/ (UPLINK console)
+```
+
+## Configuration over customisation
+A store = template + its own overrides.
+- **Business template** (`catalog/templates.ts`, 12): starting modules, roles, look, units, behaviour flags, starter categories.
+- **Modules** (`catalog/modules.ts`, 55): switched per store in `tenant_modules`; dependencies are closed automatically (`withDependencies`), turning one off refuses (or cascades) when others need it. Enforced on the server with `needModule()`.
+- **Roles** (`catalog/permissions.ts`, 65 permissions, 12 presets): stored per store; the owner role is fixed and always holds every permission.
+- **Look** (`catalog/themes.ts`): «الوردية» wardiya / «الرف» raff / «السوق» souq + brand colour + light/dark. Tokens in `web/src/ui/tokens.css`, applied at runtime by `web/src/theme.ts`.
+
+## Store isolation (multi-tenancy)
+1. Every tenant table carries `tenant_id` and has **PostgreSQL Row-Level Security with FORCE** (policy `tenant_isolation`, created by `enable_tenant_rls()`).
+2. Requests run inside `withTenant(id, fn)`, which sets `app.tenant_id` for that transaction only. Platform work uses `asPlatform()` (`app.bypass_rls`). With neither set, queries see **no** tenant rows (fails closed).
+3. Child tables reference `(tenant_id, id)` pairs, so a row can never point at another store's row.
+4. App code still filters by `tenant_id` everywhere; RLS is the second wall.
+Proven by `tests/isolation.test.ts` against a real database (`retail_os_test`).
+
+## Auth & sessions
+- Staff: store code + username + password (scrypt). JWT in an httpOnly cookie (`ros_staff`, SameSite=Lax, 12 h) carrying user, store and `session_version`; every request reloads the user, roles, modules and store status, so disabling a user, resetting a password or suspending a store takes effect immediately.
+- Temporary passwords (new staff, resets) are shown once and force a change at next login (`must_change_password`; only `/me`, `/auth/password` and `/account` are reachable until then).
+- 5 wrong passwords lock the account for 15 minutes; per-IP rate limit on login; unknown store/user costs the same time as a real check.
+- Cookie-authenticated writes require a same-origin `Origin`/`Referer` (CSRF defence next to SameSite).
+- Platform (UPLINK staff): separate table, cookie (`ros_platform`, SameSite=Strict, 8 h) and audit log.
+
+## Anti-escalation
+Nobody can grant a role, create a role, or act on a colleague holding permissions they do not hold themselves; only an owner can grant the owner role or manage another owner; the last active owner cannot be disabled, deleted or demoted; nobody can change their own roles or status.
+
+## Audit
+`audit_log` is append-only (trigger) and hash-chained **per store** (advisory lock per store), recording actor, IP, request id, before/after. `GET /audit/verify` recomputes the chain. Platform actions go to `platform_audit_log` (and to the store's own log when they touch a store).
+
+## Media
+Uploads are decoded and re-encoded to WebP by sharp (validates the file, strips EXIF/GPS, no SVG). Files are content-addressed under `/srv/data/retail-os/media/blobs/aa/bb/<sha256>-<variant>.webp`, so identical images are stored once; each store still gets its own `media_assets` row. `tenant_id NULL` rows are the platform-global catalogue (readable by every store, writable only by the platform) — used by the shared barcode catalogue in M2.
+
+## WhatsApp (from M5)
+Business event → outbox row in the same transaction → Redis queue → `MessagingProvider` → `UplinkWhatsAppProvider` → UPLINK WA API (`/v1/chat/send`, `Idempotency-Key`) → delivery status webhooks (HMAC) → message log. Each store links its own number (its own client + API key in UPLINK WA, key encrypted at rest here). Control Center is not involved.
+
+## Integrations
+UPLINK Control Center already reserves slug `retail-os`, `https://retail.uplink` and `http://retail-os:3000/health`; licensing/SSO wiring is M12.

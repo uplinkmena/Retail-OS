@@ -1,0 +1,87 @@
+import { Pool, PoolClient } from 'pg';
+import fs from 'node:fs';
+import path from 'node:path';
+import { config } from '../config';
+
+/**
+ * Tenant isolation is enforced twice:
+ *  1. every query in app code filters by tenant_id, and
+ *  2. PostgreSQL Row-Level Security on every tenant table (FORCE, so the owner role is bound too).
+ * RLS reads two transaction-local settings: app.tenant_id (the store) and app.bypass_rls (platform work).
+ * A query that runs with neither set sees no tenant rows at all — isolation fails closed.
+ */
+export const pool = new Pool({ connectionString: config.databaseUrl, max: 12 });
+
+export type Db = PoolClient;
+
+async function inTx<T>(setup: (c: PoolClient) => Promise<unknown>, fn: (c: PoolClient) => Promise<T>): Promise<T> {
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    await setup(c);
+    const r = await fn(c);
+    await c.query('COMMIT');
+    return r;
+  } catch (e) {
+    await c.query('ROLLBACK').catch(() => undefined);
+    throw e;
+  } finally {
+    c.release();
+  }
+}
+
+/** Runs fn inside one transaction bound to a single store; RLS hides every other store's rows. */
+export function withTenant<T>(tenantId: string, fn: (c: PoolClient) => Promise<T>): Promise<T> {
+  if (!tenantId) throw new Error('withTenant: tenantId required');
+  return inTx((c) => c.query(`SELECT set_config('app.tenant_id', $1, true)`, [tenantId]), fn);
+}
+
+/** Platform-level work (UPLINK staff, login lookup, onboarding): RLS bypass for this transaction only. */
+export function asPlatform<T>(fn: (c: PoolClient) => Promise<T>): Promise<T> {
+  return inTx((c) => c.query(`SELECT set_config('app.bypass_rls', 'on', true)`), fn);
+}
+
+/** One statement scoped to a store. */
+export async function tq<T = any>(tenantId: string, text: string, params: any[] = []): Promise<T[]> {
+  return withTenant(tenantId, async (c) => (await c.query(text, params)).rows as T[]);
+}
+export async function tone<T = any>(tenantId: string, text: string, params: any[] = []): Promise<T | null> {
+  return (await tq<T>(tenantId, text, params))[0] ?? null;
+}
+/** One statement with platform rights. */
+export async function pq<T = any>(text: string, params: any[] = []): Promise<T[]> {
+  return asPlatform(async (c) => (await c.query(text, params)).rows as T[]);
+}
+export async function pone<T = any>(text: string, params: any[] = []): Promise<T | null> {
+  return (await pq<T>(text, params))[0] ?? null;
+}
+export async function rows<T = any>(c: PoolClient, text: string, params: any[] = []): Promise<T[]> {
+  return (await c.query(text, params)).rows as T[];
+}
+export async function row<T = any>(c: PoolClient, text: string, params: any[] = []): Promise<T | null> {
+  return ((await c.query(text, params)).rows[0] as T) ?? null;
+}
+
+/** Applies migrations/*.sql in name order, once each, each in its own transaction (RLS bypassed). */
+export async function migrate(dir = path.join(process.cwd(), 'migrations')): Promise<string[]> {
+  await pool.query(`CREATE TABLE IF NOT EXISTS schema_migrations (name text PRIMARY KEY, applied_at timestamptz NOT NULL DEFAULT now())`);
+  const applied = new Set((await pool.query('SELECT name FROM schema_migrations')).rows.map((r: any) => r.name as string));
+  const files = fs.readdirSync(dir).filter((f) => f.endsWith('.sql')).sort();
+  const ran: string[] = [];
+  for (const f of files) {
+    if (applied.has(f)) continue;
+    const sql = fs.readFileSync(path.join(dir, f), 'utf8');
+    await asPlatform(async (c) => {
+      await c.query(sql);
+      await c.query('INSERT INTO schema_migrations(name) VALUES ($1)', [f]);
+    });
+    ran.push(f);
+  }
+  return ran;
+}
+
+/** Human-readable codes: TEN-000001 (store), BR-0001 (branch, per store) … */
+export async function nextTenantCode(c: PoolClient): Promise<string> {
+  const r = await row<{ n: string }>(c, `SELECT nextval('seq_tenant')::text AS n`);
+  return `TEN-${String(r!.n).padStart(6, '0')}`;
+}

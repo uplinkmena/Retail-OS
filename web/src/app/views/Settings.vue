@@ -1,0 +1,163 @@
+<template>
+  <div class="stack lg">
+    <PageHeader :title="$t('الإعدادات والهوية')" :description="$t('بيانات متجرك وشكله ولونه، واللي بيظهر للعميل في الإيصال والرسائل والتطبيق.')" />
+    <UiTabs v-model="tab" :tabs="tabs" />
+    <UiError v-if="error" @retry="load" />
+    <UiSkeleton v-else-if="loading" :lines="8" />
+
+    <!-- branding -->
+    <div v-else-if="tab === 'branding'" class="stack lg settle">
+      <section class="panel">
+        <div class="panel-head"><h2>{{ $t('شكل النظام') }}</h2><span class="caption t-3">{{ $t('اضغط على أي شكل تشوفه فورًا، وبعدين احفظ') }}</span></div>
+        <div class="panel-body stack">
+          <div class="grid auto-3">
+            <button v-for="l in s.looks" :key="l.key" type="button" class="pick look-card" :class="{ on: br.look === l.key }" @click="pickLook(l)">
+              <span class="look-prev" :class="'lp-' + l.key" aria-hidden="true"><i></i><i></i><i></i><b></b></span>
+              <strong>{{ l.ar }}</strong>
+              <span class="caption t-2">{{ l.desc }}</span>
+            </button>
+          </div>
+          <div class="form-grid">
+            <UiField :label="$t('لون المتجر')" :hint="$t('بيظهر في الأزرار والكاشير وتطبيق العميل')" v-slot="x">
+              <div class="hstack"><input :id="x.id" type="color" v-model="br.brand" class="color-in" @input="preview" /><UiInput v-model="br.brand" mono style="max-width:130px" @update:model-value="preview" /></div>
+            </UiField>
+            <UiField :label="$t('الوضع الافتراضي للموظفين')" v-slot="x"><UiSelect :id="x.id" v-model="br.mode" :options="[{ value: 'light', label: $t('فاتح') }, { value: 'dark', label: $t('داكن') }, { value: 'auto', label: $t('حسب الجهاز') }]" @update:model-value="preview" /></UiField>
+          </div>
+          <div class="row"><span v-for="c in swatches" :key="c" class="sw" role="button" tabindex="0" :style="{ background: c }" :aria-label="c" @click="br.brand = c; preview()" @keydown.enter="br.brand = c; preview()"></span></div>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>{{ $t('اللوجو') }}</h2></div>
+        <div class="panel-body logo-row">
+          <div class="logo-box"><img v-if="s.branding.logo_url" :src="s.branding.logo_url" :alt="$t('لوجو المتجر')" /><span v-else class="caption t-3">{{ $t('مفيش لوجو') }}</span></div>
+          <div class="stack sm-gap">
+            <p class="sm t-2">{{ $t('PNG أو JPG أو WebP لحد 8 ميجا. بنحوّله تلقائيًا لنسخ خفيفة للشاشة والإيصال.') }}</p>
+            <div class="row">
+              <label class="ui-btn secondary" :class="{ loading: uploading }"><UiIcon name="upload" :size="16" />{{ s.branding.logo_url ? $t('تغيير اللوجو') : $t('رفع اللوجو') }}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="sr-only" :disabled="!can('settings.manage') || uploading" @change="uploadLogo" /></label>
+              <UiButton v-if="s.branding.logo_url && can('settings.manage')" variant="ghost" icon="trash" @click="removeLogo">{{ $t('حذف') }}</UiButton>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><h2>{{ $t('الإيصال') }}</h2></div>
+        <div class="panel-body form-grid">
+          <UiField :label="$t('سطر أعلى الإيصال')" :hint="$t('مثال: رقم السجل التجاري أو شعار المحل')" v-slot="x"><UiInput :id="x.id" v-model="br.receipt_header" /></UiField>
+          <UiField :label="$t('سطر أسفل الإيصال')" v-slot="x"><UiInput :id="x.id" v-model="br.receipt_footer" /></UiField>
+        </div>
+      </section>
+      <div class="row" v-if="can('settings.manage')"><UiButton variant="primary" :loading="busy" @click="saveBranding">{{ $t('حفظ الهوية') }}</UiButton><UiButton variant="ghost" @click="resetPreview">{{ $t('تراجع') }}</UiButton></div>
+    </div>
+
+    <!-- profile -->
+    <section v-else-if="tab === 'profile'" class="panel settle">
+      <div class="panel-head"><h2>{{ $t('بيانات المتجر') }}</h2><span class="caption t-3 mono ltr">{{ s.code }} · {{ s.slug }}</span></div>
+      <form class="panel-body stack" @submit.prevent="saveProfile">
+        <div class="form-grid">
+          <UiField :label="$t('اسم المتجر')" required v-slot="x"><UiInput :id="x.id" v-model="pf.name" /></UiField>
+          <UiField :label="$t('الاسم القانوني')" v-slot="x"><UiInput :id="x.id" v-model="pf.legal_name" /></UiField>
+          <UiField :label="$t('رقم التسجيل الضريبي')" v-slot="x"><UiInput :id="x.id" v-model="pf.tax_number" mono /></UiField>
+          <UiField :label="$t('السجل التجاري')" v-slot="x"><UiInput :id="x.id" v-model="pf.commercial_register" mono /></UiField>
+          <UiField :label="$t('تليفون المتجر')" v-slot="x"><UiInput :id="x.id" v-model="pf.phone" mono inputmode="tel" /></UiField>
+          <UiField :label="$t('البريد الإلكتروني')" v-slot="x"><UiInput :id="x.id" v-model="pf.email" mono type="email" /></UiField>
+          <UiField :label="$t('الموقع الإلكتروني')" v-slot="x"><UiInput :id="x.id" v-model="pf.website" mono /></UiField>
+          <UiField :label="$t('المدينة')" v-slot="x"><UiInput :id="x.id" v-model="pf.city" /></UiField>
+        </div>
+        <UiField :label="$t('العنوان')" v-slot="x"><UiTextarea :id="x.id" v-model="pf.address" :rows="2" /></UiField>
+        <div class="row" v-if="can('settings.manage')"><UiButton type="submit" variant="primary" :loading="busy">{{ $t('حفظ') }}</UiButton></div>
+      </form>
+    </section>
+
+    <!-- localization -->
+    <section v-else-if="tab === 'localization'" class="panel settle">
+      <div class="panel-head"><h2>{{ $t('العملة واللغة والمنطقة الزمنية') }}</h2></div>
+      <form class="panel-body stack" @submit.prevent="saveLoc">
+        <div class="form-grid">
+          <UiField :label="$t('العملة')" v-slot="x"><UiSelect :id="x.id" v-model="lf.currency" :options="currencies" /></UiField>
+          <UiField :label="$t('الدولة')" v-slot="x"><UiSelect :id="x.id" v-model="lf.country" :options="countries" /></UiField>
+          <UiField :label="$t('المنطقة الزمنية')" v-slot="x"><UiSelect :id="x.id" v-model="lf.timezone" :options="zones" /></UiField>
+          <UiField :label="$t('لغة الإيصالات ورسائل العملاء')" :hint="$t('بتتطبق على الإيصال ورسائل الواتساب لما يشتغلوا (المرحلة 4 و5)')" v-slot="x"><UiSelect :id="x.id" v-model="lf.locale" :options="[{ value: 'ar', label: 'العربية' }, { value: 'en', label: 'English' }]" /></UiField>
+        </div>
+        <div class="row" v-if="can('settings.manage')"><UiButton type="submit" variant="primary" :loading="busy">{{ $t('حفظ') }}</UiButton></div>
+      </form>
+    </section>
+
+    <!-- tax -->
+    <section v-else-if="tab === 'tax'" class="panel settle">
+      <div class="panel-head"><h2>{{ $t('الضريبة') }}</h2></div>
+      <form class="panel-body stack" @submit.prevent="saveTax">
+        <UiSwitch v-model="tf.enabled" :label="$t('تطبيق ضريبة القيمة المضافة')" :hint="$t('هتتطبق على الأصناف الخاضعة للضريبة في الكاشير والفواتير (من المرحلة الرابعة).')" />
+        <div class="form-grid" v-if="tf.enabled">
+          <UiField :label="$t('النسبة الافتراضية %')" v-slot="x"><UiInput :id="x.id" v-model="tf.rate" mono inputmode="decimal" /></UiField>
+          <UiField :label="$t('الأسعار')" v-slot="x"><UiSelect :id="x.id" v-model="tf.inclusive" :options="[{ value: true, label: $t('شاملة الضريبة') }, { value: false, label: $t('قبل الضريبة (تتضاف على الفاتورة)') }]" /></UiField>
+        </div>
+        <div class="row" v-if="can('settings.manage')"><UiButton type="submit" variant="primary" :loading="busy">{{ $t('حفظ') }}</UiButton></div>
+      </form>
+    </section>
+  </div>
+</template>
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import PageHeader from '../../shell/PageHeader.vue';
+import { UiTabs, UiField, UiInput, UiSelect, UiTextarea, UiSwitch, UiButton, UiIcon, UiSkeleton, UiError, toast, confirm } from '../../ui';
+import { api, errText } from '../../api';
+import { can, loadMe, me } from '../session';
+import { applyTheme, LOOK_DEFAULTS, theme } from '../../theme';
+import { t } from '../../i18n';
+
+const route = useRoute(); const router = useRouter();
+const tabs = computed(() => [{ key: 'branding', label: t('الشكل والهوية') }, { key: 'profile', label: t('بيانات المتجر') }, { key: 'localization', label: t('العملة واللغة') }, { key: 'tax', label: t('الضريبة') }]);
+const tab = ref((route.params.section as string) || 'branding');
+watch(tab, (v) => router.replace(`/settings/${v}`));
+const s = ref<any>(null); const loading = ref(true); const error = ref<any>(null); const busy = ref(false); const uploading = ref(false);
+const br = reactive({ look: 'wardiya', mode: 'dark', brand: '#F2B233', receipt_header: '', receipt_footer: '' });
+const pf = reactive<any>({}); const lf = reactive<any>({}); const tf = reactive<any>({ enabled: false, rate: 14, inclusive: true });
+const swatches = ['#F2B233', '#0B5FD6', '#0F5C45', '#B4432A', '#6B3FA0', '#0E7490', '#C2410C', '#1C1B19'];
+const currencies = ['EGP', 'SAR', 'AED', 'KWD', 'QAR', 'BHD', 'OMR', 'JOD', 'USD', 'EUR'].map((c) => ({ value: c, label: c }));
+const countries = [['EG', 'مصر'], ['SA', 'السعودية'], ['AE', 'الإمارات'], ['KW', 'الكويت'], ['QA', 'قطر'], ['BH', 'البحرين'], ['OM', 'عُمان'], ['JO', 'الأردن']].map(([value, label]) => ({ value, label: t(label) }));
+const zones = ['Africa/Cairo', 'Asia/Riyadh', 'Asia/Dubai', 'Asia/Kuwait', 'Asia/Qatar', 'Asia/Bahrain', 'Asia/Muscat', 'Asia/Amman', 'Europe/London', 'UTC'].map((z) => ({ value: z, label: z }));
+
+function fill(x: any) {
+  s.value = x;
+  Object.assign(br, { look: x.branding.look || 'wardiya', mode: x.branding.mode || 'dark', brand: x.branding.brand || '#F2B233', receipt_header: x.branding.receipt_header || '', receipt_footer: x.branding.receipt_footer || '' });
+  Object.assign(pf, { name: x.name, legal_name: x.legal_name || '', tax_number: x.tax_number || '', commercial_register: x.commercial_register || '', phone: x.phone || '', email: x.email || '', website: x.website || '', city: x.city || '', address: x.address || '' });
+  Object.assign(lf, { currency: x.currency, country: x.country, timezone: x.timezone, locale: x.locale });
+  Object.assign(tf, x.settings?.tax || { enabled: false, rate: 14, inclusive: true });
+}
+async function load() { error.value = null; try { fill(await api.get('/api/v1/settings')); } catch (e) { error.value = e; } finally { loading.value = false; } }
+
+let dirty = false;
+function preview() { if (/^#[0-9a-f]{6}$/i.test(br.brand)) { dirty = true; applyTheme({ look: br.look as any, brand: br.brand, mode: me.value?.user.preferences?.mode || (br.mode as any) }, false); } }
+function pickLook(l: any) { br.look = l.key; if (!s.value.branding.brand || swatches.includes(br.brand)) br.brand = LOOK_DEFAULTS[l.key as 'wardiya'].brand; br.mode = l.mode; preview(); }
+function resetPreview() { fill(s.value); dirty = false; const b = s.value.branding; applyTheme({ look: b.look, brand: b.brand, mode: me.value?.user.preferences?.mode || b.mode }); }
+async function saveBranding() {
+  busy.value = true;
+  try { fill(await api.put('/api/v1/settings/branding', { look: br.look, mode: br.mode, brand: br.brand, receipt_header: br.receipt_header || null, receipt_footer: br.receipt_footer || null })); dirty = false; await loadMe(); toast.success(t('تم حفظ الهوية، والشكل الجديد اتطبّق على كل الموظفين')); }
+  catch (e) { toast.error(errText(e)); } finally { busy.value = false; }
+}
+async function uploadLogo(e: Event) {
+  const file = (e.target as HTMLInputElement).files?.[0]; (e.target as HTMLInputElement).value = '';
+  if (!file) return;
+  if (file.size > 8 * 1024 * 1024) return toast.error(t('الملف أكبر من 8 ميجا'));
+  uploading.value = true;
+  try { await api.upload('/api/v1/settings/branding/logo', file, file.name); await load(); await loadMe(); toast.success(t('تم رفع اللوجو')); }
+  catch (err) { toast.error(errText(err)); } finally { uploading.value = false; }
+}
+async function removeLogo() { if (!(await confirm({ title: t('حذف اللوجو؟'), confirmLabel: t('حذف'), danger: true }))) return; try { await api.del('/api/v1/settings/branding/logo'); await load(); await loadMe(); } catch (e) { toast.error(errText(e)); } }
+async function saveProfile() { busy.value = true; try { fill(await api.put('/api/v1/settings/profile', { ...pf })); await loadMe(); toast.success(t('تم الحفظ')); } catch (e) { toast.error(errText(e)); } finally { busy.value = false; } }
+async function saveLoc() { busy.value = true; try { fill(await api.put('/api/v1/settings/localization', { ...lf })); toast.success(t('تم الحفظ')); } catch (e) { toast.error(errText(e)); } finally { busy.value = false; } }
+async function saveTax() { busy.value = true; try { fill(await api.put('/api/v1/settings/tax', { enabled: tf.enabled, rate: Number(tf.rate), inclusive: tf.inclusive === true || tf.inclusive === 'true' })); toast.success(t('تم الحفظ')); } catch (e) { toast.error(errText(e)); } finally { busy.value = false; } }
+onMounted(load);
+onBeforeUnmount(() => { if (dirty && s.value) { const b = s.value.branding; applyTheme({ look: b.look, brand: b.brand, mode: me.value?.user.preferences?.mode || b.mode }); } });
+void theme;
+</script>
+<style>
+.look-card{gap:8px}
+.sw{width:30px;height:30px;border-radius:50%;cursor:pointer;border:2px solid var(--tile);box-shadow:0 0 0 1px var(--line-strong)}
+.sw:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.logo-row{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.logo-box{width:120px;height:120px;border-radius:var(--r-3);border:1px dashed var(--line-strong);display:grid;place-items:center;background:var(--tile-2);overflow:hidden}
+.logo-box img{width:100%;height:100%;object-fit:contain}
+label.ui-btn{cursor:pointer}
+</style>

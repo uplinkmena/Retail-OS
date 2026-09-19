@@ -1,0 +1,112 @@
+import Fastify from 'fastify';
+import cookie from '@fastify/cookie';
+import jwt from '@fastify/jwt';
+import fstatic from '@fastify/static';
+import path from 'node:path';
+import fs from 'node:fs';
+import { randomUUID } from 'node:crypto';
+import { ZodError } from 'zod';
+import { config, VERSION } from './config';
+import { migrate, pool } from './platform/db';
+import { redis } from './platform/redis';
+import { ApiError } from './platform/errors';
+import { staffGuard } from './platform/auth';
+import { authPublicRoutes, meRoutes, publicRoutes } from './modules/auth/routes';
+import { settingsRoutes } from './modules/settings/routes';
+import { featureRoutes } from './modules/features/routes';
+import { branchRoutes } from './modules/branches/routes';
+import { userRoutes } from './modules/users/routes';
+import { roleRoutes } from './modules/roles/routes';
+import { auditRoutes } from './modules/audit/routes';
+import { overviewRoutes } from './modules/overview/routes';
+import { mediaServeRoutes } from './modules/media/routes';
+import { platformRoutes } from './modules/platform/routes';
+import { bootstrapPlatform, syncOwnerRoles } from './modules/platform/service';
+
+async function main() {
+  const app = Fastify({ logger: { level: config.logLevel }, trustProxy: true, bodyLimit: 512 * 1024, genReqId: (req) => (req.headers['x-request-id'] as string) || randomUUID() });
+  await app.register(cookie);
+  await app.register(jwt, { secret: config.jwtSecret });
+
+  app.addHook('onSend', async (req, reply, payload) => {
+    reply.header('X-Request-Id', req.id);
+    reply.header('X-Content-Type-Options', 'nosniff');
+    reply.header('X-Frame-Options', 'DENY');
+    reply.header('Referrer-Policy', 'same-origin');
+    reply.header('Permissions-Policy', 'geolocation=(self), camera=(self), microphone=()');
+    if (config.secureCookies) reply.header('Strict-Transport-Security', 'max-age=31536000');
+    if (!req.url.startsWith('/api/') && !req.url.startsWith('/media/')) reply.header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+    if (req.url.startsWith('/api/')) reply.header('Cache-Control', 'no-store');
+    return payload;
+  });
+
+  app.setErrorHandler((err: any, req, reply) => {
+    const rid = req.id;
+    if (err instanceof ApiError) return reply.code(err.status).send({ error: err.code, message: err.message, message_ar: err.messageAr, details: err.details, request_id: rid });
+    if (err instanceof ZodError) return reply.code(400).send({ error: 'validation_error', message: err.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '), message_ar: 'بيانات الطلب غير صحيحة', details: err.issues, request_id: rid });
+    if (err.validation) return reply.code(400).send({ error: 'validation_error', message: err.message, request_id: rid });
+    if (err.code === 'FST_ERR_CTP_BODY_TOO_LARGE') return reply.code(413).send({ error: 'too_large', message: 'Request body is too large', message_ar: 'الملف أو الطلب أكبر من المسموح', request_id: rid });
+    if (err.code === 'FST_ERR_CTP_INVALID_MEDIA_TYPE') return reply.code(415).send({ error: 'unsupported_media', message: 'Unsupported content type', message_ar: 'نوع الملف غير مدعوم', request_id: rid });
+    if (err.code === '23505') return reply.code(409).send({ error: 'conflict', message: 'Duplicate value', message_ar: 'القيمة مكررة', request_id: rid });
+    const status = err.statusCode && err.statusCode >= 400 ? err.statusCode : 500;
+    if (status >= 500) req.log.error(err);
+    return reply.code(status).send({ error: status === 500 ? 'internal_error' : 'error', message: status === 500 ? 'Internal server error' : err.message, message_ar: status === 500 ? 'خطأ داخلي في الخادم' : undefined, request_id: rid });
+  });
+
+  app.get('/health', async (_req, reply) => {
+    let db = false, cache = false, media = false;
+    try { await pool.query('SELECT 1'); db = true; } catch {}
+    try { cache = (await redis.ping()) === 'PONG'; } catch {}
+    try { fs.accessSync(config.mediaDir, fs.constants.W_OK); media = true; } catch {}
+    const ok = db && cache && media;
+    reply.code(ok ? 200 : 503);
+    return { ok, db, redis: cache, media, version: VERSION, uptime: Math.round(process.uptime()) };
+  });
+
+  await app.register(mediaServeRoutes);
+
+  // ---- API v1
+  await app.register(async (v1) => {
+    await v1.register(authPublicRoutes, { prefix: '/auth' });
+    await v1.register(publicRoutes, { prefix: '/public' });
+    await v1.register(platformRoutes, { prefix: '/platform' });
+    await v1.register(async (store) => {
+      store.addHook('preHandler', staffGuard(app));
+      await store.register(meRoutes);
+      await store.register(overviewRoutes);
+      await store.register(settingsRoutes);
+      await store.register(featureRoutes);
+      await store.register(branchRoutes);
+      await store.register(userRoutes);
+      await store.register(roleRoutes);
+      await store.register(auditRoutes);
+    });
+  }, { prefix: '/api/v1' });
+  app.all('/api/*', async (_req, reply) => reply.code(404).send({ error: 'not_found', message: 'Unknown API route' }));
+
+  // ---- web app (back office + platform console)
+  const webDist = path.join(process.cwd(), 'web', 'dist');
+  if (fs.existsSync(webDist)) {
+    await app.register(fstatic, { root: webDist, prefix: '/', decorateReply: true, wildcard: false, index: false, maxAge: '1h' });
+    app.setNotFoundHandler(async (req, reply) => {
+      if (req.method !== 'GET' || req.url.startsWith('/api/') || req.url.startsWith('/media/')) return reply.code(404).send({ error: 'not_found', message: 'Not found' });
+      reply.header('Cache-Control', 'no-cache');
+      return reply.sendFile('index.html');
+    });
+  } else {
+    app.get('/', async () => ({ name: 'UPLINK Retail OS', version: VERSION }));
+  }
+
+  if (redis.status === 'wait') await redis.connect().catch((e) => app.log.error(e, 'redis connect failed'));
+  fs.mkdirSync(config.mediaDir, { recursive: true });
+  const ran = await migrate();
+  if (ran.length) app.log.info({ ran }, 'migrations applied');
+  await syncOwnerRoles();
+  const boot = await bootstrapPlatform();
+  if (boot.created) app.log.warn('created the first platform owner from BOOTSTRAP_PLATFORM_* (email: %s). Change its password now.', config.bootstrapPlatformEmail);
+
+  await app.listen({ port: config.port, host: '0.0.0.0' });
+  const stop = async () => { app.log.info('shutting down'); await app.close(); await pool.end(); redis.disconnect(); process.exit(0); };
+  process.on('SIGTERM', stop); process.on('SIGINT', stop);
+}
+main().catch((e) => { console.error(e); process.exit(1); });

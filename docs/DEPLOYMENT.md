@@ -1,0 +1,26 @@
+# Deployment (web01)
+
+| Item | Value |
+|---|---|
+| Code | `/opt/docker/uplink-retail-os` (clone of `uplinkmena/Retail-OS`; repo-local `core.sshCommand` uses the uplinkmena account key) |
+| Secrets | `/opt/docker/uplink-retail-os/.env` (600). Never commit or print. |
+| Database | db01 `retail_os` (owner `retail`), tests use `retail_os_test`. pg_hba allows web01 only. |
+| Stack | Portainer stack `uplink-retail-os` (Id 14): `retail-os` (api + web) + `retail-os-redis` |
+| Media | `/srv/data/retail-os/media` → `/data/media` (200 GB data disk; owned by uid 1000) |
+| Redis data | external volume `uplink-retail-os_redis_data` |
+| Routing | Traefik `Host(retail.uplink)` on the `proxy` network, wildcard `*.uplink` cert |
+| DNS | AdGuard rewrite `retail.uplink → 192.168.1.100` (added by the owner in AdGuard) |
+| Platform owner | created on first start from `BOOTSTRAP_PLATFORM_*`; credentials handed over in `/root/retail-os-platform-owner.txt` (600) |
+
+## Update
+```bash
+cd /opt/docker/uplink-retail-os && bash deploy/update.sh
+```
+Pulls, keeps the running image as `uplink-retail-os:previous`, rebuilds, redeploys through the Portainer API, waits for health.
+Rollback: `docker tag uplink-retail-os:previous uplink-retail-os:latest && bash deploy/portainer.sh update`.
+
+## Checks
+- Type-check + tests: `docker run --rm --env-file .env -v $PWD:/app -v retail-dev-api-nm:/app/node_modules -w /app node:22-alpine sh -c "npm install && npx tsc --noEmit && npx tsx --test tests/*.test.ts"`
+- Web build: `cd web && docker run --rm -v $PWD:/web -v retail-dev-web-nm:/web/node_modules -w /web node:22-alpine sh -c "npm install && npx vite build"`
+- API end-to-end (throwaway instance on `retail_os_test`, never the live DB): `deploy/qa/api-smoke.sh`
+- Screenshots of all three looks: `deploy/qa/shots.js` (zenika/alpine-chrome:with-puppeteer)
