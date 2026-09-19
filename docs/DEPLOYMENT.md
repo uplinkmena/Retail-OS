@@ -12,6 +12,10 @@
 | DNS | AdGuard rewrite `retail.uplink → 192.168.1.100` (added by the owner in AdGuard) |
 | Platform owner | created on first start from `BOOTSTRAP_PLATFORM_*`; credentials handed over in `/root/retail-os-platform-owner.txt` (600) |
 
+## Backups
+`bash deploy/backup-db.sh` → `/root/backups/retail-os-db-<timestamp>.dump` (600, verified with `pg_restore -l`). A plain `pg_dump` as `retail` fails because every store table has FORCE row-level security; the script dumps with `PGOPTIONS='-c app.bypass_rls=on' pg_dump --enable-row-security`. `deploy/update.sh` runs it before every deploy and stops if it fails.
+Restore (into an empty database): `pg_restore --no-owner -d <db> <file>` (run as the owner with the same PGOPTIONS).
+
 ## Update
 ```bash
 cd /opt/docker/uplink-retail-os && bash deploy/update.sh
