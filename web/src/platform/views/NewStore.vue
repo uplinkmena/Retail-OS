@@ -31,8 +31,8 @@
             <div class="grid auto-3">
               <button v-for="tp in cat?.templates" :key="tp.code" type="button" class="pick" :class="{ on: form.template === tp.code }" @click="pickTemplate(tp)">
                 <span class="tpl-ico"><UiIcon :name="tp.icon" :size="18" /></span>
-                <strong>{{ tp.ar }}</strong>
-                <span class="caption t-2">{{ tp.desc }}</span>
+                <strong>{{ L(tp) }}</strong>
+                <span v-if="locale === 'ar'" class="caption t-2">{{ tp.desc }}</span>
                 <span class="caption t-3">{{ $t('{0} خاصية · {1} دور', [tp.modules.length, tp.roles.length]) }}</span>
               </button>
             </div>
@@ -56,8 +56,8 @@
             <div class="grid auto-3">
               <button v-for="l in cat?.looks" :key="l.key" type="button" class="pick" :class="{ on: form.look === l.key }" @click="form.look = l.key; form.brand = l.brand">
                 <span class="look-prev" :class="'lp-' + l.key" aria-hidden="true"><i></i><i></i><i></i><b></b></span>
-                <span class="row between"><strong>{{ l.ar }}</strong><UiBadge v-if="l.key === tpl?.look" tone="primary">{{ $t('مقترح') }}</UiBadge></span>
-                <span class="caption t-2">{{ l.desc }}</span>
+                <span class="row between"><strong>{{ L(l) }}</strong><UiBadge v-if="l.key === tpl?.look" tone="primary">{{ $t('مقترح') }}</UiBadge></span>
+                <span v-if="locale === 'ar'" class="caption t-2">{{ l.desc }}</span>
               </button>
             </div>
             <UiField :label="$t('لون المتجر')" v-slot="x"><div class="hstack"><input :id="x.id" type="color" v-model="form.brand" class="color-in" /><UiInput v-model="form.brand" mono style="max-width:130px" /></div></UiField>
@@ -86,7 +86,7 @@
             <div class="review">
               <span class="label">{{ $t('مراجعة') }}</span>
               <dl class="kv">
-                <dt>{{ $t('النشاط') }}</dt><dd>{{ tpl?.ar }}</dd>
+                <dt>{{ $t('النشاط') }}</dt><dd>{{ tplName }}</dd>
                 <dt>{{ $t('المتجر') }}</dt><dd>{{ form.name }} <span class="mono ltr caption t-3">{{ form.slug }}</span></dd>
                 <dt>{{ $t('الشكل') }}</dt><dd><span class="hstack">{{ lookName }} <span class="sw-mini" :style="{ background: form.brand }"></span></span></dd>
                 <dt>{{ $t('الفرع') }}</dt><dd>{{ form.branch.name }}</dd>
@@ -111,7 +111,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import PageHeader from '../../shell/PageHeader.vue';
 import { UiButton, UiBadge, UiIcon, UiField, UiInput, UiSelect, UiTextarea, UiAlert, UiCopy, UiSecret, toast } from '../../ui';
 import { api, errText } from '../../api';
-import { t } from '../../i18n';
+import { t, L, locale } from '../../i18n';
 
 const cat = ref<any>(null);
 const steps = computed(() => [t('نوع النشاط'), t('بيانات المتجر'), t('الشكل'), t('الفرع'), t('المالك')]);
@@ -119,7 +119,8 @@ const step = ref(0); const maxStep = ref(0); const busy = ref(false); const err 
 const blank = () => ({ template: '', name: '', slug: '', phone: '', currency: 'EGP', look: 'wardiya', brand: '#F2B233', branch: { name: t('الفرع الرئيسي'), city: '', address: '', phone: '' }, owner: { name: '', username: 'owner', phone: '', password: '' } });
 const form = reactive(blank());
 const tpl = computed(() => cat.value?.templates.find((x: any) => x.code === form.template));
-const lookName = computed(() => cat.value?.looks.find((l: any) => l.key === form.look)?.ar);
+const tplName = computed(() => L(tpl.value));
+const lookName = computed(() => L(cat.value?.looks.find((l: any) => l.key === form.look)));
 const slugOk = ref<boolean | null>(null); const slugErr = ref('');
 const slugHint = computed(() => (slugOk.value ? t('متاح ✓ — صفحة الدخول: /login?store={0}', [form.slug]) : t('حروف إنجليزي صغيرة وأرقام وشرطة، 3 حروف على الأقل')));
 let tm: any;

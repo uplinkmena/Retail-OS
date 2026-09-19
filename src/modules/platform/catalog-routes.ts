@@ -1,0 +1,76 @@
+import { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { asPlatform, pone, pq, row } from '../../platform/db';
+import { errors } from '../../platform/errors';
+import { platformAudit, platformAuditIn } from '../../platform/audit';
+import { actorOf, idParam, like, page } from '../../platform/http';
+import { platformRole } from '../../platform/auth';
+import { mediaUrl } from '../../platform/media';
+import { approveContribution } from '../catalog/service';
+
+/** UPLINK review of the shared barcode catalogue (name + photo only; stores never see who contributed). */
+export async function platformCatalogRoutes(p: FastifyInstance) {
+  p.get('/catalog/contributions', async (req) => {
+    const f = z.object({ status: z.enum(['pending', 'approved', 'rejected', 'superseded']).default('pending'), q: z.string().max(80).optional() }).parse(req.query || {});
+    const { limit, offset } = page(req.query);
+    const params: any[] = [f.status]; let where = 'k.status=$1';
+    if (f.q) { params.push(like(f.q)); where += ` AND (k.name ILIKE $2 OR k.barcode ILIKE $2)`; }
+    const total = (await pone<any>(`SELECT count(*)::int AS n FROM global_contributions k WHERE ${where}`, params))!.n;
+    const items = await pq<any>(`SELECT k.id, k.barcode, k.name, k.brand_name, k.media_id, k.status, k.reason, k.created_at, k.reviewed_at, t.name AS store_name, t.code AS store_code,
+        gp.name AS current_name, CASE WHEN gm.status='active' THEN gp.image_media_id END AS current_image
+      FROM global_contributions k LEFT JOIN tenants t ON t.id=k.tenant_id LEFT JOIN global_products gp ON gp.barcode=k.barcode LEFT JOIN media_assets gm ON gm.id=gp.image_media_id
+      WHERE ${where} ORDER BY k.created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, [...params, limit, offset]);
+    const pending = (await pone<any>(`SELECT count(*)::int AS n FROM global_contributions WHERE status='pending'`))!.n;
+    return { total, pending, items: items.map((x) => ({ ...x, image_url: mediaUrl(x.media_id, 'md'), current_image_url: mediaUrl(x.current_image, 'sm') })) };
+  });
+
+  p.post('/catalog/contributions/:id/approve', { preHandler: platformRole('owner', 'admin') }, async (req) => {
+    const { id } = idParam.parse(req.params);
+    const b = z.object({ name: z.string().trim().min(1).max(160).optional(), name_en: z.string().trim().max(160).nullish(), brand_name: z.string().trim().max(80).nullish() }).parse(req.body || {});
+    return asPlatform((c) => approveContribution(c, id, actorOf(req), b));
+  });
+
+  p.post('/catalog/contributions/:id/reject', { preHandler: platformRole('owner', 'admin') }, async (req) => {
+    const { id } = idParam.parse(req.params);
+    const b = z.object({ reason: z.string().trim().min(3).max(300) }).parse(req.body);
+    return asPlatform(async (c) => {
+      const k = await row<any>(c, `SELECT * FROM global_contributions WHERE id=$1 FOR UPDATE`, [id]);
+      if (!k) throw errors.notFound('Contribution');
+      if (k.status !== 'pending') throw errors.state('Already reviewed', 'تمت مراجعة هذا الاقتراح من قبل');
+      await c.query(`UPDATE global_contributions SET status='rejected', reason=$2, reviewed_by=$3, reviewed_at=now() WHERE id=$1`, [id, b.reason, actorOf(req).id]);
+      await c.query(`UPDATE media_assets SET status='rejected' WHERE id=$1 AND tenant_id IS NULL`, [k.media_id]);
+      await platformAuditIn(c, { tenantId: k.tenant_id, actor: actorOf(req), action: 'catalog.rejected', target: { type: 'contribution', id, label: `${k.barcode} ${k.name}` }, reason: b.reason });
+      return { ok: true };
+    });
+  });
+
+  p.get('/catalog/products', async (req) => {
+    const f = z.object({ q: z.string().max(80).optional() }).parse(req.query || {});
+    const { limit, offset } = page(req.query);
+    const params: any[] = []; let where = 'true';
+    if (f.q) { params.push(like(f.q)); where = `(gp.name ILIKE $1 OR gp.barcode ILIKE $1 OR gp.brand_name ILIKE $1)`; }
+    const total = (await pone<any>(`SELECT count(*)::int AS n FROM global_products gp WHERE ${where}`, params))!.n;
+    const items = await pq<any>(`SELECT gp.*, m.status AS image_status FROM global_products gp LEFT JOIN media_assets m ON m.id=gp.image_media_id WHERE ${where} ORDER BY gp.updated_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`, [...params, limit, offset]);
+    return { total, items: items.map((x) => ({ ...x, image_url: x.image_status === 'active' ? mediaUrl(x.image_media_id, 'md') : null })) };
+  });
+
+  p.put('/catalog/products/:id', { preHandler: platformRole('owner', 'admin') }, async (req) => {
+    const { id } = idParam.parse(req.params);
+    const b = z.object({ name: z.string().trim().min(1).max(160), name_en: z.string().trim().max(160).nullish(), brand_name: z.string().trim().max(80).nullish(), status: z.enum(['approved', 'hidden']) }).parse(req.body);
+    return asPlatform(async (c) => {
+      const cur = await row<any>(c, `SELECT * FROM global_products WHERE id=$1 FOR UPDATE`, [id]);
+      if (!cur) throw errors.notFound('Catalogue product');
+      await c.query(`UPDATE global_products SET name=$2, name_en=$3, brand_name=$4, status=$5 WHERE id=$1`, [id, b.name, b.name_en ?? null, b.brand_name ?? null, b.status]);
+      await platformAuditIn(c, { actor: actorOf(req), action: 'catalog.product_updated', target: { type: 'global_product', id, label: `${cur.barcode} ${b.name}` }, before: { name: cur.name, status: cur.status }, after: b });
+      return { ok: true };
+    });
+  });
+
+  p.get('/catalog/settings', async () => (await pone<any>(`SELECT value FROM platform_settings WHERE key='global_catalog'`))?.value || { auto_approve: false });
+  p.put('/catalog/settings', { preHandler: platformRole('owner') }, async (req) => {
+    const b = z.object({ auto_approve: z.boolean() }).parse(req.body);
+    await pq(`INSERT INTO platform_settings(key, value, updated_by) VALUES ('global_catalog', $1, $2) ON CONFLICT (key) DO UPDATE SET value=$1, updated_by=$2, updated_at=now()`, [JSON.stringify(b), actorOf(req).id]);
+    await platformAudit({ actor: actorOf(req), action: 'catalog.settings_updated', after: b });
+    return b;
+  });
+}

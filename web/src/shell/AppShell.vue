@@ -30,6 +30,7 @@
         <button class="top-search" type="button" @click="cmdOpen = true"><UiIcon name="search" :size="16" /><span>{{ $t('ابحث أو انتقل…') }}</span><kbd>Ctrl K</kbd></button>
         <div class="grow"></div>
         <span v-if="branchLabel" class="top-chip" :title="$t('الفروع المتاحة لك')"><UiIcon name="pin" :size="14" />{{ branchLabel }}</span>
+        <button class="side-icon-btn lang-btn" type="button" :aria-label="locale === 'ar' ? 'English' : 'العربية'" :title="locale === 'ar' ? 'English' : 'العربية'" @click="toggleLang">{{ locale === 'ar' ? 'EN' : 'ع' }}</button>
         <button class="side-icon-btn" type="button" :aria-label="$t('تبديل الوضع الفاتح والداكن')" :title="modeTitle" @click="cycleMode"><UiIcon :name="theme.resolved === 'dark' ? 'moon' : 'sun'" :size="18" /></button>
       </header>
       <main class="content" id="main"><slot /></main>
@@ -43,9 +44,9 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { UiIcon, UiCommand } from '../ui';
 import { api } from '../api';
-import { me, can } from '../app/session';
+import { me, can, hasModule } from '../app/session';
 import { theme, applyTheme } from '../theme';
-import { t } from '../i18n';
+import { t, locale, switchLocale } from '../i18n';
 
 const route = useRoute(); const router = useRouter();
 const navOpen = ref(false); const cmdOpen = ref(false);
@@ -58,7 +59,10 @@ const branchLabel = computed(() => { const b = me.value?.branches || []; if (me.
 const groups = computed(() => [
   { label: t('المتجر'), items: [
     { to: '/', label: t('الرئيسية'), icon: 'home' },
-  ] },
+    { to: '/products', label: t('المنتجات والخدمات'), icon: 'box', perm: 'product.view' },
+    { to: '/catalog', label: t('التصنيفات والوحدات'), icon: 'layers', perm: 'product.view' },
+    { to: '/labels', label: t('الملصقات والأسعار'), icon: 'barcode', perm: 'product.view', mod: 'labels' },
+  ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
   { label: t('الإدارة'), items: [
     { to: '/staff', label: t('الموظفون'), icon: 'users', perm: 'user.view' },
     { to: '/roles', label: t('الأدوار والصلاحيات'), icon: 'shield', perm: 'role.view' },
@@ -68,10 +72,11 @@ const groups = computed(() => [
     { to: '/audit', label: t('سجل التدقيق'), icon: 'activity', perm: 'audit.view' },
   ].filter((i) => !i.perm || can(i.perm)) },
 ]);
-const isOn = (to: string) => (to === '/' ? route.path === '/' : route.path.startsWith(to));
+const isOn = (to: string) => (to === '/' ? route.path === '/' : route.path === to || route.path.startsWith(to + '/'));
 const commands = computed(() => [
   { label: t('انتقال'), items: groups.value.flatMap((g) => g.items).map((i) => ({ id: i.to, label: i.label, icon: i.icon, action: () => router.push(i.to) })) },
   { label: t('إجراءات'), items: [
+    ...(can('product.manage') ? [{ id: 'new-product', label: t('إضافة صنف'), icon: 'plus', action: () => router.push('/products/new') }] : []),
     ...(can('user.manage') ? [{ id: 'new-staff', label: t('إضافة موظف'), icon: 'plus', action: () => router.push({ path: '/staff', query: { new: '1' } }) }] : []),
     ...(can('branch.manage') ? [{ id: 'new-branch', label: t('إضافة فرع'), icon: 'plus', action: () => router.push({ path: '/branches', query: { new: '1' } }) }] : []),
     { id: 'password', label: t('تغيير كلمة المرور'), icon: 'lock', action: () => router.push('/account') },
@@ -84,6 +89,7 @@ async function cycleMode() {
   applyTheme({ mode: next });
   api.put('/api/v1/me/preferences', { mode: next }).catch(() => undefined);
 }
+function toggleLang() { const next = locale.value === 'ar' ? 'en' : 'ar'; api.put('/api/v1/me/preferences', { locale: next }).catch(() => undefined).finally(() => switchLocale(next)); }
 async function logout() { await api.post('/api/v1/auth/logout').catch(() => undefined); me.value = null; router.push('/login'); }
 const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); cmdOpen.value = true; } };
 onMounted(() => document.addEventListener('keydown', onKey));
@@ -118,6 +124,7 @@ onUnmounted(() => document.removeEventListener('keydown', onKey));
 .content{flex:1;width:100%;max-width:var(--content-max);margin:0 auto;padding:24px var(--gutter) 40px}
 .foot{display:flex;justify-content:space-between;gap:12px;padding:14px var(--gutter);border-top:1px solid var(--line)}
 .menu-btn{display:none}
+.lang-btn{font-weight:700;font-size:13px;font-family:var(--font)}
 .side-scrim{display:none}
 @media (max-width:900px){
   .side{position:fixed;inset-block:0;inset-inline-start:0;transform:translateX(100%);transition:transform var(--t-base) var(--ease);box-shadow:var(--shadow-pop)}

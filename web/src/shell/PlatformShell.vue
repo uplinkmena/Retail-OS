@@ -7,6 +7,7 @@
       </nav>
       <div class="grow"></div>
       <button type="button" class="caption t-3 ltr pmail" :title="$t('تغيير كلمة المرور')" @click="pwOpen = true">{{ platformMe?.email }}</button>
+      <button class="side-icon-btn lang-btn" type="button" :aria-label="locale === 'ar' ? 'English' : 'العربية'" @click="switchLocale(locale === 'ar' ? 'en' : 'ar')">{{ locale === 'ar' ? 'EN' : 'ع' }}</button>
       <button class="side-icon-btn" type="button" :aria-label="$t('تسجيل الخروج')" :title="$t('تسجيل الخروج')" @click="logout"><UiIcon name="logout" :size="18" /></button>
     </header>
     <main class="content"><slot /></main>
@@ -26,12 +27,13 @@ import { useRoute, useRouter } from 'vue-router';
 import { UiIcon, UiModal, UiField, UiInput, UiButton, UiAlert, toast } from '../ui';
 import { api, errText } from '../api';
 import { platformMe } from '../platform/session';
-import { t } from '../i18n';
+import { t, locale, switchLocale } from '../i18n';
 const route = useRoute(); const router = useRouter();
 const items = computed(() => [
   { to: '/platform', label: t('نظرة عامة'), icon: 'overview' },
   { to: '/platform/stores', label: t('المتاجر'), icon: 'store' },
   { to: '/platform/stores/new', label: t('متجر جديد'), icon: 'plus' },
+  { to: '/platform/global-catalog', label: t('كتالوج UPLINK'), icon: 'image' },
   { to: '/platform/catalog', label: t('أنواع الأنشطة والخصائص'), icon: 'modules' },
   { to: '/platform/audit', label: t('سجل المنصة'), icon: 'activity' },
 ]);

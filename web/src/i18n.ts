@@ -26,4 +26,8 @@ export function apply() {
   document.documentElement.dir = locale.value === 'ar' ? 'rtl' : 'ltr';
 }
 export const dateLocale = () => (locale.value === 'en' ? 'en-GB' : 'ar-EG-u-nu-latn');
+/** Switch language: labels are built when screens load, so the page reloads in the new language and direction. */
+export function switchLocale(l: Locale) { setLocale(l); location.reload(); }
+/** Server catalogues carry {ar, en} labels: pick the one for the current language. */
+export function L(o: any, field = 'ar'): string { if (!o) return ''; return locale.value === 'en' ? o[field === 'ar' ? 'en' : `${field}_en`] ?? o[field] : o[field]; }
 apply();

@@ -19,6 +19,10 @@ import { userRoutes } from './modules/users/routes';
 import { roleRoutes } from './modules/roles/routes';
 import { auditRoutes } from './modules/audit/routes';
 import { overviewRoutes } from './modules/overview/routes';
+import { catalogSetupRoutes } from './modules/catalog/setup-routes';
+import { productRoutes } from './modules/catalog/product-routes';
+import { seedExistingStores } from './modules/catalog/service';
+import { templateByCode } from './catalog/templates';
 import { mediaServeRoutes } from './modules/media/routes';
 import { platformRoutes } from './modules/platform/routes';
 import { bootstrapPlatform, syncOwnerRoles } from './modules/platform/service';
@@ -35,7 +39,7 @@ async function main() {
     reply.header('Referrer-Policy', 'same-origin');
     reply.header('Permissions-Policy', 'geolocation=(self), camera=(self), microphone=()');
     if (config.secureCookies) reply.header('Strict-Transport-Security', 'max-age=31536000');
-    if (!req.url.startsWith('/api/') && !req.url.startsWith('/media/')) reply.header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+    if (!req.url.startsWith('/api/') && !req.url.startsWith('/media/')) reply.header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
     if (req.url.startsWith('/api/')) reply.header('Cache-Control', 'no-store');
     return payload;
   });
@@ -63,7 +67,7 @@ async function main() {
     return { ok, db, redis: cache, media, version: VERSION, uptime: Math.round(process.uptime()) };
   });
 
-  await app.register(mediaServeRoutes);
+  await app.register(mediaServeRoutes, { jwtVerify: (t: string) => app.jwt.verify<any>(t) } as any);
 
   // ---- API v1
   await app.register(async (v1) => {
@@ -80,6 +84,8 @@ async function main() {
       await store.register(userRoutes);
       await store.register(roleRoutes);
       await store.register(auditRoutes);
+      await store.register(catalogSetupRoutes);
+      await store.register(productRoutes);
     });
   }, { prefix: '/api/v1' });
   app.all('/api/*', async (_req, reply) => reply.code(404).send({ error: 'not_found', message: 'Unknown API route' }));
@@ -102,6 +108,8 @@ async function main() {
   const ran = await migrate();
   if (ran.length) app.log.info({ ran }, 'migrations applied');
   await syncOwnerRoles();
+  const seeded = await seedExistingStores(templateByCode);
+  if (seeded) app.log.info({ seeded }, 'catalogue basics seeded for existing stores');
   const boot = await bootstrapPlatform();
   if (boot.created) app.log.warn('created the first platform owner from BOOTSTRAP_PLATFORM_* (email: %s). Change its password now.', config.bootstrapPlatformEmail);
 

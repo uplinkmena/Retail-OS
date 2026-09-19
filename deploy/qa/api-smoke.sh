@@ -109,6 +109,65 @@ req m GET /api/v1/audit/verify; [ "$(j .ok)" = true ] && ok "audit chain intact 
 req m GET "/api/v1/audit?action=user."; [ "$(j .total)" -ge 5 ] && ok "user actions audited ($(j .total))" || bad "audit users" "$(j .total)"
 req m GET "/api/v1/audit?result=denied"; [ "$(j .total)" -ge 5 ] && ok "denied logins audited ($(j .total))" || bad "audit denied" "$(j .total)"
 
+echo "== catalogue (M2)"
+req m POST /api/v1/auth/login '{"store":"qa-market","username":"owner","password":"Owner-Pass-2026"}' >/dev/null
+req m GET /api/v1/catalog/meta; expect "catalogue meta" 200
+PIECE=$(j '.units[]|select(.code=="piece").id'); KG=$(j '.units[]|select(.code=="kg").id'); CARTON=$(j '.units[]|select(.code=="carton").id'); CAT1=$(j '.categories[0].id')
+[ -n "$PIECE" ] && [ -n "$KG" ] && [ -n "$CARTON" ] && ok "template units seeded (piece, kg, carton)" || bad "units" "$BODY"
+G1=5901234123457
+req m POST /api/v1/products "{\"name\":\"زيت عباد الشمس 800 مل\",\"base_unit_id\":\"$PIECE\",\"category_id\":\"$CAT1\",\"variants\":[{\"price\":89,\"cost\":74,\"barcodes\":[\"$G1\"]}],\"units\":[{\"unit_id\":\"$CARTON\",\"factor\":12,\"price\":1020,\"barcode\":\"96385074\"}]}"; expect "create product with barcode and carton" 201; P1=$(j .id); V1=$(j '.variants[0].id')
+[ "$(j .sku)" != null ] && ok "auto SKU $(j .sku)" || bad "sku" "$BODY"
+req m POST /api/v1/products "{\"name\":\"مكرر\",\"base_unit_id\":\"$PIECE\",\"variants\":[{\"price\":1,\"barcodes\":[\"$G1\"]}]}"; expect "same barcode twice in one store refused" 409
+req m GET "/api/v1/products?q=$G1"; [ "$(j '.items[0].id')" = "$P1" ] && ok "search by barcode" || bad "search" "$BODY"
+req m GET "/api/v1/catalog/scan?code=$G1"; [ "$(j .match)" = barcode ] && ok "scan: product barcode" || bad "scan" "$BODY"
+req m GET "/api/v1/catalog/scan?code=96385074"; [ "$(j .match)" = pack ] && [ "$(j .quantity)" = 12 ] && [ "$(j .line_total)" = 1020 ] && ok "scan: carton barcode = 12 pieces for 1020" || bad "pack scan" "$BODY"
+req m POST /api/v1/products "{\"kind\":\"service\",\"name\":\"تركيب\",\"base_unit_id\":\"$PIECE\",\"variants\":[{\"price\":50}]}"; expect "supermarket without services module cannot add a service" 403
+req m PUT /api/v1/catalog/settings '{"share_global":true,"scale":{"enabled":true,"prefixes":["21"],"plu_length":5,"value_length":5,"mode":"weight"},"product_fields":[{"key":"origin","label":"بلد المنشأ","type":"text","required":false}]}'; expect "catalogue settings: scale barcodes on" 200
+req m POST /api/v1/products "{\"name\":\"جبنة بيضاء\",\"base_unit_id\":\"$KG\",\"sold_by_weight\":true,\"scale_plu\":\"123\",\"attributes\":{\"origin\":\"مصر\"},\"variants\":[{\"price\":160}]}"; expect "weighed product with scale PLU" 201
+SC=$(python3 -c "b='21'+'00123'+'00450';s=sum(int(d)*(3 if i%2 else 1) for i,d in enumerate(b));print(b+str((10-s%10)%10))")
+req m GET "/api/v1/catalog/scan?code=$SC"; [ "$(j .match)" = scale ] && [ "$(j .quantity)" = 0.45 ] && [ "$(j .line_total)" = 72 ] && ok "scale barcode $SC = 0.450 kg = 72.00" || bad "scale" "$BODY"
+req m PUT /api/v1/products/$P1 "{\"name\":\"زيت عباد الشمس 800 مل\",\"base_unit_id\":\"$PIECE\",\"category_id\":\"$CAT1\",\"variants\":[{\"id\":\"$V1\",\"price\":95,\"cost\":74,\"barcodes\":[\"$G1\"]}],\"units\":[{\"unit_id\":\"$CARTON\",\"factor\":12,\"price\":1080,\"barcode\":\"96385074\"}]}"; expect "price change" 200
+[ "$(j '.price_history[0].field')" = price ] && ok "price history recorded" || bad "history" "$BODY"
+req m GET /api/v1/labels/pending; echo "$BODY" | jq -e ".[]|select(.variant_id==\"$V1\")" >/dev/null && ok "changed price waits for a new shelf label" || bad "labels pending" "$BODY"
+req m POST /api/v1/labels/items "{\"variant_ids\":[\"$V1\"]}"; [ "$(j '.items[0].barcode')" = "$G1" ] && ok "label data" || bad "label items" "$BODY"
+req m POST /api/v1/labels/printed "{\"variant_ids\":[\"$V1\"]}"; expect "labels marked printed" 200
+req m GET /api/v1/labels/pending; echo "$BODY" | jq -e ".[]|select(.variant_id==\"$V1\")" >/dev/null && bad "still pending" "$BODY" || ok "no longer pending after printing"
+
+CODE=$(curl -s -o $T/body -w '%{http_code}' -b $T/m -X POST "$B/api/v1/products/$P1/images" -H "Origin: $B" -H 'Content-Type: image/png' --data-binary @$T/logo.png); BODY=$(cat $T/body); expect "product photo upload" 200
+[ "$(j '.submitted_to_catalog[0]')" = "$G1" ] && ok "photo offered to the UPLINK catalogue (real barcode)" || bad "contribution" "$BODY"
+PIMG=$(j .product.image_url); CODE=$(curl -s -o /dev/null -w '%{http_code}' "$B$PIMG"); [ "$CODE" = 200 ] && ok "product photo served" || bad "photo serve" "$CODE"
+req c POST /api/v1/auth/login "{\"store\":\"qa-market\",\"username\":\"cashier.one\",\"password\":\"$NPW\"}" >/dev/null
+req c POST /api/v1/auth/password "{\"current\":\"$NPW\",\"next\":\"Cashier-Pass-9\"}" >/dev/null
+req c POST /api/v1/products "{\"name\":\"x1\",\"base_unit_id\":\"$PIECE\",\"variants\":[{\"price\":1}]}"; expect "cashier cannot create products" 403
+req c GET "/api/v1/products?q=$G1"; [ "$(j '.items[0].cost')" = null ] && ok "cashier does not see cost" || bad "cost leak" "$BODY"
+CODE=$(curl -s -o $T/body -w '%{http_code}' -b $T/c -X POST "$B/api/v1/products/$P1/images" -H "Origin: $B" -H 'Content-Type: image/png' --data-binary @$T/logo.png); BODY=$(cat $T/body); expect "cashier CAN add a product photo" 200
+
+req p GET /api/v1/platform/catalog/contributions; KID=$(echo "$BODY" | jq -r ".items[]|select(.barcode==\"$G1\").id"); [ -n "$KID" ] && ok "UPLINK sees the pending photo" || bad "contributions" "$BODY"
+PENDING_IMG=$(echo "$BODY" | jq -r ".items[]|select(.barcode==\"$G1\").image_url")
+CODE=$(curl -s -o /dev/null -w '%{http_code}' "$B$PENDING_IMG"); [ "$CODE" = 404 ] && ok "pending catalogue photo is hidden from the public" || bad "pending public" "$CODE"
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -b $T/p "$B$PENDING_IMG"); [ "$CODE" = 200 ] && ok "…but visible to the UPLINK reviewer" || bad "reviewer" "$CODE"
+req s GET /api/v1/catalog/meta; SPIECE=$(j '.units[]|select(.code=="piece").id')
+req s POST /api/v1/products "{\"name\":\"زيت\",\"base_unit_id\":\"$SPIECE\",\"variants\":[{\"price\":99,\"barcodes\":[\"$G1\"]}]}"; expect "second store adds the same barcode" 201; SP=$(j .id)
+[ "$(j .image_url)" = null ] && ok "no photo before UPLINK approval" || bad "leak before approval" "$BODY"
+req s GET "/api/v1/catalog/lookup?barcode=$G1"; [ "$(j .global)" = null ] && ok "catalogue empty before approval" || bad "lookup" "$BODY"
+req p POST /api/v1/platform/catalog/contributions/$KID/approve '{"name":"زيت عباد الشمس 800 مل"}'; expect "UPLINK approves" 200
+[ "$(j .stores_updated)" -ge 1 ] && ok "photo pushed to $(j .stores_updated) store(s)" || bad "approve" "$BODY"
+req s GET /api/v1/products/$SP; [ "$(j .image_url)" != null ] && [ "$(j '.media[0].source')" = global ] && ok "second store now shows the catalogue photo" || bad "backfill" "$BODY"
+[ "$(j '.variants[0].price')" = "99.00" ] && ok "second store keeps its own price (99, not 95)" || bad "price" "$(j '.variants[0].price')"
+req s GET "/api/v1/catalog/lookup?barcode=$G1"; [ "$(j .global.name)" = "زيت عباد الشمس 800 مل" ] && ok "lookup suggests name + photo" || bad "lookup after" "$BODY"
+echo "$BODY" | grep -q '"price"' && bad "catalogue exposes a price" "$BODY" || ok "catalogue answer carries no price"
+req s GET /api/v1/products/$P1; expect "salon cannot open supermarket product" 404
+CODE=$(curl -s -o $T/body -w '%{http_code}' -b $T/s -X POST "$B/api/v1/products/$P1/images" -H "Origin: $B" -H 'Content-Type: image/png' --data-binary @$T/logo.png); BODY=$(cat $T/body); expect "salon cannot upload to supermarket product" 404
+req s POST /api/v1/products "{\"kind\":\"service\",\"name\":\"قص شعر\",\"base_unit_id\":\"$SPIECE\",\"duration_minutes\":30,\"variants\":[{\"price\":120}]}"; expect "barber (services on) adds a service" 201
+
+printf 'الاسم,الباركود,السعر,التكلفة,التصنيف,الوحدة\nأرز مصري 1 كجم,4006381333931,38,31.5,أرز ومكرونة,قطعة\nسكر 1 كجم,,36,,أرز ومكرونة,قطعة\n"زيت عباد الشمس 800 مل",%s,97,,,\n' "$G1" > $T/import.csv
+CODE=$(curl -s -o $T/body -w '%{http_code}' -b $T/m -X POST "$B/api/v1/products/import?dry_run=1" -H "Origin: $B" -H 'Content-Type: text/csv' --data-binary @$T/import.csv); BODY=$(cat $T/body); expect "CSV import dry run" 200
+[ "$(j .created)" = 2 ] && [ "$(j .updated)" = 1 ] && [ "$(j '.errors|length')" = 0 ] && ok "dry run: 2 new, 1 update, 0 errors" || bad "dry" "$BODY"
+CODE=$(curl -s -o $T/body -w '%{http_code}' -b $T/m -X POST "$B/api/v1/products/import?dry_run=0" -H "Origin: $B" -H 'Content-Type: text/csv' --data-binary @$T/import.csv); BODY=$(cat $T/body); expect "CSV import" 200
+req m GET "/api/v1/products?q=$(python3 -c 'import urllib.parse;print(urllib.parse.quote("سكر"))')"; [ "$(j .total)" -ge 1 ] && ok "imported product searchable" || bad "import search" "$BODY"
+req m GET "/api/v1/catalog/scan?code=$G1"; [ "$(j .unit_price)" = 97 ] && ok "import updated the existing price (97)" || bad "import update" "$BODY"
+CODE=$(curl -s -o $T/body -w '%{http_code}' -b $T/m "$B/api/v1/products/export.csv"); head -c 200 $T/body | grep -q "barcode" && [ "$CODE" = 200 ] && ok "CSV export" || bad "export" "$CODE"
+
 echo "== platform controls"
 req p POST /api/v1/platform/tenants/$MKT/status '{"status":"suspended","reason":"QA suspend test"}'; expect "platform suspends store" 200
 req m GET /api/v1/me; expect "suspended store staff blocked" 403

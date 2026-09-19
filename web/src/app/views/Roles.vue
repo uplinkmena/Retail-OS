@@ -18,19 +18,19 @@
       <div class="stack">
         <div class="form-grid">
           <UiField :label="$t('اسم الدور')" required v-slot="x"><UiInput :id="x.id" v-model="form.name" :disabled="readOnly" /></UiField>
-          <UiField v-if="!editing" :label="$t('ابدأ من دور جاهز')" v-slot="x"><UiSelect :id="x.id" v-model="preset" :options="[{ value: '', label: $t('بدون') }, ...presets.map((p) => ({ value: p.code, label: p.ar }))]" /></UiField>
+          <UiField v-if="!editing" :label="$t('ابدأ من دور جاهز')" v-slot="x"><UiSelect :id="x.id" v-model="preset" :options="[{ value: '', label: $t('بدون') }, ...presets.map((p) => ({ value: p.code, label: L(p) }))]" /></UiField>
         </div>
         <UiField :label="$t('وصف مختصر')" v-slot="x"><UiInput :id="x.id" v-model="form.description" :disabled="readOnly" /></UiField>
         <div class="row between"><span class="label">{{ $t('الصلاحيات ({0})', [form.permissions.length]) }}</span><span v-if="!readOnly" class="caption t-3">{{ $t('الصلاحيات الباهتة مش معاك، فمش هتقدر تديها لغيرك.') }}</span></div>
         <section v-for="g in groups" :key="g.key" class="perm-group">
           <header class="row between">
-            <strong class="sm">{{ g.ar }}</strong>
+            <strong class="sm">{{ L(g) }}</strong>
             <button v-if="!readOnly" type="button" class="link-btn caption" @click="toggleGroup(g)">{{ groupAll(g) ? $t('إلغاء الكل') : $t('تحديد الكل') }}</button>
           </header>
           <div class="perm-list">
             <label v-for="p in g.permissions" :key="p.key" class="perm" :class="{ on: form.permissions.includes(p.key), locked: readOnly || !mine(p.key) }">
               <input type="checkbox" :value="p.key" v-model="form.permissions" :disabled="readOnly || !mine(p.key)" />
-              <span>{{ p.ar }}</span>
+              <span>{{ L(p) }}</span>
             </label>
           </div>
         </section>
@@ -51,7 +51,7 @@ import PageHeader from '../../shell/PageHeader.vue';
 import { UiButton, UiBadge, UiIcon, UiDrawer, UiField, UiInput, UiSelect, UiAlert, UiSkeleton, UiError, toast, confirm } from '../../ui';
 import { api, errText } from '../../api';
 import { me, can, perms } from '../session';
-import { t } from '../../i18n';
+import { t, L } from '../../i18n';
 
 const roles = ref<any[]>([]); const groups = ref<any[]>([]); const presets = ref<any[]>([]);
 const loading = ref(true); const error = ref<any>(null);

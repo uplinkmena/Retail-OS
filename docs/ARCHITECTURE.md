@@ -5,7 +5,7 @@ A modular monolith (one Node 22 / Fastify process + Redis), PostgreSQL 16 on db0
 
 ```
 src/
-  catalog/      single sources of truth: permissions + role presets, modules (feature flags), business templates, looks
+  catalog/      single sources of truth: permissions + role presets, modules (feature flags), business templates, looks, units
   platform/     db (tenant transactions), auth (sessions, guards), audit (hash chain), media (images), http helpers, errors
   modules/      one folder per domain: routes (+ service when shared)
 migrations/     plain SQL, applied once in order at start-up
@@ -41,6 +41,15 @@ Nobody can grant a role, create a role, or act on a colleague holding permission
 
 ## Media
 Uploads are decoded and re-encoded to WebP by sharp (validates the file, strips EXIF/GPS, no SVG). Files are content-addressed under `/srv/data/retail-os/media/blobs/aa/bb/<sha256>-<variant>.webp`, so identical images are stored once; each store still gets its own `media_assets` row. `tenant_id NULL` rows are the platform-global catalogue (readable by every store, writable only by the platform) — used by the shared barcode catalogue in M2.
+
+## Catalogue (M2)
+- **Every sellable thing is a variant.** A simple product has exactly one default `product_variants` row; stock (M3) and sales (M4) always reference variants. Removed variants are archived, never deleted, so history keeps its references.
+- **Packs:** `product_units` (1 carton = 24 pieces, optional pack price and pack barcode). **Barcodes** are unique per store (`barcodes(tenant_id, code)`); the same code can exist in many stores. UPC-A is matched with or without the leading zero.
+- **Scale barcodes:** per-store config (prefixes, PLU length, value length, weight-in-grams or price) decoded by `/catalog/scan`, which also resolves product barcodes, pack barcodes and SKUs — the POS (M4) uses the same endpoint.
+- **Prices:** every price/cost/wholesale change is written to `price_changes`; `price_changed_at` vs `label_printed_at` drives the “prices changed → print new shelf labels” list. Staff without `product.price` cannot change prices; without `product.cost` they never see or change cost.
+- **Photos:** uploaded once per product (`product_media`, primary = `products.image_media_id`) and shown everywhere in the store. Any user with `media.manage` (cashiers included) can add a photo.
+- **UPLINK barcode catalogue (platform-wide):** when a store adds a photo to a product with a real GTIN, the NAME + PHOTO (never price, stock or the store's identity) are offered as a `global_contributions` row with a platform-global media copy (same file on disk, `tenant_id NULL`, status `pending`, not served publicly). UPLINK approves or rejects in the platform console (optional auto-approve). On approval `global_products[barcode]` is set and every store selling that barcode without a photo receives it (`product_media.source = 'global'`); stores that add the barcode later get it on save. A store's own upload always replaces a catalogue photo as primary. Stores can opt out (Settings → Catalogue) of both sharing and receiving.
+- **CSV import** is validated in a dry run first, then applied all-or-nothing in one transaction (match by barcode, then SKU). Export neutralises spreadsheet formulas.
 
 ## WhatsApp (from M5)
 Business event → outbox row in the same transaction → Redis queue → `MessagingProvider` → `UplinkWhatsAppProvider` → UPLINK WA API (`/v1/chat/send`, `Idempotency-Key`) → delivery status webhooks (HMAC) → message log. Each store links its own number (its own client + API key in UPLINK WA, key encrypted at rest here). Control Center is not involved.

@@ -47,8 +47,8 @@
         <div class="panel-head"><h2>{{ $t('الخصائص المفعّلة') }}</h2><span class="caption t-3">{{ $t('صاحب المتجر بيتحكم فيها من «خصائص النظام»') }}</span></div>
         <div class="panel-body stack">
           <div v-for="g in d.modules.groups" :key="g.key" class="stack sm-gap">
-            <span class="label">{{ g.ar }}</span>
-            <div class="row"><span v-for="m in g.modules.filter((x: any) => x.enabled)" :key="m.key" class="chip" :class="{ on: m.available }">{{ m.ar }}</span><span v-if="!g.modules.some((x: any) => x.enabled)" class="caption t-3">—</span></div>
+            <span class="label">{{ L(g) }}</span>
+            <div class="row"><span v-for="m in g.modules.filter((x: any) => x.enabled)" :key="m.key" class="chip" :class="{ on: m.available }">{{ L(m) }}</span><span v-if="!g.modules.some((x: any) => x.enabled)" class="caption t-3">—</span></div>
           </div>
         </div>
       </section>
@@ -70,7 +70,7 @@ import PageHeader from '../../shell/PageHeader.vue';
 import { UiButton, UiBadge, UiStatus, UiStat, UiIcon, UiAlert, UiModal, UiSecret, UiSkeleton, UiError, fmtDate, fmtRel, toast, prompt } from '../../ui';
 import { api, errText } from '../../api';
 import { LOOK_NAMES } from '../../app/labels';
-import { t } from '../../i18n';
+import { t, L } from '../../i18n';
 const route = useRoute();
 const d = ref<any>(null); const error = ref<any>(null); const secret = ref<string | null>(null); const ack = ref(false);
 async function load() { error.value = null; try { d.value = await api.get(`/api/v1/platform/tenants/${route.params.id}`); } catch (e) { error.value = e; } }

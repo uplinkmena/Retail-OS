@@ -14,8 +14,11 @@ const shown = ref(false);
 </script>
 <style>
 .ui-input-wrap{position:relative;display:flex;align-items:center}
-.ui-input-wrap.has-icon .ui-control{padding-inline-start:36px}
-.ui-input-wrap.has-action .ui-control{padding-inline-end:40px}
+/* physical sides: a mono (dir=ltr) input inside an RTL page must still leave room where the icon really is */
+[dir="rtl"] .ui-input-wrap.has-icon .ui-control{padding-right:36px}
+[dir="ltr"] .ui-input-wrap.has-icon .ui-control{padding-left:36px}
+[dir="rtl"] .ui-input-wrap.has-action .ui-control{padding-left:40px}
+[dir="ltr"] .ui-input-wrap.has-action .ui-control{padding-right:40px}
 .ui-input-icon{position:absolute;inset-inline-start:12px;top:50%;transform:translateY(-50%);color:var(--ink-3);pointer-events:none}
 .ui-input-action{position:absolute;inset-inline-end:4px;width:32px;height:32px;display:grid;place-items:center;color:var(--ink-2)}
 .ui-input-action:hover{background:var(--tile-2);color:var(--ink)}

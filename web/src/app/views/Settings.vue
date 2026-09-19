@@ -13,8 +13,8 @@
           <div class="grid auto-3">
             <button v-for="l in s.looks" :key="l.key" type="button" class="pick look-card" :class="{ on: br.look === l.key }" @click="pickLook(l)">
               <span class="look-prev" :class="'lp-' + l.key" aria-hidden="true"><i></i><i></i><i></i><b></b></span>
-              <strong>{{ l.ar }}</strong>
-              <span class="caption t-2">{{ l.desc }}</span>
+              <strong>{{ L(l) }}</strong>
+              <span v-if="locale === 'ar'" class="caption t-2">{{ l.desc }}</span>
             </button>
           </div>
           <div class="form-grid">
@@ -82,6 +82,52 @@
       </form>
     </section>
 
+    <!-- catalogue: shared UPLINK catalogue, scale barcodes, custom product fields -->
+    <div v-else-if="tab === 'catalog'" class="stack lg settle">
+      <UiSkeleton v-if="!cf" :lines="6" />
+      <template v-else>
+        <section class="panel">
+          <div class="panel-head"><h2>{{ $t('كتالوج UPLINK المشترك') }}</h2></div>
+          <div class="panel-body stack">
+            <UiSwitch v-model="cf.share_global" :label="$t('شارك واستفيد من صور المنتجات')" :hint="$t('لما ترفع صورة لصنف عليه باركود حقيقي، اسمه وصورته بيتبعتوا لـ UPLINK للمراجعة، ولما يتقبلوا بيوصلوا لكل المحلات. وبالعكس، أي صنف عندك من غير صورة بياخد صورته من الكتالوج. الأسعار والمخزون وبيانات محلك عمرها ما بتتشارك.')" />
+          </div>
+        </section>
+        <section v-if="hasModule('weights')" class="panel">
+          <div class="panel-head"><h2>{{ $t('باركود الميزان') }}</h2><span class="caption t-3">{{ $t('للأصناف اللي بتتوزن وتتلزق عليها ورقة من الميزان') }}</span></div>
+          <div class="panel-body stack">
+            <UiSwitch v-model="cf.scale.enabled" :label="$t('قراءة باركود الميزان في الكاشير')" />
+            <template v-if="cf.scale.enabled">
+              <div class="form-grid">
+                <UiField :label="$t('بداية الباركود (Prefix)')" :hint="$t('غالبًا 21 أو 22 أو 23، حسب إعداد الميزان')" v-slot="x"><ChipsInput :id="x.id" v-model="cf.scale.prefixes" mono /></UiField>
+                <UiField :label="$t('عدد أرقام كود الصنف (PLU)')" v-slot="x"><UiSelect :id="x.id" v-model="cf.scale.plu_length" :options="[4, 5, 6].map((n) => ({ value: n, label: String(n) }))" /></UiField>
+                <UiField :label="$t('عدد أرقام القيمة')" v-slot="x"><UiSelect :id="x.id" v-model="cf.scale.value_length" :options="[4, 5, 6].map((n) => ({ value: n, label: String(n) }))" /></UiField>
+                <UiField :label="$t('القيمة المطبوعة')" v-slot="x"><UiSelect :id="x.id" v-model="cf.scale.mode" :options="[{ value: 'weight', label: $t('الوزن بالجرام') }, { value: 'price', label: $t('السعر بالقرش') }]" /></UiField>
+              </div>
+              <p class="caption" :class="scaleOk ? 't-3' : 't-bad'">{{ scaleOk ? $t('الشكل: بداية + كود الصنف + القيمة + رقم تحقق = 13 رقم') : $t('المجموع لازم يبقى 13 رقم: بداية + كود الصنف + القيمة + رقم التحقق') }}</p>
+              <div class="hstack"><UiInput v-model="scaleTest" mono :placeholder="$t('جرّب: امسح ورقة من الميزان')" class="grow" @enter="testScale" /><UiButton @click="testScale">{{ $t('تجربة') }}</UiButton></div>
+              <UiAlert v-if="scaleResult" :tone="scaleResult.ok ? 'success' : 'warning'">{{ scaleResult.text }}</UiAlert>
+            </template>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>{{ $t('حقول إضافية للأصناف') }}</h2><UiButton size="sm" icon="plus" :disabled="cf.product_fields.length >= 30" @click="cf.product_fields.push({ key: '', label: '', type: 'text', options: [], required: false })">{{ $t('حقل') }}</UiButton></div>
+          <div class="panel-body stack">
+            <p class="caption t-3">{{ $t('مثال: «بلد المنشأ» للسوبر ماركت، «الخامة» للملابس، «الذاكرة» للموبايلات. بتظهر في صفحة الصنف.') }}</p>
+            <p v-if="!cf.product_fields.length" class="sm t-2">{{ $t('مفيش حقول إضافية.') }}</p>
+            <div v-for="(fd, i) in cf.product_fields" :key="i" class="fd-row">
+              <UiInput v-model="fd.label" :placeholder="$t('اسم الحقل')" @update:model-value="(v: string) => !fd.key_locked && (fd.key = slug(v, i))" />
+              <UiInput v-model="fd.key" mono :placeholder="'key'" style="max-width:140px" />
+              <UiSelect v-model="fd.type" :options="[{ value: 'text', label: $t('نص') }, { value: 'number', label: $t('رقم') }, { value: 'select', label: $t('اختيار') }, { value: 'boolean', label: $t('نعم / لا') }]" />
+              <ChipsInput v-if="fd.type === 'select'" v-model="fd.options" :placeholder="$t('الاختيارات')" class="grow" />
+              <UiSwitch v-model="fd.required" :label="$t('مطلوب')" />
+              <UiButton icon="trash" variant="ghost" :aria-label="$t('حذف')" @click="cf.product_fields.splice(i, 1)" />
+            </div>
+          </div>
+        </section>
+        <div class="row" v-if="can('settings.manage')"><UiButton variant="primary" :loading="busy" :disabled="cf.scale.enabled && !scaleOk" @click="saveCatalog">{{ $t('حفظ') }}</UiButton></div>
+      </template>
+    </div>
+
     <!-- tax -->
     <section v-else-if="tab === 'tax'" class="panel settle">
       <div class="panel-head"><h2>{{ $t('الضريبة') }}</h2></div>
@@ -102,12 +148,13 @@ import { useRoute, useRouter } from 'vue-router';
 import PageHeader from '../../shell/PageHeader.vue';
 import { UiTabs, UiField, UiInput, UiSelect, UiTextarea, UiSwitch, UiButton, UiIcon, UiSkeleton, UiError, toast, confirm } from '../../ui';
 import { api, errText } from '../../api';
-import { can, loadMe, me } from '../session';
+import { can, hasModule, loadMe, me } from '../session';
+import ChipsInput from '../components/ChipsInput.vue';
 import { applyTheme, LOOK_DEFAULTS, theme } from '../../theme';
-import { t } from '../../i18n';
+import { t, L, locale } from '../../i18n';
 
 const route = useRoute(); const router = useRouter();
-const tabs = computed(() => [{ key: 'branding', label: t('الشكل والهوية') }, { key: 'profile', label: t('بيانات المتجر') }, { key: 'localization', label: t('العملة واللغة') }, { key: 'tax', label: t('الضريبة') }]);
+const tabs = computed(() => [{ key: 'branding', label: t('الشكل والهوية') }, { key: 'profile', label: t('بيانات المتجر') }, { key: 'localization', label: t('العملة واللغة') }, { key: 'tax', label: t('الضريبة') }, { key: 'catalog', label: t('الكتالوج والباركود') }]);
 const tab = ref((route.params.section as string) || 'branding');
 watch(tab, (v) => router.replace(`/settings/${v}`));
 const s = ref<any>(null); const loading = ref(true); const error = ref<any>(null); const busy = ref(false); const uploading = ref(false);
@@ -148,6 +195,23 @@ async function removeLogo() { if (!(await confirm({ title: t('حذف اللوج�
 async function saveProfile() { busy.value = true; try { fill(await api.put('/api/v1/settings/profile', { ...pf })); await loadMe(); toast.success(t('تم الحفظ')); } catch (e) { toast.error(errText(e)); } finally { busy.value = false; } }
 async function saveLoc() { busy.value = true; try { fill(await api.put('/api/v1/settings/localization', { ...lf })); toast.success(t('تم الحفظ')); } catch (e) { toast.error(errText(e)); } finally { busy.value = false; } }
 async function saveTax() { busy.value = true; try { fill(await api.put('/api/v1/settings/tax', { enabled: tf.enabled, rate: Number(tf.rate), inclusive: tf.inclusive === true || tf.inclusive === 'true' })); toast.success(t('تم الحفظ')); } catch (e) { toast.error(errText(e)); } finally { busy.value = false; } }
+// ---- catalogue settings
+const cf = ref<any>(null); const scaleTest = ref(''); const scaleResult = ref<any>(null);
+const scaleOk = computed(() => !!cf.value && cf.value.scale.prefixes.length > 0 && cf.value.scale.prefixes.every((p: string) => /^\d+$/.test(p) && p.length + Number(cf.value.scale.plu_length) + Number(cf.value.scale.value_length) + 1 === 13));
+const slug = (v: string, i: number) => (v.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || `field_${i + 1}`).slice(0, 30);
+watch(tab, async (v) => { if (v === 'catalog' && !cf.value) { const m = await api.get('/api/v1/catalog/meta'); cf.value = { share_global: m.settings.share_global, scale: { ...m.settings.scale }, product_fields: (m.settings.product_fields || []).map((x: any) => ({ ...x, options: x.options || [], key_locked: true })) }; } }, { immediate: true });
+async function saveCatalog() {
+  busy.value = true;
+  try {
+    await api.put('/api/v1/catalog/settings', { share_global: cf.value.share_global, scale: { ...cf.value.scale, plu_length: Number(cf.value.scale.plu_length), value_length: Number(cf.value.scale.value_length) }, product_fields: cf.value.product_fields.map((x: any) => ({ key: x.key, label: x.label, type: x.type, options: x.type === 'select' ? x.options : undefined, required: !!x.required })) });
+    toast.success(t('تم الحفظ')); await loadMe(); cf.value.product_fields.forEach((x: any) => (x.key_locked = true));
+  } catch (e) { toast.error(errText(e)); } finally { busy.value = false; }
+}
+async function testScale() {
+  scaleResult.value = null;
+  try { const r = await api.get(`/api/v1/catalog/scan?code=${encodeURIComponent(scaleTest.value.trim())}`); scaleResult.value = { ok: true, text: r.match === 'scale' ? t('«{0}»: {1} {2} = {3}', [r.name, r.quantity, r.unit, r.line_total]) : t('ده باركود عادي لـ «{0}»، مش ورقة ميزان', [r.name]) }; }
+  catch (e) { scaleResult.value = { ok: false, text: t('مفيش صنف بالكود ده. اتأكد من إعداد الميزان ومن كود الصنف (PLU) في صفحة الصنف. ') + errText(e) }; }
+}
 onMounted(load);
 onBeforeUnmount(() => { if (dirty && s.value) { const b = s.value.branding; applyTheme({ look: b.look, brand: b.brand, mode: me.value?.user.preferences?.mode || b.mode }); } });
 void theme;
@@ -160,4 +224,7 @@ void theme;
 .logo-box{width:120px;height:120px;border-radius:var(--r-3);border:1px dashed var(--line-strong);display:grid;place-items:center;background:var(--tile-2);overflow:hidden}
 .logo-box img{width:100%;height:100%;object-fit:contain}
 label.ui-btn{cursor:pointer}
+.fd-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px;border:1px solid var(--line);border-radius:var(--r-2)}
+.fd-row > .ui-input-wrap{flex:1 1 180px}
+.fd-row > select.ui-control{width:auto}
 </style>

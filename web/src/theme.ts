@@ -4,10 +4,11 @@ import { reactive } from 'vue';
 export type Look = 'wardiya' | 'raff' | 'souq';
 export type Mode = 'light' | 'dark' | 'auto';
 
-const FONTS: Record<Look, string> = {
-  wardiya: 'https://fonts.googleapis.com/css2?family=Noto+Kufi+Arabic:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap',
-  raff: 'https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap',
-  souq: 'https://fonts.googleapis.com/css2?family=Almarai:wght@400;700;800&family=Lalezar&display=swap',
+/** Fonts ship with the app (no Google Fonts): a store on a flaky or offline connection still renders Arabic correctly. */
+const FONTS: Record<Look, () => Promise<unknown>[]> = {
+  wardiya: () => [import('@fontsource/noto-kufi-arabic/400.css'), import('@fontsource/noto-kufi-arabic/500.css'), import('@fontsource/noto-kufi-arabic/600.css'), import('@fontsource/noto-kufi-arabic/700.css'), import('@fontsource/jetbrains-mono/400.css'), import('@fontsource/jetbrains-mono/700.css')],
+  raff: () => [import('@fontsource/ibm-plex-sans-arabic/400.css'), import('@fontsource/ibm-plex-sans-arabic/500.css'), import('@fontsource/ibm-plex-sans-arabic/600.css'), import('@fontsource/ibm-plex-sans-arabic/700.css'), import('@fontsource/ibm-plex-mono/400.css'), import('@fontsource/ibm-plex-mono/600.css')],
+  souq: () => [import('@fontsource/almarai/400.css'), import('@fontsource/almarai/700.css'), import('@fontsource/almarai/800.css'), import('@fontsource/lalezar/400.css')],
 };
 export const LOOK_DEFAULTS: Record<Look, { mode: Mode; brand: string }> = {
   wardiya: { mode: 'dark', brand: '#F2B233' },
@@ -30,12 +31,11 @@ export function inkFor(hex: string): string {
   return (L + 0.05) / 0.05 > 1.05 / (L + 0.05) ? '#15120A' : '#FFFFFF';
 }
 
+const loaded = new Set<Look>();
 function loadFonts(look: Look) {
-  const id = `fonts-${look}`;
-  if (document.getElementById(id)) return;
-  const l = document.createElement('link');
-  l.id = id; l.rel = 'stylesheet'; l.href = FONTS[look];
-  document.head.appendChild(l);
+  if (loaded.has(look)) return;
+  loaded.add(look);
+  Promise.all(FONTS[look]()).catch(() => loaded.delete(look));
 }
 
 function paint() {
@@ -50,7 +50,7 @@ function paint() {
 }
 
 export function applyTheme(p: Partial<{ look: Look; mode: Mode; brand: string }>, remember = true) {
-  if (p.look && FONTS[p.look]) theme.look = p.look;
+  if (p.look && p.look in FONTS) theme.look = p.look;
   if (p.mode) theme.mode = p.mode;
   if (p.brand && /^#[0-9a-f]{6}$/i.test(p.brand)) theme.brand = p.brand;
   paint();

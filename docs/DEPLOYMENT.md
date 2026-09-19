@@ -23,4 +23,5 @@ Rollback: `docker tag uplink-retail-os:previous uplink-retail-os:latest && bash 
 - Type-check + tests: `docker run --rm --env-file .env -v $PWD:/app -v retail-dev-api-nm:/app/node_modules -w /app node:22-alpine sh -c "npm install && npx tsc --noEmit && npx tsx --test tests/*.test.ts"`
 - Web build: `cd web && docker run --rm -v $PWD:/web -v retail-dev-web-nm:/web/node_modules -w /web node:22-alpine sh -c "npm install && npx vite build"`
 - API end-to-end (throwaway instance on `retail_os_test`, never the live DB): `deploy/qa/api-smoke.sh`
-- Screenshots of all three looks: `deploy/qa/shots.js` (zenika/alpine-chrome:with-puppeteer)
+- Screenshots of all three looks (seeds products + photos): `deploy/qa/shots.js` (zenika/alpine-chrome:with-puppeteer)
+- Printed barcodes are verified by decoding the label sheets with zbar (`python:3.12-slim` + `libzbar0` + `pyzbar`).

@@ -1,5 +1,5 @@
 <template>
-  <template v-if="route.meta.public"><router-view /></template>
+  <template v-if="route.meta.public || route.meta.bare"><router-view /></template>
   <PlatformShell v-else-if="route.meta.platform"><router-view v-slot="{ Component }"><Transition name="page" mode="out-in"><component :is="Component" :key="route.path" /></Transition></router-view></PlatformShell>
   <AppShell v-else><router-view v-slot="{ Component }"><Transition name="page" mode="out-in"><component :is="Component" :key="route.path" /></Transition></router-view></AppShell>
   <UiFeedbackHost />

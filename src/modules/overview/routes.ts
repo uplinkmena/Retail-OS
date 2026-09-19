@@ -16,7 +16,9 @@ export async function overviewRoutes(app: FastifyInstance) {
         (SELECT count(*)::int FROM warehouses WHERE tenant_id=$1 AND status='active') AS warehouses,
         (SELECT count(*)::int FROM users WHERE tenant_id=$1 AND status='active' AND deleted_at IS NULL) AS staff_active,
         (SELECT count(*)::int FROM users WHERE tenant_id=$1 AND status='disabled' AND deleted_at IS NULL) AS staff_disabled,
-        (SELECT count(*)::int FROM roles WHERE tenant_id=$1) AS roles`, [t.id]);
+        (SELECT count(*)::int FROM roles WHERE tenant_id=$1) AS roles,
+        (SELECT count(*)::int FROM products WHERE tenant_id=$1 AND status<>'archived') AS products,
+        (SELECT count(*)::int FROM products WHERE tenant_id=$1 AND status<>'archived' AND kind='product' AND image_media_id IS NULL) AS products_without_image`, [t.id]);
       const main = await row<any>(c, `SELECT address, phone FROM branches WHERE tenant_id=$1 AND is_main`, [t.id]);
       const recent = can(req, 'audit.view') ? await rows<any>(c, `SELECT id, at, actor_label, action, target_label, result FROM audit_log WHERE tenant_id=$1 ORDER BY id DESC LIMIT 8`, [t.id]) : [];
       const enabled = MODULES.filter((m) => t.modules.has(m.key));
@@ -27,6 +29,7 @@ export async function overviewRoutes(app: FastifyInstance) {
         { key: 'logo', done: !!store.branding?.logo_media_id, to: '/settings/branding', perm: 'settings.manage' },
         { key: 'profile', done: !!(store.phone && (store.address || store.city)), to: '/settings/profile', perm: 'settings.manage' },
         { key: 'branch', done: !!(main?.address && main?.phone), to: '/branches', perm: 'branch.manage' },
+        { key: 'products', done: counts.products >= 5, to: '/products', perm: 'product.manage' },
         { key: 'staff', done: counts.staff_active > 1, to: '/staff', perm: 'user.manage' },
         { key: 'modules', done: !!store.settings?.modules_reviewed, to: '/modules', perm: 'modules.manage' },
       ].filter((x) => !x.perm || can(req, x.perm as any));

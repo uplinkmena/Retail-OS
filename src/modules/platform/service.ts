@@ -8,6 +8,7 @@ import { lookByKey, LookKey } from '../../catalog/themes';
 import { ROLE_PRESETS } from '../../catalog/permissions';
 import { withDependencies, MODULE_KEYS } from '../../catalog/modules';
 import { config } from '../../config';
+import { seedCatalog } from '../catalog/service';
 
 export type NewStore = {
   template: string; name: string; slug: string;
@@ -69,6 +70,7 @@ export async function createStore(input: NewStore, actor: Actor) {
     const u = await row<any>(c, `INSERT INTO users(tenant_id, username, name, phone, password_hash, is_owner, all_branches, must_change_password)
       VALUES ($1,$2,$3,$4,$5,true,true,true) RETURNING id, username`, [t.id, input.owner.username, input.owner.name, input.owner.phone ?? null, hashPassword(password)]);
     await c.query(`INSERT INTO user_roles(tenant_id, user_id, role_id) VALUES ($1,$2,$3)`, [t.id, u!.id, ownerRole]);
+    await seedCatalog(c, t.id, tpl);
     await auditIn(c, { tenantId: t.id, actor, action: 'store.created', target: { type: 'store', id: t.id, label: t.name }, after: { template: tpl.code, modules, branch: input.branch.name, owner: u!.username } });
     await platformAuditIn(c, { tenantId: t.id, actor, action: 'tenant.create', target: { type: 'tenant', id: t.id, label: `${t.code} ${t.name}` }, after: { slug: t.slug, template: tpl.code } });
     return { tenant: t, owner: { id: u!.id, username: u!.username } };
@@ -84,6 +86,7 @@ export async function applyTemplate(c: PoolClient, tenantId: string, code: strin
   const prevMods = (await rows<any>(c, `SELECT module FROM tenant_modules WHERE tenant_id=$1 AND enabled`, [tenantId])).map((m) => m.module);
   const modules = await setModules(c, tenantId, tpl.modules, opts.by);
   await seedRoles(c, tenantId, tpl.roles);
+  await seedCatalog(c, tenantId, tpl);
   const branding = opts.applyLook ? { ...before.branding, ...(({ look, mode, brand }) => ({ look, mode, brand }))(defaultBranding(tpl)) } : before.branding;
   await c.query(`UPDATE tenants SET business_template=$2, branding=$3, settings = settings || jsonb_build_object('business', $4::jsonb, 'units', $5::jsonb) WHERE id=$1`,
     [tenantId, tpl.code, JSON.stringify(branding), JSON.stringify(tpl.settings), JSON.stringify(tpl.units)]);

@@ -24,7 +24,7 @@
         <div class="panel-body stack sm-gap">
           <UiSkeleton v-if="loading" :lines="4" />
           <p v-else-if="!d?.by_template.length" class="sm t-3">—</p>
-          <div v-for="x in d?.by_template" :key="x.code" class="bar-row"><span class="sm">{{ x.ar }}</span><span class="bar"><i :style="{ width: Math.round((x.n / max) * 100) + '%' }"></i></span><span class="num sm">{{ x.n }}</span></div>
+          <div v-for="x in d?.by_template" :key="x.code" class="bar-row"><span class="sm">{{ L(x) }}</span><span class="bar"><i :style="{ width: Math.round((x.n / max) * 100) + '%' }"></i></span><span class="num sm">{{ x.n }}</span></div>
         </div>
       </section>
     </div>
@@ -35,6 +35,7 @@ import { computed, onMounted, ref } from 'vue';
 import PageHeader from '../../shell/PageHeader.vue';
 import { UiStat, UiButton, UiSkeleton, UiEmpty, UiStatus, UiError, fmtRel } from '../../ui';
 import { api } from '../../api';
+import { L } from '../../i18n';
 const d = ref<any>(null); const loading = ref(true); const error = ref<any>(null);
 const max = computed(() => Math.max(1, ...(d.value?.by_template || []).map((x: any) => x.n)));
 async function load() { error.value = null; try { d.value = await api.get('/api/v1/platform/overview'); } catch (e) { error.value = e; } finally { loading.value = false; } }

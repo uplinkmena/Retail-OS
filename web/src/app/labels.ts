@@ -31,6 +31,20 @@ const ACTIONS: Record<string, string> = {
   'role.updated': 'تعديل دور',
   'role.deleted': 'حذف دور',
   'audit.exported': 'تصدير سجل التدقيق',
+  'product.created': 'إضافة صنف',
+  'product.updated': 'تعديل صنف',
+  'product.status': 'تغيير حالة صنف',
+  'product.image_added': 'رفع صورة صنف',
+  'product.image_removed': 'حذف صورة صنف',
+  'product.image_primary': 'تغيير الصورة الأساسية',
+  'product.image_from_catalog': 'صورة من كتالوج UPLINK',
+  'product.imported': 'استيراد أصناف',
+  'category.created': 'إضافة تصنيف', 'category.updated': 'تعديل تصنيف', 'category.deleted': 'حذف تصنيف',
+  'brand.created': 'إضافة ماركة', 'brand.updated': 'تعديل ماركة', 'brand.deleted': 'حذف ماركة',
+  'unit.created': 'إضافة وحدة', 'unit.updated': 'تعديل وحدة',
+  'tax_rate.created': 'إضافة نسبة ضريبة', 'tax_rate.updated': 'تعديل نسبة ضريبة',
+  'catalog.settings_updated': 'تعديل إعدادات الكتالوج',
+  'labels.printed': 'طباعة لافتات أسعار',
 };
 export function actionLabel(a: string) { return ACTIONS[a] ? t(ACTIONS[a]) : a; }
 export const ACTION_OPTIONS = Object.entries(ACTIONS).map(([value, label]) => ({ value, label: t(label) }));
@@ -40,4 +54,4 @@ const REASONS: Record<string, string> = {
 };
 export function reasonLabel(r?: string | null) { return r ? (REASONS[r] ? t(REASONS[r]) : r) : ''; }
 
-export const LOOK_NAMES: Record<string, string> = { wardiya: 'الوردية', raff: 'الرف', souq: 'السوق' };
+export const LOOK_NAMES: Record<string, string> = { wardiya: t('الوردية'), raff: t('الرف'), souq: t('السوق') };

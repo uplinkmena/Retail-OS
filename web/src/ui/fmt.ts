@@ -1,12 +1,19 @@
 import { t as tr } from '../i18n';
-import { dateLocale } from '../i18n';
+import { dateLocale, locale } from '../i18n';
 export function fmtDate(s?: string | null, withTime = false) {
   if (!s) return '—';
   return new Date(s).toLocaleDateString(dateLocale(), withTime ? { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' } : { year: 'numeric', month: 'short', day: 'numeric' });
 }
 export function fmtTime(s?: string | null) { return s ? new Date(s).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' }) : '—'; }
 export function fmtNum(n: number | string | null | undefined, digits = 0) { return Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: digits, minimumFractionDigits: 0 }); }
-export function fmtMoney(n: number | string | null | undefined, currency = 'EGP') { return `${fmtNum(n, 2)} ${currency}`; }
+const CUR_AR: Record<string, string> = { EGP: 'ج.م', SAR: 'ر.س', AED: 'د.إ', KWD: 'د.ك', QAR: 'ر.ق', BHD: 'د.ب', OMR: 'ر.ع', JOD: 'د.أ', USD: '$', EUR: '€' };
+/** Currency as people read it on a price tag: "ج.م" in Arabic, the ISO code in English. */
+export function currencyLabel(code = 'EGP') { return locale.value === 'ar' ? CUR_AR[code] || code : code; }
+/** Money: whole amounts without decimals (250), fractional amounts with two (36.50). */
+export function fmtMoney(n: number | string | null | undefined, currency = 'EGP') {
+  const v = Number(n || 0);
+  return `${v.toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(v) ? 0 : 2, maximumFractionDigits: 2 })} ${currencyLabel(currency)}`;
+}
 export function fmtCredits(n: number | string | null | undefined) { return tr('{0} رصيد', [fmtNum(n, 2)]); }
 export function fmtSigned(n: number | string) { const v = Number(n); return (v > 0 ? '+' : v < 0 ? '−' : '') + fmtNum(Math.abs(v), 2); }
 export function fmtRel(s?: string | null) {

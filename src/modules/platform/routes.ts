@@ -12,6 +12,7 @@ import { createStore } from './service';
 import { TEMPLATES, templateByCode } from '../../catalog/templates';
 import { LOOKS, LOOK_KEYS } from '../../catalog/themes';
 import { moduleView, templateList } from '../features/routes';
+import { platformCatalogRoutes } from './catalog-routes';
 
 const RESERVED_SLUGS = new Set(['admin', 'api', 'app', 'platform', 'login', 'media', 'www', 'uplink', 'retail', 'store', 'shop', 'health', 'static', 'assets']);
 
@@ -60,7 +61,7 @@ export async function platformRoutes(app: FastifyInstance) {
       const byTemplate = await pq<any>(`SELECT business_template AS code, count(*)::int AS n FROM tenants WHERE status <> 'archived' GROUP BY 1 ORDER BY 2 DESC`);
       const recent = await pq<any>(`SELECT id, code, slug, name, business_template, status, created_at FROM tenants ORDER BY created_at DESC LIMIT 8`);
       const staff = await pone<any>(`SELECT count(*)::int AS n FROM users WHERE deleted_at IS NULL AND status='active'`);
-      return { tenants: c, staff_active: staff.n, by_template: byTemplate.map((x) => ({ ...x, ar: templateByCode(x.code)?.ar ?? x.code })), recent };
+      return { tenants: c, staff_active: staff.n, by_template: byTemplate.map((x) => ({ ...x, ar: templateByCode(x.code)?.ar ?? x.code, en: templateByCode(x.code)?.en ?? x.code })), recent };
     });
 
     p.get('/slug-check', async (req) => {
@@ -160,5 +161,6 @@ export async function platformRoutes(app: FastifyInstance) {
     });
 
     p.get('/templates', async () => ({ templates: TEMPLATES.map((t) => ({ ...t })) }));
+    await p.register(platformCatalogRoutes);
   });
 }
