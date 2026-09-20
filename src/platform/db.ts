@@ -85,3 +85,22 @@ export async function nextTenantCode(c: PoolClient): Promise<string> {
   const r = await row<{ n: string }>(c, `SELECT nextval('seq_tenant')::text AS n`);
   return `TEN-${String(r!.n).padStart(6, '0')}`;
 }
+
+/**
+ * A side effect that must never take the real work down with it: queueing a WhatsApp receipt inside the
+ * transaction that sells the goods. A savepoint keeps a failure local — the sale still commits, the message
+ * simply is not there — instead of poisoning the whole transaction.
+ */
+export async function attempt<T>(c: PoolClient, fn: (c: PoolClient) => Promise<T>): Promise<T | null> {
+  const name = `sp_${Math.random().toString(36).slice(2, 10)}`;
+  await c.query(`SAVEPOINT ${name}`);
+  try {
+    const r = await fn(c);
+    await c.query(`RELEASE SAVEPOINT ${name}`);
+    return r;
+  } catch (e) {
+    await c.query(`ROLLBACK TO SAVEPOINT ${name}`).catch(() => undefined);
+    console.error('side effect failed', e);
+    return null;
+  }
+}

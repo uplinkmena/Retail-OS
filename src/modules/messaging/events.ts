@@ -1,0 +1,260 @@
+/**
+ * Every message this system can send, what fills it, and the wording a store starts with.
+ *
+ * A store edits the text but not the list: an event either exists in the code that fires it or it does not,
+ * so nothing here is a promise the app cannot keep. `since` is the milestone whose code actually fires the
+ * event on its own; anything above the built milestone is shown as "waiting" and can still be sent by hand
+ * from the screen it belongs to.
+ */
+
+export type EventVar = { key: string; ar: string; en: string; sample: string };
+export type Audience = 'customer' | 'owner';
+export type EventDef = {
+  key: string;
+  ar: string;
+  en: string;
+  desc: string;
+  descEn: string;
+  audience: Audience;
+  since: number;
+  /** The customer is standing at the counter: send it now, quiet hours or not. */
+  urgent?: boolean;
+  /** Staff can also send it by hand from the screen it belongs to. */
+  manual?: boolean;
+  /** Seeded switched off: the store turns it on deliberately (the receipt already says this, or it is noisy). */
+  off?: boolean;
+  /** A feature this store must also have switched on, beyond WhatsApp itself. */
+  module?: string;
+  vars: EventVar[];
+  body: string;
+};
+
+const V = {
+  store: { key: 'store', ar: 'اسم المتجر', en: 'Store name', sample: 'سوبر ماركت النور' },
+  branch: { key: 'branch', ar: 'الفرع', en: 'Branch', sample: 'الفرع الرئيسي' },
+  store_phone: { key: 'store_phone', ar: 'تليفون المتجر', en: 'Store phone', sample: '01012345678' },
+  customer: { key: 'customer', ar: 'اسم العميل', en: 'Customer name', sample: 'أحمد محمود' },
+  code: { key: 'code', ar: 'رقم الفاتورة', en: 'Invoice number', sample: 'INV-000123' },
+  date: { key: 'date', ar: 'التاريخ والوقت', en: 'Date and time', sample: '20 سبتمبر 2026، 8:15 م' },
+  items: { key: 'items', ar: 'سطور الفاتورة', en: 'The invoice lines', sample: '• سكر ١ كجم ×2 — 70.00\n• زيت عافية — 92.50' },
+  subtotal: { key: 'subtotal', ar: 'المجموع قبل الضريبة', en: 'Total before tax', sample: '162.50' },
+  discount: { key: 'discount', ar: 'الخصم (فاضي لو مفيش)', en: 'Discount (empty when there is none)', sample: '10.00' },
+  tax: { key: 'tax', ar: 'الضريبة (فاضي لو مفيش)', en: 'Tax (empty when there is none)', sample: '22.75' },
+  total: { key: 'total', ar: 'الإجمالي', en: 'Total', sample: '175.25' },
+  paid: { key: 'paid', ar: 'المدفوع', en: 'Paid', sample: '200.00' },
+  change: { key: 'change', ar: 'الباقي (فاضي لو مفيش)', en: 'Change (empty when there is none)', sample: '24.75' },
+  currency: { key: 'currency', ar: 'العملة', en: 'Currency', sample: 'ج.م' },
+  balance: { key: 'balance', ar: 'المستحق عليه', en: 'What they owe', sample: '340.00' },
+  cashier: { key: 'cashier', ar: 'الكاشير', en: 'Cashier', sample: 'سارة' },
+};
+
+export const EVENTS: EventDef[] = [
+  {
+    key: 'sale_receipt',
+    ar: 'إيصال البيع',
+    en: 'Sale receipt',
+    desc: 'أول ما الفاتورة تتقفل على عميل ليه رقم.',
+    descEn: 'As soon as an invoice closes on a customer who has a number.',
+    audience: 'customer', since: 5, urgent: true, manual: true,
+    vars: [V.store, V.branch, V.customer, V.code, V.date, V.items, V.subtotal, V.discount, V.tax, V.total, V.paid, V.change, V.currency, V.store_phone, V.cashier,
+      { key: 'credit', ar: 'اللي اتحط على الحساب', en: 'What went on the account', sample: '50.00' }],
+    body: `*{{store}}*
+فاتورة {{code}} — {{date}}
+
+{{items}}
+
+الخصم: {{discount}} {{currency}}
+الضريبة: {{tax}} {{currency}}
+*الإجمالي: {{total}} {{currency}}*
+الباقي: {{change}} {{currency}}
+على الحساب: {{credit}} {{currency}}
+
+شكرًا لزيارتك 🌟
+{{store_phone}}`,
+  },
+  {
+    key: 'sale_return',
+    ar: 'إيصال المرتجع',
+    en: 'Return receipt',
+    desc: 'أول ما يتعمل مرتجع على فاتورة عميل.',
+    descEn: 'As soon as a return is taken against a customer’s invoice.',
+    audience: 'customer', since: 5, urgent: true,
+    vars: [V.store, V.customer, V.code, V.date, V.items, V.total, V.currency,
+      { key: 'original', ar: 'رقم الفاتورة الأصلية', en: 'The original invoice number', sample: 'INV-000123' }],
+    body: `*{{store}}*
+استلمنا مرتجعك على فاتورة {{original}}
+
+{{items}}
+
+المبلغ المسترد: *{{total}} {{currency}}*
+إيصال المرتجع {{code}} — {{date}}`,
+  },
+  {
+    key: 'credit_charge',
+    ar: 'بيع على الحساب',
+    en: 'Charged to account',
+    desc: 'أول ما جزء من فاتورة يتحط على حساب العميل.',
+    descEn: 'As soon as part of an invoice goes onto the customer’s account.',
+    audience: 'customer', since: 5, urgent: true, off: true,
+    vars: [V.store, V.customer, V.code, V.date, V.currency, V.balance,
+      { key: 'amount', ar: 'المبلغ اللي اتحط على الحساب', en: 'Amount', sample: '50.00' },
+      { key: 'limit', ar: 'الحد الائتماني', en: 'Credit limit', sample: '1000.00' }],
+    body: `{{customer}}، اتسجّل على حضرتك *{{amount}} {{currency}}* على فاتورة {{code}}.
+إجمالي المستحق دلوقتي: *{{balance}} {{currency}}*
+{{store}}`,
+  },
+  {
+    key: 'credit_payment',
+    ar: 'تحصيل من الحساب',
+    en: 'Account payment',
+    desc: 'أول ما العميل يسدّد جزء أو كل حسابه.',
+    descEn: 'As soon as the customer pays part or all of what they owe.',
+    audience: 'customer', since: 5, urgent: true,
+    vars: [V.store, V.customer, V.date, V.currency, V.balance,
+      { key: 'amount', ar: 'المبلغ المدفوع', en: 'Amount', sample: '200.00' },
+      { key: 'method', ar: 'طريقة الدفع', en: 'Payment method', sample: 'كاش' }],
+    body: `{{customer}}، استلمنا منك *{{amount}} {{currency}}* ({{method}}) بتاريخ {{date}}.
+الباقي عليك: *{{balance}} {{currency}}*
+شكرًا — {{store}}`,
+  },
+  {
+    key: 'credit_reminder',
+    ar: 'تذكير بالسداد',
+    en: 'Payment reminder',
+    desc: 'بيتبعت بإيدك من صفحة العميل أو من قايمة المديونين.',
+    descEn: 'Sent by hand from the customer’s page or from the list of debtors.',
+    audience: 'customer', since: 5, manual: true,
+    vars: [V.store, V.customer, V.currency, V.balance, V.store_phone,
+      { key: 'days', ar: 'عدد الأيام من آخر حركة', en: 'Days since the last entry', sample: '23' }],
+    body: `{{customer}}، تحية طيبة من *{{store}}*.
+حسابك عندنا *{{balance}} {{currency}}* من {{days}} يوم.
+تقدر تعدّي تسدّد في أي وقت، ولو في أي استفسار كلمنا على {{store_phone}}.`,
+  },
+  {
+    key: 'customer_welcome',
+    ar: 'ترحيب بعميل جديد',
+    en: 'Welcome',
+    desc: 'أول ما عميل جديد يتسجل برقم تليفون.',
+    descEn: 'As soon as a new customer is registered with a phone number.',
+    audience: 'customer', since: 5,
+    vars: [V.store, V.customer, V.store_phone],
+    body: `أهلاً بيك يا {{customer}} في *{{store}}* 🌟
+سجّلنا رقمك عشان نبعتلك فواتيرك وعروضنا.
+لو احتجت أي حاجة كلمنا على {{store_phone}}.`,
+  },
+  {
+    key: 'order_ready',
+    ar: 'طلبك جاهز',
+    en: 'Order ready',
+    desc: 'بيتبعت بإيدك من صفحة الفاتورة دلوقتي، وهيبقى تلقائي مع الطلبات في M6.',
+    descEn: 'Sent by hand from the invoice screen today; automatic with orders in M6.',
+    audience: 'customer', since: 5, manual: true,
+    vars: [V.store, V.branch, V.customer, V.code, V.store_phone,
+      { key: 'note', ar: 'ملاحظة تكتبها وقت الإرسال', en: 'A note you type when sending', sample: 'الطلب في الفرع لحد بكرة' }],
+    body: `{{customer}}، طلبك *{{code}}* جاهز للاستلام من *{{store}}* — {{branch}}.
+{{note}}
+استنينا زيارتك 🌟`,
+  },
+  {
+    key: 'owner_daily_report',
+    ar: 'تقرير آخر اليوم',
+    en: 'Owner daily report',
+    desc: 'كل يوم في الميعاد اللي تحدده، على أرقام الملاك.',
+    descEn: 'Every day at the time you choose, to the owner numbers.',
+    audience: 'owner', since: 5, manual: true, module: 'owner_daily_report',
+    vars: [V.store, V.currency,
+      { key: 'date', ar: 'تاريخ اليوم', en: 'Today’s date', sample: '20 سبتمبر 2026' },
+      { key: 'sales', ar: 'إجمالي المبيعات', en: 'Total sales', sample: '12,430.00' },
+      { key: 'invoices', ar: 'عدد الفواتير', en: 'Number of invoices', sample: '86' },
+      { key: 'average', ar: 'متوسط الفاتورة', en: 'Average invoice', sample: '144.53' },
+      { key: 'profit', ar: 'الربح', en: 'Profit', sample: '3,110.00' },
+      { key: 'returns', ar: 'المرتجعات (فاضي لو مفيش)', en: 'Returns (empty when there are none)', sample: '260.00' },
+      { key: 'credit', ar: 'اللي اتباع آجل (فاضي لو مفيش)', en: 'What went on the account', sample: '900.00' },
+      { key: 'collected', ar: 'اللي اتحصّل من المديونيات', en: 'Collected against accounts', sample: '450.00' },
+      { key: 'cash', ar: 'الكاش في الخزنة', en: 'Cash in the drawer', sample: '8,200.00' },
+      { key: 'cash_diff', ar: 'فرق الخزنة (فاضي لو مظبوطة)', en: 'Drawer difference (empty when it balances)', sample: '−15.00' },
+      { key: 'top_items', ar: 'أكتر ٥ أصناف', en: 'Top five items', sample: '• سكر ١ كجم — 34\n• زيت عافية — 21' },
+      { key: 'low_stock', ar: 'عدد النواقص', en: 'How many items ran short', sample: '7' },
+      { key: 'open_shifts', ar: 'ورديات لسه مفتوحة (فاضي لو مفيش)', en: 'Shifts still open (empty when there are none)', sample: '1' }],
+    body: `📊 *{{store}}* — تقرير {{date}}
+
+المبيعات: *{{sales}} {{currency}}* من {{invoices}} فاتورة
+متوسط الفاتورة: {{average}} {{currency}}
+الربح: {{profit}} {{currency}}
+مرتجعات: {{returns}} {{currency}}
+بيع آجل: {{credit}} {{currency}}
+تحصيل: {{collected}} {{currency}}
+
+الكاش في الخزنة: {{cash}} {{currency}}
+فرق الخزنة: {{cash_diff}} {{currency}}
+ورديات مفتوحة: {{open_shifts}}
+أصناف وصلت حد الطلب: {{low_stock}}
+
+الأكثر مبيعًا:
+{{top_items}}`,
+  },
+  {
+    key: 'low_stock',
+    ar: 'تنبيه نواقص',
+    en: 'Low stock alert',
+    desc: 'لما صنف يوصل حد إعادة الطلب — مرة واحدة في اليوم للصنف.',
+    descEn: 'When an item reaches its reorder point — once a day per item.',
+    audience: 'owner', since: 5,
+    vars: [V.store,
+      { key: 'items', ar: 'الأصناف اللي وصلت الحد', en: 'The items that ran short', sample: '• سكر ١ كجم — باقي 3 (الحد 10)' },
+      { key: 'count', ar: 'عدد الأصناف', en: 'How many', sample: '4' }],
+    body: `⚠️ *{{store}}* — {{count}} صنف وصل حد إعادة الطلب:
+
+{{items}}`,
+  },
+  {
+    key: 'expiry_soon',
+    ar: 'تنبيه قرب انتهاء',
+    en: 'Expiry alert',
+    desc: 'لما تشغيلة تقرب تنتهي حسب مدة التنبيه في إعدادات المخزون.',
+    descEn: 'When a batch is about to expire, per the alert window in the stock settings.',
+    audience: 'owner', since: 5,
+    vars: [V.store,
+      { key: 'items', ar: 'التشغيلات القريبة', en: 'The batches about to expire', sample: '• لبن جهينة — 12 قطعة تنتهي بعد 5 أيام' },
+      { key: 'count', ar: 'عدد التشغيلات', en: 'How many', sample: '3' }],
+    body: `⏳ *{{store}}* — {{count}} تشغيلة قربت تنتهي:
+
+{{items}}
+
+راجع صفحة الصلاحية قبل ما تتحول لخسارة.`,
+  },
+  {
+    key: 'shift_closed',
+    ar: 'تقفيل وردية بفرق',
+    en: 'Shift closed with a difference',
+    desc: 'لما وردية تتقفل والفرق مش صفر.',
+    descEn: 'When a shift closes and the difference is not zero.',
+    audience: 'owner', since: 5,
+    vars: [V.store, V.branch, V.currency, V.cashier,
+      { key: 'register', ar: 'نقطة البيع', en: 'Register', sample: 'كاشير 1' },
+      { key: 'expected', ar: 'المتوقع في الدرج', en: 'What the drawer should hold', sample: '8,215.00' },
+      { key: 'counted', ar: 'اللي اتعدّ فعلًا', en: 'What was actually counted', sample: '8,200.00' },
+      { key: 'difference', ar: 'الفرق', en: 'The difference', sample: '−15.00' }],
+    body: `🧾 *{{store}}* — قفل {{cashier}} وردية {{register}} ({{branch}})
+المتوقع: {{expected}} {{currency}}
+المعدود: {{counted}} {{currency}}
+*الفرق: {{difference}} {{currency}}*`,
+  },
+  {
+    key: 'test',
+    ar: 'رسالة تجربة',
+    en: 'Test message',
+    desc: 'بتتبعت من شاشة الواتساب عشان تتأكد إن الرقم شغال.',
+    descEn: 'Sent from the WhatsApp screen to make sure the number works.',
+    audience: 'owner', since: 5, manual: true, urgent: true,
+    vars: [V.store, { key: 'user', ar: 'اللي بعت', en: 'Who sent it', sample: 'إبراهيم' }, V.date],
+    body: `✅ الواتساب متربوط بنجاح بـ *{{store}}*.
+الرسالة دي تجربة بعتها {{user}} — {{date}}`,
+  },
+];
+
+export const EVENT_KEYS = EVENTS.map((e) => e.key);
+const BY_KEY = new Map(EVENTS.map((e) => [e.key, e]));
+export function eventDef(key: string): EventDef | undefined { return BY_KEY.get(key); }
+/** Events aimed at the store's own people rather than at a customer. */
+export const OWNER_EVENTS = EVENTS.filter((e) => e.audience === 'owner').map((e) => e.key);

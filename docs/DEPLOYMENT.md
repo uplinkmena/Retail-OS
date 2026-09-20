@@ -10,6 +10,7 @@
 | Redis data | external volume `uplink-retail-os_redis_data` |
 | Routing | Traefik `Host(retail.uplink)` on the `proxy` network, wildcard `*.uplink` cert |
 | DNS | AdGuard rewrite `retail.uplink → 192.168.1.100` (added by the owner in AdGuard) |
+| WhatsApp | UPLINK WA on the same `proxy` network: `WA_BASE_URL` (default `http://uplink-otp:3000`). Each store pastes its own `sk_live_…` key in the app; `SECRET_KEY` (optional, falls back to `JWT_SECRET`) encrypts it at rest. |
 | Platform owner | created on first start from `BOOTSTRAP_PLATFORM_*`; credentials handed over in `/root/retail-os-platform-owner.txt` (600) |
 
 ## Backups
@@ -29,3 +30,7 @@ Rollback: `docker tag uplink-retail-os:previous uplink-retail-os:latest && bash 
 - API end-to-end (throwaway instance on `retail_os_test`, never the live DB): `deploy/qa/api-smoke.sh`. It logs in many times, so flush the throwaway Redis first (`docker exec retail-qa-redis redis-cli FLUSHALL`) or the login rate limiter will fail the run.
 - Screenshots of all three looks (seeds products, photos and stock): `deploy/qa/shots.js` (zenika/alpine-chrome:with-puppeteer, run with `-e NODE_PATH=/usr/src/app/node_modules` and a world-writable output directory)
 - Printed barcodes are verified by decoding the label sheets with zbar (`python:3.12-slim` + `libzbar0` + `pyzbar`).
+- WhatsApp is exercised end to end against `deploy/qa/wa-stub.js`, a stand-in UPLINK WA — never a real account and never a real phone. Start it on the QA network before both QA scripts:
+  `docker run -d --name retail-qa-wa --network retail-qa -v $PWD/deploy/qa:/qa:ro node:22-alpine node /qa/wa-stub.js 3000`
+  then pass its URL as the 4th argument to `api-smoke.sh` (and as `WA_STUB` to `shots.js`).
+- A rebuilt image needs a new container: `docker restart retail-qa` keeps the old image and silently tests stale code — always `docker rm -f retail-qa` and `docker run` again.

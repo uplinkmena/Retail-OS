@@ -9,6 +9,7 @@ import { csvCell } from '../catalog/csv';
 import { nextCounter } from '../catalog/service';
 import { num } from '../inventory/service';
 import { m2 } from '../pos/service';
+import { onCreditPayment, onCustomerCreated } from '../messaging/hooks';
 
 /**
  * Customers as the till needs them: a name and a phone, what they bought, and the credit book — every change to
@@ -72,6 +73,7 @@ export async function customerRoutes(app: FastifyInstance) {
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11) RETURNING *`,
         [t.id, code, b.name, b.phone, b.email ?? null, b.address, b.note, b.tags, limit, b.status, staff(req).id]);
       await auditIn(c, { tenantId: t.id, actor: actorOf(req), action: 'customer.created', target: { type: 'customer', id: r!.id, label: b.name } });
+      await onCustomerCreated(c, t.id, { id: r!.id, name: r!.name, phone: r!.phone });
       return r;
     });
     reply.code(201); return out;
@@ -132,6 +134,7 @@ export async function customerRoutes(app: FastifyInstance) {
           [t.id, sh.id, amount, `سداد آجل — ${cust.name}`, s.id, s.name]);
       }
       await auditIn(c, { tenantId: t.id, actor: actorOf(req), action: 'customer.payment', target: { type: 'customer', id, label: cust.name }, after: { amount, method: b.method, balance_after: after } });
+      await onCreditPayment(c, t.id, { customerId: id, customerName: cust.name, amount, balance: after, method: b.method, entryId: entry!.id });
       return { entry, balance: after };
     });
     reply.code(201); return out;

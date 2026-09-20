@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # End-to-end API checks for M1 against a THROWAWAY instance (never the live DB):
 #   bash deploy/qa/api-smoke.sh http://127.0.0.1:3900 <platform-email> <platform-password>
+#   (the 4th argument is the stand-in UPLINK WA from deploy/qa/wa-stub.js; nothing is ever sent to a real phone)
 # Covers: platform login + store creation, forced password change, RBAC, anti-escalation, store isolation,
-# module dependencies, branch gating, CSRF, lockout, session revocation, logo upload/serving, audit chain.
+# module dependencies, branch gating, CSRF, lockout, session revocation, logo upload/serving, audit chain,
+# the catalogue, stock, the till and the drawer, and WhatsApp end to end.
 set -uo pipefail
-B=${1:?base url}; PE=${2:?email}; PP=${3:?password}
+B=${1:?base url}; PE=${2:?email}; PP=${3:?password}; WA=${4:-http://retail-qa-wa:3000}
 T=$(mktemp -d); trap 'rm -rf $T' EXIT
 pass=0; fail=0
 ok() { pass=$((pass+1)); echo "  ok   $1"; }
@@ -334,6 +336,90 @@ req m POST /api/v1/pos/shifts/$SH1/close "{\"counted_cash\":10}"; expect "a clos
 req c GET /api/v1/pos/shifts/$SH1; expect "a cashier cannot read someone else's drawer" 403
 req m GET "/api/v1/sales?limit=5"; expect "the sales list" 200; chk '.total >= 5' "every invoice is listed"
 req s GET /api/v1/pos/boot; expect "the barber's till boots as well" 200; chk '(.registers|length) == 0' "but it has no register set up yet"
+
+echo "== whatsapp: linking the store's own number"
+req m GET /api/v1/whatsapp; expect "the whatsapp page opens before anything is linked" 200
+chk '.connection == null' "no number linked yet"
+chk '(.events|length) >= 12' "every message the system can send is listed"
+chk '[.events[]|select(.key == "credit_charge")][0].enabled == false' "the one that repeats the receipt starts switched off"
+chk '[.events[]|select(.key == "sale_receipt")][0].enabled == true' "the receipt starts switched on"
+req c GET /api/v1/whatsapp; expect "a cashier cannot open the whatsapp settings" 403
+req m PUT /api/v1/whatsapp/connection "{\"api_key\":\"sk_live_definitely_not_valid\",\"base_url\":\"$WA\"}"; expect "a key UPLINK WA refuses is never saved" 400
+req m GET /api/v1/whatsapp; chk '.connection == null' "and nothing was written"
+req m PUT /api/v1/whatsapp/connection "{\"api_key\":\"sk_test_qa_key_12345\",\"base_url\":\"$WA\",\"sender_phone\":\"01055555555\"}"; expect "link the store's own number" 200
+chk '.connection.status == "connected"' "the link reads as connected"
+echo "$BODY" | grep -q sk_test_qa_key_12345 && bad "the key came back in the answer" "PUT /whatsapp/connection" || ok "the key is never returned"
+req m GET /api/v1/whatsapp; chk '.connection.api_key_hint | test("^sk_test_")' "only the first and last characters of the key are shown"
+echo "$BODY" | grep -q webhook_secret && bad "the webhook secret leaked" "GET /whatsapp" || ok "the webhook secret stays on the server"
+req m POST /api/v1/whatsapp/verify; expect "check the connection again" 200; chk '.ok == true' "and it answers"
+
+echo "== whatsapp: wording"
+req m PUT /api/v1/whatsapp/templates/sale_receipt '{"body":"{{store}} — {{nope}}","enabled":true}'; expect "a variable the event never fills is refused" 400
+req m PUT /api/v1/whatsapp/templates/sale_receipt '{"body":"فاتورة {{code}} من {{store}}\nالإجمالي {{total}} {{currency}}\nالخصم {{discount}} {{currency}}","enabled":true}'; expect "edit the receipt wording" 200
+req m POST /api/v1/whatsapp/preview '{"event":"sale_receipt"}'; expect "preview the wording with sample values" 200
+chk '.text | test("ماركت QA")' "the preview carries the store's own name"
+req c PUT /api/v1/whatsapp/templates/sale_receipt '{"body":"x","enabled":true}'; expect "a cashier cannot rewrite a template" 403
+req m POST /api/v1/whatsapp/templates/sale_receipt/reset; expect "put the original wording back" 200
+req m PUT /api/v1/whatsapp/templates/sale_receipt '{"body":"فاتورة {{code}} من {{store}}\nالإجمالي {{total}} {{currency}}\nالخصم {{discount}} {{currency}}","enabled":true}'; expect "edit it again for the send test" 200
+
+echo "== whatsapp: settings"
+req m PUT /api/v1/whatsapp/settings '{"owner_phones":["01012345678"],"quiet":{"enabled":false,"from":"22:00","to":"09:00"},"daily_report":{"enabled":false,"time":"21:00"},"alerts":{"low_stock":true,"expiry":true,"shift_variance":true}}'; expect "save the messaging settings" 200
+chk '.settings.owner_phones[0] == "+201012345678"' "the owner number is stored the way whatsapp addresses it"
+req m PUT /api/v1/whatsapp/settings '{"owner_phones":["01012345678"],"quiet":{"enabled":true,"from":"22:00","to":"22:00"},"daily_report":{"enabled":false,"time":"21:00"},"alerts":{"low_stock":true,"expiry":true,"shift_variance":true}}'; expect "quiet hours that begin and end together are refused" 400
+req m PUT /api/v1/whatsapp/settings '{"owner_phones":["مش رقم"],"quiet":{"enabled":false,"from":"22:00","to":"09:00"},"daily_report":{"enabled":false,"time":"21:00"},"alerts":{"low_stock":true,"expiry":true,"shift_variance":true}}'; expect "a phone that is not a phone is refused" 400
+
+echo "== whatsapp: a sale sends its receipt"
+req m POST /api/v1/pos/shifts "{\"register_id\":\"$REG1\",\"opening_float\":300}"; expect "open a drawer again for the receipt test" 201; SH3=$(j .id)
+req m POST /api/v1/pos/sales "{\"register_id\":\"$REG1\",\"customer_id\":\"$CUST\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":2}],\"payments\":[{\"method\":\"cash\",\"amount\":20}]}"; expect "sell to a customer who has a mobile number" 201; WSALE=$(j .id)
+wait_status() { for _ in $(seq 1 30); do req m GET "/api/v1/whatsapp/messages?event=$1&limit=1"; [ "$(j '.items[0].status')" = "$2" ] && { ok "$3"; return 0; }; sleep 1; done; bad "$3" "$(echo "$BODY" | head -c 200)"; }
+wait_status sale_receipt sent "the receipt actually left the building"
+chk '.items[0].to_phone == "+201000000077"' "it went to his number in international form"
+chk '.items[0].body | test("فاتورة INV-")' "with the wording the store wrote"
+chk '(.items[0].body | test("الخصم")) == false' "and no empty discount line on a sale without a discount"
+req m GET "/api/v1/whatsapp/messages?event=sale_receipt&limit=1"; WMSG=$(j '.items[0].id')
+req c GET "/api/v1/whatsapp/messages?limit=1"; expect "a cashier cannot read the message log" 403
+
+echo "== whatsapp: a number whatsapp refuses fails once, not five times"
+req m POST /api/v1/customers '{"name":"رقم غلط","phone":"01099999999","credit_limit":0,"tags":[],"status":"active"}'; expect "a customer whose number will be refused" 201; BADC=$(j .id)
+req m POST /api/v1/pos/sales "{\"register_id\":\"$REG1\",\"customer_id\":\"$BADC\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":1}],\"payments\":[{\"method\":\"cash\",\"amount\":10}]}"; expect "sell to them anyway" 201
+for _ in $(seq 1 30); do req m GET "/api/v1/whatsapp/messages?status=failed&limit=1"; [ "$(j '.items[0].error_code')" = invalid_phone ] && break; sleep 1; done
+chk '.items[0].error_code == "invalid_phone"' "the failure is recorded with the provider's own reason"
+chk '.items[0].attempts == 1' "and it was not retried five times for a number that will never work"
+FAILED=$(j '.items[0].id')
+req m GET /api/v1/notifications; expect "the notification centre" 200
+chk '[.items[]|select(.kind == "message_failed")]|length >= 1' "the store is told inside the app that a message did not arrive"
+req m POST /api/v1/whatsapp/messages/$FAILED/retry; expect "a failed message can be sent again by hand" 200
+req m POST /api/v1/whatsapp/messages/$WMSG/retry; expect "a message that already went out cannot be re-sent" 409
+req m POST /api/v1/notifications/read '{"all":true}'; expect "mark the notifications read" 200
+req m GET /api/v1/notifications; chk '.unread == 0' "and the bell goes quiet"
+
+echo "== whatsapp: sending one on purpose"
+req m POST /api/v1/whatsapp/send "{\"event\":\"order_ready\",\"sale_id\":\"$WSALE\",\"note\":\"تحت أمرك\",\"preview\":true}"; expect "read the message before sending it" 200
+chk '.body | test("تحت أمرك")' "the note the clerk typed is in it"
+chk '.to == "+201000000077"' "and it is addressed to the customer on the invoice"
+req m POST /api/v1/whatsapp/send "{\"event\":\"order_ready\",\"sale_id\":\"$WSALE\",\"note\":\"تحت أمرك\"}"; expect "send «your order is ready»" 200
+req m POST /api/v1/whatsapp/send "{\"event\":\"sale_return\",\"sale_id\":\"$WSALE\"}"; expect "a message the system owns cannot be sent by hand" 409
+req c POST /api/v1/whatsapp/send "{\"event\":\"order_ready\",\"sale_id\":\"$WSALE\"}"; expect "a cashier cannot send messages by hand" 403
+req m POST /api/v1/whatsapp/test '{"phone":"01055555555"}'; expect "send a test message" 200
+req m POST /api/v1/whatsapp/test '{"phone":"-- -- --"}'; expect "a test to something that is not a number goes nowhere" 409
+
+echo "== whatsapp: the owner's own report"
+req m GET /api/v1/whatsapp/report; expect "today's report as the owner will read it" 200
+chk '.figures.invoices >= 1 and (.text | test("المبيعات"))' "it counts today's invoices and reads like a report"
+req m POST /api/v1/whatsapp/report/send '{}'; expect "send it now" 200
+req m POST /api/v1/whatsapp/report/send '{}'; expect "the same day never goes out twice" 409
+
+echo "== whatsapp: the open door is shut"
+req x POST /api/v1/wa/webhook/$MKT '{"event":"message.sent","data":{"message_id":"x"}}'; expect "an unsigned delivery receipt is refused" 401
+req x POST /api/v1/wa/webhook/00000000-0000-0000-0000-000000000000 '{"event":"message.sent"}'; expect "a receipt for a store that never linked anything is refused" 404
+req s GET /api/v1/whatsapp; expect "the salon has its own whatsapp page" 200
+chk '.connection == null' "one store's linked number is never another store's"
+req s GET "/api/v1/whatsapp/messages?limit=5"; chk '.total == 0' "and it sees none of the market's messages"
+
+echo "== whatsapp: unlinking"
+req m DELETE /api/v1/whatsapp/connection; expect "unlink the number" 200
+req m GET /api/v1/whatsapp; chk '.connection == null' "and the store is back to having none"
+req m POST /api/v1/whatsapp/test '{"phone":"01055555555"}'; expect "with nothing linked, nothing is queued" 409
 
 echo "== platform controls"
 req p POST /api/v1/platform/tenants/$MKT/status '{"status":"suspended","reason":"QA suspend test"}'; expect "platform suspends store" 200

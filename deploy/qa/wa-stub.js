@@ -1,0 +1,48 @@
+/**
+ * A stand-in for UPLINK WA, for QA only.
+ *
+ * It answers the three calls Retail OS makes — who does this key belong to, take this message, where did it
+ * get to — so a throwaway instance can be driven from linking a number all the way to "delivered" without a
+ * real WhatsApp account and without sending anything to a real phone.
+ *
+ *   node deploy/qa/wa-stub.js [port]
+ *
+ * Rules it follows on purpose: a key that does not start with sk_test_ is refused, a number containing
+ * 999999 is rejected as invalid (the permanent-failure path), and every accepted message reports back as
+ * delivered the next time it is asked about.
+ */
+const http = require('node:http');
+const { randomUUID } = require('node:crypto');
+
+const port = Number(process.argv[2] || 3000);
+const sent = new Map();
+
+const json = (res, code, body) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
+
+http.createServer((req, res) => {
+  const key = /^Bearer\s+(\S+)$/i.exec(req.headers.authorization || '')?.[1] || '';
+  const url = new URL(req.url, 'http://stub');
+  if (!key.startsWith('sk_test_')) return json(res, 401, { error: 'unauthorized', message: 'Invalid or missing API key' });
+
+  if (req.method === 'GET' && url.pathname === '/api/v1/account') {
+    return json(res, 200, { client: { id: 'qa-client', name: 'QA WhatsApp', status: 'active' }, sandbox: true, services: [], sent_today: sent.size });
+  }
+  if (req.method === 'GET' && url.pathname.startsWith('/api/v1/messages/')) {
+    const id = url.pathname.split('/').pop();
+    const m = sent.get(id);
+    return m ? json(res, 200, { id, phone: m.phone, status: 'delivered', created_at: m.at }) : json(res, 404, { error: 'not_found' });
+  }
+  if (req.method === 'POST' && url.pathname === '/api/v1/messages/send') {
+    let raw = '';
+    req.on('data', (d) => (raw += d));
+    return req.on('end', () => {
+      let b = {};
+      try { b = JSON.parse(raw || '{}'); } catch { return json(res, 400, { error: 'validation_error', message: 'bad json' }); }
+      if (!b.phone || String(b.phone).includes('999999')) return json(res, 400, { error: 'invalid_phone', message: 'Phone number is not valid' });
+      const id = randomUUID();
+      sent.set(id, { phone: b.phone, text: b.text, at: new Date().toISOString() });
+      json(res, 200, { message_id: id, status: 'sent', phone: b.phone });
+    });
+  }
+  json(res, 404, { error: 'not_found' });
+}).listen(port, () => console.log(`wa-stub listening on ${port}`));

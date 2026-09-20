@@ -4,6 +4,7 @@ import { errors } from '../../platform/errors';
 import { Actor, auditIn } from '../../platform/audit';
 import { InvSettings, allocateFefo, applyMove, issueSerials, itemLabel, normalizeSerials, num, q4, receiveSerials, syncReserved, variantInfo } from '../inventory/service';
 import { CartLineIn, PricedCart, PricedLine, PosSettings, discountPct, m2, nextSaleCode, priceCart, posSettings, taxConfig } from './service';
+import { onSaleCompleted, onSaleReturned } from '../messaging/hooks';
 
 /**
  * A sale is one transaction: the money, the stock and the customer's account all move together or not at all.
@@ -207,6 +208,7 @@ export async function completeSale(c: PoolClient, ctx: PosCtx, input: SaleIn): P
     target: { type: 'sale', id: id!, label: code },
     after: { total: cart.total, lines: cart.lines.length, discount: cart.discount_total, credit: money.credit, authorized_by: ctx.authorized?.label || null },
   });
+  await onSaleCompleted(c, ctx.tenantId, sale, ctx.userLabel);
   return sale;
 }
 
@@ -323,6 +325,7 @@ export async function returnSale(c: PoolClient, ctx: PosCtx, input: ReturnIn): P
   if (orig.customer_id) await c.query(`UPDATE customers SET total_spent = greatest(total_spent - $3, 0) WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, orig.customer_id, total]);
   if (ctx.shiftId) await c.query(`UPDATE shifts SET sales_total = sales_total - $3 WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, ctx.shiftId, total]);
   await auditIn(c, { tenantId: ctx.tenantId, actor: ctx.actor, action: 'sale.returned', branchId: ctx.register.branch_id, target: { type: 'sale', id: ret!.id, label: code }, after: { original: orig.code, total, lines: input.lines.length } });
+  await onSaleReturned(c, ctx.tenantId, out, orig.code);
   return out;
 }
 

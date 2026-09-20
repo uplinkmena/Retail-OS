@@ -4,13 +4,17 @@ function required(name: string): string {
   if (!v) throw new Error(`Missing required env var ${name}`);
   return v;
 }
-export const VERSION = '0.4.0';
+export const VERSION = '0.5.0';
 export const config = {
   port: Number(env.PORT || 3000),
   publicUrl: env.PUBLIC_URL || 'http://localhost:3000',
   databaseUrl: required('DATABASE_URL'),
   redisUrl: env.REDIS_URL || 'redis://redis:6379',
   jwtSecret: required('JWT_SECRET'),
+  /** Encrypts secrets we must be able to use again (a store's UPLINK WA key). Falls back to JWT_SECRET. */
+  secretKey: env.SECRET_KEY || required('JWT_SECRET'),
+  /** UPLINK WA, reachable inside the docker network; a store may still be pointed at another base URL. */
+  waBaseUrl: env.WA_BASE_URL || 'http://uplink-otp:3000',
   mediaDir: env.MEDIA_DIR || '/data/media',
   /** First start only: creates the first platform owner (UPLINK staff who manage stores). */
   bootstrapPlatformEmail: env.BOOTSTRAP_PLATFORM_EMAIL || 'owner@uplink.local',

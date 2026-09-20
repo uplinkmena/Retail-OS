@@ -89,8 +89,11 @@
       </section>
     </div>
 
-    <template v-if="sale && can('pos.reprint')" #footer>
-      <UiButton icon="receipt" @click="printReceipt">{{ $t('طباعة الإيصال') }}</UiButton>
+    <SendWhatsApp :open="waOpen" :events="waEvents" :sale-id="saleId" @close="waOpen = false" />
+
+    <template v-if="sale && (can('pos.reprint') || canWa)" #footer>
+      <UiButton v-if="can('pos.reprint')" icon="receipt" @click="printReceipt">{{ $t('طباعة الإيصال') }}</UiButton>
+      <UiButton v-if="canWa" icon="whatsapp" @click="waOpen = true">{{ $t('ابعت على واتساب') }}</UiButton>
     </template>
   </UiDrawer>
 </template>
@@ -98,7 +101,8 @@
 import { computed, ref, watch } from 'vue';
 import { UiDrawer, UiButton, UiBadge, UiAlert, UiSkeleton, fmtMoney, fmtNum, fmtDate, toast } from '../../ui';
 import { api, errText } from '../../api';
-import { can, me } from '../session';
+import SendWhatsApp from './SendWhatsApp.vue';
+import { can, hasModule, me } from '../session';
 import { DOC_STATUS, DOC_TONE, PAY_METHODS as PAY } from '../labels';
 import { t } from '../../i18n';
 
@@ -121,6 +125,10 @@ async function load() {
   try { d.value = await api.get(`/api/v1/sales/${props.saleId}`); }
   catch (e) { d.value = null; toast.error(errText(e)); } finally { loading.value = false; }
 }
+/** A receipt can be sent again, and a repair or a roast can be reported ready, as long as it has a customer. */
+const waOpen = ref(false);
+const canWa = computed(() => hasModule('whatsapp') && can('campaign.send') && !!sale.value?.customer_id && sale.value?.status === 'completed');
+const waEvents = computed(() => (sale.value?.kind === 'return' ? ['sale_receipt'] : ['sale_receipt', 'order_ready']));
 function printReceipt() { window.open(`/receipt/${sale.value.id}`, '_blank'); }
 watch(() => props.saleId, load, { immediate: true });
 </script>

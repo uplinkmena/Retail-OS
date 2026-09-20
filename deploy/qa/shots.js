@@ -1,9 +1,10 @@
-// Visual QA (M1 + M2) against a THROWAWAY instance: seeds three stores (one per look) through the API, then screenshots
+// Visual QA (M1–M5) against a THROWAWAY instance: seeds three stores (one per look) through the API, then screenshots
 // the platform console and each store's back office at desktop and phone widths, collecting console errors and overflow.
 // docker run --rm --network retail-qa -e BASE=http://retail-qa:3000 -e QA_EMAIL=… -e QA_PASSWORD=… \
 //   -v $PWD/deploy/qa:/qa:ro -v $PWD/qa-shots:/out --entrypoint node zenika/alpine-chrome:with-puppeteer /qa/shots.js
 const puppeteer = require('puppeteer');
 const BASE = process.env.BASE || 'http://retail-qa:3000';
+const WA_STUB = process.env.WA_STUB || 'http://retail-qa-wa:3000';
 const OUT = process.env.OUT || '/out';
 const errors = [];
 const PW1 = 'Qa-Owner-Pass-1', PW2 = 'Qa-Owner-Pass-2';
@@ -68,9 +69,24 @@ async function seed() {
       made.push(p);
     }
     await seedStock(o, s, made, piece);
+    await seedWhatsApp(o, s);
     s.till = await seedTill(o, s, made);
   }
   return stores;
+}
+
+/** The store's WhatsApp, pointed at the stand-in carrier: linked before the first sale so a receipt really queues. */
+async function seedWhatsApp(o, s) {
+  const on = await api(o, 'GET', '/api/v1/whatsapp').catch(() => null);
+  if (!on) return;
+  await api(o, 'PUT', '/api/v1/whatsapp/connection', { api_key: 'sk_test_qa_shots_key', base_url: WA_STUB, sender_phone: '01055500' + String(s.slug.length).padStart(3, '0') });
+  await api(o, 'PUT', '/api/v1/whatsapp/settings', {
+    owner_phones: ['01011223344'],
+    quiet: { enabled: false, from: '22:00', to: '09:00' },
+    daily_report: { enabled: true, time: '21:00' },
+    alerts: { low_stock: true, expiry: true, shift_variance: true },
+  }).catch(() => undefined);
+  await api(o, 'POST', '/api/v1/whatsapp/test', { phone: '01011223344' }).catch(() => undefined);
 }
 
 /** A register, an open drawer, a customer and a few real sales — so the till screens have something to show. */
@@ -93,7 +109,16 @@ async function seedTill(o, s, products) {
     }).catch(() => null);
     if (sale) sales.push(sale);
   }
-  return { register: reg.id, sale: sales[0]?.id || null, barcodes: products.map((p) => p.barcode).filter(Boolean) };
+  // close the drawer one pound short and open a fresh one: the shift list then shows both states, and the
+  // difference is exactly what the owner's alert is for
+  const mine = await api(o, 'GET', '/api/v1/pos/boot').catch(() => null);
+  if (mine?.shift?.id) {
+    const cur = await api(o, 'GET', `/api/v1/pos/shifts/${mine.shift.id}`).catch(() => null);
+    const expected = Number(cur?.totals?.expected_cash ?? 0);
+    await api(o, 'POST', `/api/v1/pos/shifts/${mine.shift.id}/close`, { counted_cash: Math.max(0, expected - 15), note: 'فرق في العد' }).catch(() => undefined);
+    await api(o, 'POST', '/api/v1/pos/shifts', { register_id: reg.id, opening_float: 300 }).catch(() => undefined);
+  }
+  return { register: reg.id, sale: sales[0]?.id || null, customer: cust?.id || null, barcodes: products.map((p) => p.barcode).filter(Boolean) };
 }
 
 /** Real stock behind the screens: goods received, a shortage, lots with dates, a transfer on the way and an open count. */
@@ -210,7 +235,8 @@ async function ownerJar(slug) { const o = {}; await api(o, 'POST', '/api/v1/auth
       await shot(ctx, '/pos', 390, `${s.look}_pos`);
       if (s.till.sale) await shot(ctx, `/receipt/${s.till.sale}`, 900, `${s.look}_receipt`);
     }
-    for (const [p, n] of [['/sales', 'sales'], ['/shifts', 'shifts'], ['/customers', 'customers'], ['/settings/pos', 'settings_pos']]) await shot(ctx, p, 1440, `${s.look}_${n}`);
+    for (const [p, n] of [['/sales', 'sales'], ['/shifts', 'shifts'], ['/customers', 'customers'], ['/settings/pos', 'settings_pos'], ['/whatsapp', 'whatsapp'], ['/whatsapp/messages', 'wa_messages']]) await shot(ctx, p, 1440, `${s.look}_${n}`);
+    await shot(ctx, '/whatsapp', 390, `${s.look}_whatsapp`);
     // a product page and the label print sheet (the print sheet is also decoded by a barcode reader afterwards)
     const o = await ownerJar(s.slug);
     const list = await api(o, 'GET', '/api/v1/products?limit=3');
@@ -230,7 +256,7 @@ async function ownerJar(slug) { const o = {}; await api(o, 'POST', '/api/v1/auth
   const en = await browser.createBrowserContext();
   await login(en, '/login?store=yasmin-market', async (pg) => { await pg.type('input[autocomplete=username]', 'owner'); await pg.type('input[type=password]', PW2); });
   const lp = await en.newPage(); await lp.goto(BASE + '/login', { waitUntil: 'domcontentloaded' }); await lp.evaluate(() => localStorage.setItem('ros.locale', 'en')); await lp.close();
-  for (const [p, n] of [['/', 'en_home'], ['/products', 'en_products'], ['/products/new', 'en_product_new'], ['/modules', 'en_modules']]) await shot(en, p, 1440, n);
+  for (const [p, n] of [['/', 'en_home'], ['/products', 'en_products'], ['/products/new', 'en_product_new'], ['/modules', 'en_modules'], ['/whatsapp', 'en_whatsapp'], ['/whatsapp/messages', 'en_wa_messages']]) await shot(en, p, 1440, n);
   await shot(en, '/products', 390, 'en_products');
   await en.close();
   const pc2 = await browser.createBrowserContext();

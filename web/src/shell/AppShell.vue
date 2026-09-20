@@ -30,6 +30,7 @@
         <button class="top-search" type="button" @click="cmdOpen = true"><UiIcon name="search" :size="16" /><span>{{ $t('ابحث أو انتقل…') }}</span><kbd>Ctrl K</kbd></button>
         <div class="grow"></div>
         <span v-if="branchLabel" class="top-chip" :title="$t('الفروع المتاحة لك')"><UiIcon name="pin" :size="14" />{{ branchLabel }}</span>
+        <NotificationBell />
         <button class="side-icon-btn lang-btn" type="button" :aria-label="locale === 'ar' ? 'English' : 'العربية'" :title="locale === 'ar' ? 'English' : 'العربية'" @click="toggleLang">{{ locale === 'ar' ? 'EN' : 'ع' }}</button>
         <button class="side-icon-btn" type="button" :aria-label="$t('تبديل الوضع الفاتح والداكن')" :title="modeTitle" @click="cycleMode"><UiIcon :name="theme.resolved === 'dark' ? 'moon' : 'sun'" :size="18" /></button>
       </header>
@@ -43,6 +44,7 @@
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { UiIcon, UiCommand } from '../ui';
+import NotificationBell from './NotificationBell.vue';
 import { api } from '../api';
 import { me, can, hasModule } from '../app/session';
 import { theme, applyTheme } from '../theme';
@@ -68,6 +70,10 @@ const groups = computed(() => [
     { to: '/sales', label: t('الفواتير'), icon: 'receipt', perm: 'pos.reprint', mod: 'pos' },
     { to: '/shifts', label: t('الورديات والخزنة'), icon: 'wallet', perm: 'cash.shift', mod: 'cash_register' },
     { to: '/customers', label: t('العملاء'), icon: 'users', perm: 'customer.view', mod: 'crm' },
+  ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
+  { label: t('التواصل'), items: [
+    { to: '/whatsapp', label: t('الواتساب'), icon: 'whatsapp', perm: 'whatsapp.manage', mod: 'whatsapp' },
+    { to: '/whatsapp/messages', label: t('سجل الرسايل'), icon: 'send', perm: 'campaign.send', mod: 'whatsapp' },
   ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
   { label: t('المخزون'), items: [
     { to: '/stock', label: t('الأرصدة'), icon: 'box', perm: 'inventory.view', mod: 'inventory' },
@@ -101,6 +107,7 @@ const commands = computed(() => [
     ...(can('pos.sell') && hasModule('pos') ? [{ id: 'sell', label: t('افتح الكاشير'), icon: 'cash', action: () => router.push('/pos') }] : []),
     ...(can('inventory.adjust') && hasModule('inventory') ? [{ id: 'receive', label: t('استلام بضاعة'), icon: 'download', action: () => router.push({ path: '/stock/adjustments/new', query: { kind: 'receive' } }) }] : []),
     ...(can('inventory.count') && hasModule('inventory') ? [{ id: 'new-count', label: t('جرد جديد'), icon: 'clock', action: () => router.push('/stock/counts') }] : []),
+    ...(can('whatsapp.manage') && hasModule('whatsapp') ? [{ id: 'wa', label: t('اربط الواتساب'), icon: 'whatsapp', action: () => router.push('/whatsapp') }] : []),
     ...(can('user.manage') ? [{ id: 'new-staff', label: t('إضافة موظف'), icon: 'plus', action: () => router.push({ path: '/staff', query: { new: '1' } }) }] : []),
     ...(can('branch.manage') ? [{ id: 'new-branch', label: t('إضافة فرع'), icon: 'plus', action: () => router.push({ path: '/branches', query: { new: '1' } }) }] : []),
     { id: 'password', label: t('تغيير كلمة المرور'), icon: 'lock', action: () => router.push('/account') },

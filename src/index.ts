@@ -26,6 +26,10 @@ import { inventoryDocRoutes } from './modules/inventory/doc-routes';
 import { posRoutes } from './modules/pos/routes';
 import { salesAdminRoutes } from './modules/pos/admin-routes';
 import { customerRoutes } from './modules/customers/routes';
+import { messagingRoutes } from './modules/messaging/routes';
+import { waWebhookRoutes } from './modules/messaging/webhook-routes';
+import { pollReceiptsTick, startDispatcher, stopDispatcher } from './modules/messaging/outbox';
+import { dailyReportTick, stockSweepTick } from './modules/messaging/report';
 import { seedExistingStores } from './modules/catalog/service';
 import { templateByCode } from './catalog/templates';
 import { mediaServeRoutes } from './modules/media/routes';
@@ -79,6 +83,7 @@ async function main() {
     await v1.register(authPublicRoutes, { prefix: '/auth' });
     await v1.register(publicRoutes, { prefix: '/public' });
     await v1.register(platformRoutes, { prefix: '/platform' });
+    await v1.register(waWebhookRoutes, { prefix: '/wa' });
     await v1.register(async (store) => {
       store.addHook('preHandler', staffGuard(app));
       await store.register(meRoutes);
@@ -96,6 +101,7 @@ async function main() {
       await store.register(posRoutes);
       await store.register(salesAdminRoutes);
       await store.register(customerRoutes);
+      await store.register(messagingRoutes);
     });
   }, { prefix: '/api/v1' });
   app.all('/api/*', async (_req, reply) => reply.code(404).send({ error: 'not_found', message: 'Unknown API route' }));
@@ -123,8 +129,11 @@ async function main() {
   const boot = await bootstrapPlatform();
   if (boot.created) app.log.warn('created the first platform owner from BOOTSTRAP_PLATFORM_* (email: %s). Change its password now.', config.bootstrapPlatformEmail);
 
+  // the only sender in the system, plus the jobs that run on a clock (receipts, the daily report, stock sweeps)
+  startDispatcher(app.log, [pollReceiptsTick, dailyReportTick, stockSweepTick].map((f) => async () => { await f(); }));
+
   await app.listen({ port: config.port, host: '0.0.0.0' });
-  const stop = async () => { app.log.info('shutting down'); await app.close(); await pool.end(); redis.disconnect(); process.exit(0); };
+  const stop = async () => { app.log.info('shutting down'); stopDispatcher(); await app.close(); await pool.end(); redis.disconnect(); process.exit(0); };
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
 }
 main().catch((e) => { console.error(e); process.exit(1); });

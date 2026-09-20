@@ -12,6 +12,7 @@
           </div>
           <div v-if="c.tags?.length" class="row"><span v-for="tg in c.tags" :key="tg" class="chip">{{ tg }}</span></div>
         </div>
+        <UiButton v-if="canWa && !editing" size="sm" icon="whatsapp" @click="waOpen = true">{{ $t('واتساب') }}</UiButton>
         <UiButton v-if="can('customer.manage') && !editing" size="sm" icon="edit" @click="openEdit">{{ $t('تعديل') }}</UiButton>
       </div>
 
@@ -83,6 +84,23 @@
           </div>
         </section>
 
+        <section v-if="canWa" class="panel">
+          <div class="panel-head">
+            <h2>{{ $t('رسايل الواتساب') }}</h2>
+            <UiButton size="sm" variant="ghost" icon="send" @click="waOpen = true">{{ $t('ابعت رسالة') }}</UiButton>
+          </div>
+          <div class="panel-body flush">
+            <p v-if="!msgs.length" class="cu-none caption t-3">{{ $t('مفيش رسايل اتبعتت للعميل ده.') }}</p>
+            <div v-for="m in msgs" :key="m.id" class="p-row">
+              <span class="grow stack" style="gap:2px;min-width:0">
+                <strong class="sm">{{ L({ ar: m.event_ar, en: m.event_en }) }}</strong>
+                <span class="caption t-3">{{ fmtRel(m.created_at) }}<template v-if="m.doc_code"> · <span class="mono ltr">{{ m.doc_code }}</span></template></span>
+              </span>
+              <UiBadge :tone="WA_TONE[m.status] || 'neutral'" dot>{{ WA_STATUS[m.status] || m.status }}</UiBadge>
+            </div>
+          </div>
+        </section>
+
         <section v-if="d.top?.length" class="panel">
           <div class="panel-head"><h2>{{ $t('بيشتري دايمًا') }}</h2></div>
           <div class="panel-body flush">
@@ -95,6 +113,8 @@
         </section>
       </template>
     </div>
+
+    <SendWhatsApp :open="waOpen" :events="waEvents" :customer-id="customerId" @close="waOpen = false" @sent="loadMessages" />
 
     <UiModal :open="payOpen" :title="$t('تحصيل من العميل')" size="sm" @close="payOpen = false">
       <div class="stack">
@@ -125,9 +145,10 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
 import { UiDrawer, UiModal, UiButton, UiBadge, UiStat, UiAlert, UiField, UiInput, UiSelect, UiTextarea, UiSkeleton, fmtMoney, fmtNum, fmtDate, fmtRel, fmtSigned, toast } from '../../ui';
-import { api, errText } from '../../api';
+import SendWhatsApp from './SendWhatsApp.vue';
+import { api, errText, qs } from '../../api';
 import { me, can, hasModule } from '../session';
-import { t } from '../../i18n';
+import { L, t } from '../../i18n';
 
 const props = defineProps<{ customerId: string | null }>();
 const emit = defineEmits(['close', 'changed']);
@@ -141,6 +162,9 @@ const canCredit = computed(() => can('customer.credit') && hasModule('credit_acc
 /** A return keeps a positive total on the row; the list shows it as money going back out. */
 const neg = (v: any) => '−' + fmtMoney(v, currency.value);
 
+const WA_STATUS: Record<string, string> = { queued: t('مستنية'), sending: t('بتتبعت'), sent: t('اتبعتت'), delivered: t('وصلت'), read: t('اتقرت'), failed: t('فشلت'), cancelled: t('اتلغت') };
+const WA_TONE: Record<string, any> = { queued: 'warning', sending: 'info', sent: 'primary', delivered: 'success', read: 'success', failed: 'danger', cancelled: 'neutral' };
+
 const LEDGER_KINDS: Record<string, string> = { sale: t('فاتورة آجل'), payment: t('تحصيل'), refund: t('رد مبلغ'), adjustment: t('تسوية'), opening: t('رصيد افتتاحي') };
 const METHODS: Record<string, string> = { cash: t('كاش'), card: t('كارت'), wallet: t('محفظة'), transfer: t('تحويل') };
 const methodOptions = Object.entries(METHODS).map(([value, label]) => ({ value, label }));
@@ -148,10 +172,21 @@ const adjKindOptions = [{ value: 'opening', label: t('رصيد افتتاحي') 
 const statusOptions = [{ value: 'active', label: t('نشط') }, { value: 'blocked', label: t('موقوف') }];
 
 async function load() {
-  if (!props.customerId) { d.value = null; editing.value = false; return; }
+  if (!props.customerId) { d.value = null; editing.value = false; msgs.value = []; return; }
   loading.value = true; editing.value = false;
   try { d.value = await api.get(`/api/v1/customers/${props.customerId}`); }
   catch (e) { toast.error(errText(e)); } finally { loading.value = false; }
+  if (canWa.value) await loadMessages();
+}
+
+// ---- whatsapp
+const waOpen = ref(false); const msgs = ref<any[]>([]);
+const canWa = computed(() => hasModule('whatsapp') && can('campaign.send') && !!c.value?.phone);
+/** Only the messages a person may choose for a customer: a receipt goes out with its sale, not from here. */
+const waEvents = computed(() => (bal.value > 0 && creditOn.value ? ['credit_reminder', 'customer_welcome'] : ['customer_welcome']));
+async function loadMessages() {
+  try { msgs.value = (await api.get('/api/v1/whatsapp/messages' + qs({ customer_id: props.customerId, limit: 8 }))).items; }
+  catch { msgs.value = []; }
 }
 
 // ---- edit

@@ -5,6 +5,7 @@ import { Actor, auditIn } from '../../platform/audit';
 import { num } from '../inventory/service';
 import { m2 } from './service';
 import { nextCounter } from '../catalog/service';
+import { onShiftClosed } from '../messaging/hooks';
 
 /**
  * A shift is the life of one cash drawer: opened with a float, fed by cash sales, drained by refunds, cash-outs
@@ -96,6 +97,7 @@ export async function closeShift(c: PoolClient, ctx: ShiftCtx, id: string, input
     target: { type: 'shift', id, label: sh.code },
     after: { expected: t.expected_cash, counted, variance, sales: t.sales_total, count: t.sales_count },
   });
+  await onShiftClosed(c, ctx.tenantId, out, t, ctx.userLabel);
   return { ...out, totals: t };
 }
 
