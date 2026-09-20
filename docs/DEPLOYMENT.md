@@ -33,4 +33,5 @@ Rollback: `docker tag uplink-retail-os:previous uplink-retail-os:latest && bash 
 - WhatsApp is exercised end to end against `deploy/qa/wa-stub.js`, a stand-in UPLINK WA — never a real account and never a real phone. Start it on the QA network before both QA scripts:
   `docker run -d --name retail-qa-wa --network retail-qa -v $PWD/deploy/qa:/qa:ro node:22-alpine node /qa/wa-stub.js 3000`
   then pass its URL as the 4th argument to `api-smoke.sh` (and as `WA_STUB` to `shots.js`).
+- After a deploy, prove the WhatsApp path against the **real** UPLINK WA without sending anything: link a throwaway store with a junk `sk_test_` key and `base_url=http://uplink-otp:3000`. The answer must be «UPLINK WA رفض المفتاح» (it reached `/v1/account` and was refused), not a generic failure — that is what catches a wrong API prefix, which no stub can catch on its own.
 - A rebuilt image needs a new container: `docker restart retail-qa` keeps the old image and silently tests stale code — always `docker rm -f retail-qa` and `docker run` again.

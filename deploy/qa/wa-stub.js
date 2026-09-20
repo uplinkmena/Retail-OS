@@ -1,11 +1,14 @@
 /**
  * A stand-in for UPLINK WA, for QA only.
  *
- * It answers the three calls Retail OS makes — who does this key belong to, take this message, where did it
+ * It answers the three calls Retail OS makes on UPLINK WA's own /v1 paths — who does this key belong to, take this message, where did it
  * get to — so a throwaway instance can be driven from linking a number all the way to "delivered" without a
  * real WhatsApp account and without sending anything to a real phone.
  *
  *   node deploy/qa/wa-stub.js [port]
+ *
+ * The paths below are UPLINK WA's own (`app.register(v1Routes, { prefix: '/v1' })`). Keep them in step with it:
+ * a stub that agrees with our client instead of with the real service proves nothing.
  *
  * Rules it follows on purpose: a key that does not start with sk_test_ is refused, a number containing
  * 999999 is rejected as invalid (the permanent-failure path), and every accepted message reports back as
@@ -24,15 +27,15 @@ http.createServer((req, res) => {
   const url = new URL(req.url, 'http://stub');
   if (!key.startsWith('sk_test_')) return json(res, 401, { error: 'unauthorized', message: 'Invalid or missing API key' });
 
-  if (req.method === 'GET' && url.pathname === '/api/v1/account') {
+  if (req.method === 'GET' && url.pathname === '/v1/account') {
     return json(res, 200, { client: { id: 'qa-client', name: 'QA WhatsApp', status: 'active' }, sandbox: true, services: [], sent_today: sent.size });
   }
-  if (req.method === 'GET' && url.pathname.startsWith('/api/v1/messages/')) {
+  if (req.method === 'GET' && url.pathname.startsWith('/v1/messages/')) {
     const id = url.pathname.split('/').pop();
     const m = sent.get(id);
     return m ? json(res, 200, { id, phone: m.phone, status: 'delivered', created_at: m.at }) : json(res, 404, { error: 'not_found' });
   }
-  if (req.method === 'POST' && url.pathname === '/api/v1/messages/send') {
+  if (req.method === 'POST' && url.pathname === '/v1/messages/send') {
     let raw = '';
     req.on('data', (d) => (raw += d));
     return req.on('end', () => {

@@ -38,7 +38,8 @@ export class UplinkWhatsAppProvider implements MessagingProvider {
   readonly name = 'uplink_wa';
   constructor(private conn: Connection) {}
 
-  private url(path: string) { return `${this.conn.baseUrl.replace(/\/+$/, '')}/api/v1${path}`; }
+  // UPLINK WA serves its customer API under /v1 (its console lives on /admin and /portal/api)
+  private url(path: string) { return `${this.conn.baseUrl.replace(/\/+$/, '')}/v1${path}`; }
 
   private async call(path: string, init: RequestInit & { idempotencyKey?: string } = {}): Promise<{ status: number; body: any }> {
     const headers: Record<string, string> = { Authorization: `Bearer ${this.conn.apiKey}`, Accept: 'application/json' };
