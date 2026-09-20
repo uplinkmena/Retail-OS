@@ -143,17 +143,83 @@ export const EVENTS: EventDef[] = [
 لو احتجت أي حاجة كلمنا على {{store_phone}}.`,
   },
   {
+    key: 'order_placed',
+    ar: 'استلمنا طلبك',
+    en: 'Order received',
+    desc: 'أول ما العميل يبعت طلب من التطبيق أو تسجّله إنت بالتليفون.',
+    descEn: 'As soon as a customer places an order, or you take one over the phone.',
+    audience: 'customer', since: 6, urgent: true,
+    vars: [V.store, V.branch, V.customer, V.code, V.items, V.total, V.currency, V.store_phone,
+      { key: 'kind', ar: 'توصيل أو استلام', en: 'Delivery or pickup', sample: 'توصيل' },
+      { key: 'eta', ar: 'الوقت المتوقع', en: 'The time promised', sample: '٩:٤٥ م' },
+      { key: 'delivery_fee', ar: 'رسوم التوصيل (فاضي لو مفيش)', en: 'Delivery fee (empty when there is none)', sample: '20.00' },
+      { key: 'address', ar: 'العنوان (فاضي في الاستلام)', en: 'The address (empty for pickup)', sample: 'شارع ٩، الدور ٣' }],
+    body: `*{{store}}*
+استلمنا طلبك *{{code}}* ✅
+
+{{items}}
+
+التوصيل: {{delivery_fee}} {{currency}}
+*الإجمالي: {{total}} {{currency}}*
+{{kind}} — متوقع {{eta}}
+{{address}}
+
+لو في أي تعديل كلمنا على {{store_phone}}`,
+  },
+  {
+    key: 'order_confirmed',
+    ar: 'أكّدنا الطلب',
+    en: 'Order confirmed',
+    desc: 'أول ما المحل يأكد الطلب ويحجز البضاعة.',
+    descEn: 'As soon as the shop confirms the order and holds the goods.',
+    audience: 'customer', since: 6, off: true,
+    vars: [V.store, V.customer, V.code,
+      { key: 'eta', ar: 'الوقت المتوقع', en: 'The time promised', sample: '٩:٤٥ م' }],
+    body: `{{customer}}، أكّدنا طلبك *{{code}}* وبدأنا نجهّزه. متوقع {{eta}}.
+{{store}}`,
+  },
+  {
     key: 'order_ready',
     ar: 'طلبك جاهز',
     en: 'Order ready',
-    desc: 'بيتبعت بإيدك من صفحة الفاتورة دلوقتي، وهيبقى تلقائي مع الطلبات في M6.',
-    descEn: 'Sent by hand from the invoice screen today; automatic with orders in M6.',
-    audience: 'customer', since: 5, manual: true,
+    desc: 'أول ما الطلب يبقى جاهز — للاستلام من الفرع أو للخروج مع المندوب.',
+    descEn: 'As soon as the order is ready — to be collected, or to go out with a driver.',
+    audience: 'customer', since: 6, urgent: true, manual: true,
     vars: [V.store, V.branch, V.customer, V.code, V.store_phone,
+      { key: 'pickup_code', ar: 'كود الاستلام (فاضي في التوصيل)', en: 'The pickup code (empty for delivery)', sample: '4821' },
       { key: 'note', ar: 'ملاحظة تكتبها وقت الإرسال', en: 'A note you type when sending', sample: 'الطلب في الفرع لحد بكرة' }],
-    body: `{{customer}}، طلبك *{{code}}* جاهز للاستلام من *{{store}}* — {{branch}}.
-{{note}}
-استنينا زيارتك 🌟`,
+    body: `{{customer}}، طلبك *{{code}}* جاهز 🌟
+الاستلام من *{{store}}* — {{branch}}
+كود الاستلام: *{{pickup_code}}*
+{{note}}`,
+  },
+  {
+    key: 'order_out_for_delivery',
+    ar: 'الطلب في الطريق',
+    en: 'Out for delivery',
+    desc: 'أول ما المندوب ياخد الطلب ويتحرك.',
+    descEn: 'As soon as a driver takes the order and leaves.',
+    audience: 'customer', since: 6, urgent: true,
+    vars: [V.store, V.customer, V.code, V.total, V.currency,
+      { key: 'driver', ar: 'اسم المندوب', en: 'The driver’s name', sample: 'محمود' },
+      { key: 'eta', ar: 'الوقت المتوقع', en: 'The time promised', sample: '٩:٤٥ م' }],
+    body: `{{customer}}، طلبك *{{code}}* في الطريق مع {{driver}} 🛵
+متوقع يوصلك {{eta}}
+المطلوب عند الاستلام: *{{total}} {{currency}}*
+{{store}}`,
+  },
+  {
+    key: 'order_cancelled',
+    ar: 'إلغاء الطلب',
+    en: 'Order cancelled',
+    desc: 'أول ما طلب يتلغي، من المحل أو من العميل.',
+    descEn: 'As soon as an order is cancelled, by the shop or by the customer.',
+    audience: 'customer', since: 6, urgent: true,
+    vars: [V.store, V.customer, V.code, V.store_phone,
+      { key: 'reason', ar: 'سبب الإلغاء', en: 'The reason', sample: 'الصنف خلص' }],
+    body: `{{customer}}، للأسف اتلغى طلبك *{{code}}*.
+السبب: {{reason}}
+لو في استفسار كلمنا على {{store_phone}} — {{store}}`,
   },
   {
     key: 'owner_daily_report',

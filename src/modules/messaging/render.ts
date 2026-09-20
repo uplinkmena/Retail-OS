@@ -61,3 +61,17 @@ export function waPhone(raw: string | null | undefined, country = 'EG'): string 
 
 /** Same number written two ways must not become two customers or two messages. */
 export const samePhone = (a?: string | null, b?: string | null, country = 'EG') => !!a && !!b && waPhone(a, country) === waPhone(b, country);
+
+/**
+ * Every way one number may already be sitting in the database: +201012345678, 201012345678, 01012345678.
+ * A shop typed it one way years ago and the customer proves it another way today — they are one person.
+ */
+export function phoneCandidates(raw: string | null | undefined, country = 'EG'): string[] {
+  const e164 = waPhone(raw, country);
+  if (!e164) return [];
+  const dial = DIAL[String(country || 'EG').toUpperCase()] || '20';
+  const digits = e164.slice(1);
+  const out = new Set<string>([e164, digits]);
+  if (digits.startsWith(dial)) out.add(`0${digits.slice(dial.length)}`);
+  return [...out];
+}

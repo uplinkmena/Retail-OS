@@ -7,6 +7,7 @@ import { setAuthHandlers } from '../api';
 import { bootTheme } from '../theme';
 import { me, loadMe } from './session';
 import { platformMe, loadPlatformMe } from '../platform/session';
+import { loadShop, loadShopper, shopper } from '../shop/store';
 
 bootTheme();
 
@@ -42,6 +43,16 @@ const routes = [
   { path: '/customers', component: () => import('./views/Customers.vue') },
   { path: '/whatsapp', component: () => import('./views/WhatsApp.vue') },
   { path: '/whatsapp/messages', component: () => import('./views/Messages.vue') },
+  { path: '/orders', component: () => import('./views/Orders.vue') },
+  { path: '/orders/new', component: () => import('./views/OrderNew.vue') },
+  { path: '/delivery', component: () => import('./views/Delivery.vue') },
+  { path: '/driver', component: () => import('./views/Driver.vue') },
+  // the customer's own app: one store, by its link, in that store's colours
+  { path: '/s/:slug', component: () => import('../shop/views/ShopHome.vue'), meta: { shop: true } },
+  { path: '/s/:slug/cart', component: () => import('../shop/views/ShopCart.vue'), meta: { shop: true } },
+  { path: '/s/:slug/login', component: () => import('../shop/views/ShopLogin.vue'), meta: { shop: true } },
+  { path: '/s/:slug/orders', component: () => import('../shop/views/ShopOrders.vue'), meta: { shop: true, mine: true } },
+  { path: '/s/:slug/orders/:id', component: () => import('../shop/views/ShopOrder.vue'), meta: { shop: true, mine: true } },
   { path: '/labels', component: () => import('./views/Labels.vue') },
   { path: '/labels/print', component: () => import('./views/LabelsPrint.vue'), meta: { bare: true } },
   { path: '/account', component: () => import('./views/Account.vue'), meta: { allowPending: true } },
@@ -60,6 +71,12 @@ const routes = [
 const router = createRouter({ history: createWebHistory('/'), routes, scrollBehavior: () => ({ top: 0 }) });
 
 router.beforeEach(async (to) => {
+  if (to.meta.shop) {
+    try { await loadShop(String(to.params.slug)); } catch { return { path: '/', query: { unknown_store: String(to.params.slug) } }; }
+    if (shopper.value === null) await loadShopper();
+    if (to.meta.mine && !shopper.value) return { path: `/s/${to.params.slug}/login`, query: { next: to.fullPath } };
+    return true;
+  }
   if (to.meta.public) return true;
   if (to.meta.platform) {
     if (platformMe.value) return true;
@@ -73,6 +90,13 @@ router.beforeEach(async (to) => {
 });
 setAuthHandlers({
   unauthorized: (url) => {
+    // the customer's app has its own door; a 401 there must never throw a shopper at the staff login
+    if (url.includes('/api/v1/shop/')) {
+      shopper.value = null;
+      const m = /^\/s\/([^/]+)/.exec(location.pathname);
+      if (m && !location.pathname.endsWith('/login')) router.push({ path: `/s/${m[1]}/login`, query: { next: location.pathname } });
+      return;
+    }
     const platform = url.includes('/api/v1/platform/');
     if (platform) { platformMe.value = null; if (!location.pathname.startsWith('/platform/login')) router.push({ path: '/platform/login', query: { expired: '1' } }); }
     else { me.value = null; if (!location.pathname.startsWith('/login')) router.push({ path: '/login', query: { expired: '1' } }); }

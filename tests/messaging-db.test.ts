@@ -37,7 +37,7 @@ function ctx(tenantId: string, over: any = {}) {
   const settings = over.settings ?? {};
   return {
     tenantId, actor: { type: 'user' as const, id: userA, label: 'cashier' }, userId: over.userId ?? userA, userLabel: 'منى',
-    register: { id: REG, branch_id: BRANCH, name: 'كاشير ١' },
+    register: over.register === null ? null : { id: REG, branch_id: BRANCH, name: 'كاشير ١' }, branchId: BRANCH,
     warehouseId: WH, shiftId: over.shiftId ?? null,
     settings, pos: pos!.posSettings(settings), inv: inv!.invSettings(settings), modules: MODULES,
     can: over.can ?? (() => true), authorized: null,

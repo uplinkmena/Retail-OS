@@ -138,3 +138,73 @@ export async function onShiftClosed(c: PoolClient, tenantId: string, shift: any,
     }, store);
   });
 }
+
+/* ------------------------------------------------------------------ orders (M6) */
+
+const KIND_AR: Record<string, string> = { delivery: 'توصيل', pickup: 'استلام من الفرع' };
+
+/** One address on one line, the way a driver reads it out loud. */
+function addressText(a: any): string {
+  if (!a) return '';
+  return [a.street, a.building ? `عمارة ${a.building}` : null, a.floor ? `الدور ${a.floor}` : null, a.flat ? `شقة ${a.flat}` : null, a.landmark].filter(Boolean).join('، ');
+}
+
+async function orderVars(c: PoolClient, tenantId: string, order: any, timezone: string) {
+  const lines = await rows<any>(c, `SELECT name, qty, total FROM order_lines WHERE tenant_id=$1 AND order_id=$2 ORDER BY sort`, [tenantId, order.id]);
+  const branch = await branchName(c, tenantId, order.branch_id);
+  const driver = order.driver_id ? await row<any>(c, `SELECT name FROM users WHERE tenant_id=$1 AND id=$2`, [tenantId, order.driver_id]) : null;
+  return {
+    customer: order.customer_label,
+    code: order.code,
+    branch,
+    items: lines.map(line).join('\n'),
+    total: money(order.total),
+    delivery_fee: moneyOrBlank(order.delivery_fee),
+    kind: KIND_AR[order.type] || order.type,
+    eta: order.promised_at ? whenText(order.promised_at, timezone) : '',
+    address: order.type === 'delivery' ? addressText(order.address) : '',
+    pickup_code: order.pickup_code || '',
+    driver: driver?.name || '',
+    reason: order.cancel_reason || '',
+  };
+}
+
+/** The customer hears that the shop has their order, with what is in it and what it costs. */
+export async function onOrderPlaced(c: PoolClient, tenantId: string, order: any): Promise<void> {
+  await attempt(c, async (cc) => {
+    const store = await storeInfo(cc, tenantId);
+    if (!store || !store.whatsapp) return;
+    await queueMessage(cc, tenantId, {
+      event: 'order_placed', customerId: order.customer_id, phone: order.customer_id ? null : order.phone, label: order.customer_label,
+      vars: await orderVars(cc, tenantId, order, store.timezone),
+      docType: 'order', docId: order.id, docCode: order.code, branchId: order.branch_id,
+      dedupeKey: `order_placed:${order.id}`,
+    }, store);
+  });
+}
+
+/**
+ * Every step that is worth a message to the customer. Handover is deliberately silent here: the invoice the
+ * handover writes sends the receipt, and nobody wants two messages for one moment.
+ */
+const EVENT_BY_STATUS: Record<string, string> = {
+  confirmed: 'order_confirmed',
+  ready: 'order_ready',
+  out_for_delivery: 'order_out_for_delivery',
+  cancelled: 'order_cancelled',
+};
+
+export async function onOrderMoved(c: PoolClient, tenantId: string, order: any, status: string): Promise<void> {
+  const event = EVENT_BY_STATUS[status];
+  if (!event) return;
+  await attempt(c, async (cc) => {
+    const store = await storeInfo(cc, tenantId);
+    if (!store || !store.whatsapp) return;
+    await queueMessage(cc, tenantId, {
+      event, customerId: order.customer_id, phone: order.customer_id ? null : order.phone, label: order.customer_label,
+      vars: await orderVars(cc, tenantId, order, store.timezone),
+      docType: 'order', docId: order.id, docCode: order.code, branchId: order.branch_id,
+      dedupeKey: `${event}:${order.id}`,
+    }, store);
+  });
+}

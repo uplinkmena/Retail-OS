@@ -71,6 +71,7 @@ async function seed() {
     await seedStock(o, s, made, piece);
     await seedWhatsApp(o, s);
     s.till = await seedTill(o, s, made);
+    s.orders = await seedOrders(o, s, made);
   }
   return stores;
 }
@@ -119,6 +120,44 @@ async function seedTill(o, s, products) {
     await api(o, 'POST', '/api/v1/pos/shifts', { register_id: reg.id, opening_float: 300 }).catch(() => undefined);
   }
   return { register: reg.id, sale: sales[0]?.id || null, customer: cust?.id || null, barcodes: products.map((p) => p.barcode).filter(Boolean) };
+}
+
+/**
+ * Orders in every state the board can show, so the screens are not empty: one waiting, one being prepared, one
+ * ready to collect with its code, and one out with a driver. The customer who placed them is the one the shop
+ * screenshots later sign in as.
+ */
+const SHOPPER_PHONE = '01099887766';
+async function seedOrders(o, s, products) {
+  const meta = await api(o, 'GET', '/api/v1/orders/meta').catch(() => null);
+  if (!meta || !meta.branches.length) return null;
+  const branch = meta.branches[0];
+  const zone = await api(o, 'POST', '/api/v1/delivery-zones', { name: 'المعادي', fee: 20, min_order: 0, free_over: 500, eta_minutes: 45, sort: 0, status: 'active' }).catch(() => null);
+  await api(o, 'PUT', '/api/v1/settings/orders', { accepting: true, min_order: 0, pickup_minutes: 30, delivery_minutes: 45, auto_confirm: false }).catch(() => undefined);
+
+  const cust = await api(o, 'POST', '/api/v1/customers', { name: 'منى العميلة', phone: SHOPPER_PHONE, credit_limit: 0, tags: [], status: 'active' })
+    .catch(async () => (await api(o, 'GET', `/api/v1/customers/search?q=${SHOPPER_PHONE}`)).items[0]);
+  let addr = null;
+  if (zone) addr = await api(o, 'POST', `/api/v1/customers/${cust.id}/addresses`, { street: 'شارع ٩، المعادي', building: '12', floor: '3', landmark: 'جنب الصيدلية', zone_id: zone.id }).catch(() => null);
+
+  const line = (i, qty) => ({ variant_id: products[i % products.length].variants[0].id, qty });
+  const made = [];
+  const place = async (body) => { const r = await api(o, 'POST', '/api/v1/orders', body).catch(() => null); if (r) made.push(r.order); return r?.order; };
+
+  await place({ type: 'pickup', branch_id: branch.id, customer_id: cust.id, lines: [line(0, 2), line(1, 1)], note: 'من غير أكياس' });
+  const prep = await place({ type: 'pickup', branch_id: branch.id, customer_id: cust.id, lines: [line(2, 3)] });
+  const ready = await place({ type: 'pickup', branch_id: branch.id, customer_id: cust.id, lines: [line(3, 1), line(0, 1)] });
+  const road = addr ? await place({ type: 'delivery', branch_id: branch.id, customer_id: cust.id, address_id: addr.id, lines: [line(1, 2)] }) : null;
+
+  const move = (id, status) => api(o, 'POST', `/api/v1/orders/${id}/status`, { status }).catch(() => undefined);
+  if (prep) { await move(prep.id, 'confirmed'); await move(prep.id, 'preparing'); }
+  if (ready) { await move(ready.id, 'confirmed'); await move(ready.id, 'ready'); }
+  if (road) {
+    await move(road.id, 'confirmed'); await move(road.id, 'ready');
+    const me = await api(o, 'GET', '/api/v1/me').catch(() => null);
+    if (me) { await api(o, 'POST', `/api/v1/orders/${road.id}/assign`, { driver_id: me.user.id }).catch(() => undefined); await move(road.id, 'out_for_delivery'); }
+  }
+  return { customer: cust.id, phone: SHOPPER_PHONE, order: ready?.id || made[0]?.id || null, zone: zone?.id || null };
 }
 
 /** Real stock behind the screens: goods received, a shortage, lots with dates, a transfer on the way and an open count. */
@@ -235,8 +274,9 @@ async function ownerJar(slug) { const o = {}; await api(o, 'POST', '/api/v1/auth
       await shot(ctx, '/pos', 390, `${s.look}_pos`);
       if (s.till.sale) await shot(ctx, `/receipt/${s.till.sale}`, 900, `${s.look}_receipt`);
     }
-    for (const [p, n] of [['/sales', 'sales'], ['/shifts', 'shifts'], ['/customers', 'customers'], ['/settings/pos', 'settings_pos'], ['/whatsapp', 'whatsapp'], ['/whatsapp/messages', 'wa_messages']]) await shot(ctx, p, 1440, `${s.look}_${n}`);
-    await shot(ctx, '/whatsapp', 390, `${s.look}_whatsapp`);
+    for (const [p, n] of [['/sales', 'sales'], ['/shifts', 'shifts'], ['/customers', 'customers'], ['/settings/pos', 'settings_pos'], ['/whatsapp', 'whatsapp'], ['/whatsapp/messages', 'wa_messages'],
+      ['/orders', 'orders'], ['/orders/new', 'order_new'], ['/delivery', 'delivery'], ['/driver', 'driver']]) await shot(ctx, p, 1440, `${s.look}_${n}`);
+    for (const [p, n] of [['/whatsapp', 'whatsapp'], ['/orders', 'orders'], ['/driver', 'driver']]) await shot(ctx, p, 390, `${s.look}_${n}`);
     // a product page and the label print sheet (the print sheet is also decoded by a barcode reader afterwards)
     const o = await ownerJar(s.slug);
     const list = await api(o, 'GET', '/api/v1/products?limit=3');
@@ -252,6 +292,31 @@ async function ownerJar(slug) { const o = {}; await api(o, 'POST', '/api/v1/auth
     }
     await ctx.close();
   }
+  // the customer's own app: browse, sign in with the code the stand-in carrier hands out, and track an order
+  for (const s of stores) {
+    if (!s.orders) continue;
+    const cx = await browser.createBrowserContext();
+    await shot(cx, `/s/${s.slug}`, 390, `${s.look}_shop`);
+    await shot(cx, `/s/${s.slug}`, 1440, `${s.look}_shop`);
+    const lg = await open(cx, `/s/${s.slug}/login`, 390);
+    await lg.type('input[inputmode=tel]', s.orders.phone, { delay: 5 }).catch(() => undefined);
+    await lg.click('[data-shop-send]').catch(() => undefined);
+    await lg.waitForSelector('input[inputmode=numeric]', { timeout: 15000 }).catch(() => undefined);
+    await lg.type('input[inputmode=numeric]', '123456', { delay: 5 }).catch(() => undefined);
+    await lg.click('[data-shop-verify]').catch(() => undefined);
+    await lg.waitForFunction(() => !/login/.test(location.pathname), { timeout: 15000 }).catch(() => errors.push(`${s.look}_shop: the customer could not sign in with the code`));
+    await lg.close();
+    await shot(cx, `/s/${s.slug}/orders`, 390, `${s.look}_shop_orders`);
+    if (s.orders.order) await shot(cx, `/s/${s.slug}/orders/${s.orders.order}`, 390, `${s.look}_shop_track`);
+    // fill a basket from the shelf itself, then look at it
+    const home = await open(cx, `/s/${s.slug}`, 390);
+    await home.evaluate(() => { const b = document.querySelector('.sh-item .ui-btn.primary'); if (b) b.click(); });
+    await new Promise((r) => setTimeout(r, 400));
+    await home.close();
+    await shot(cx, `/s/${s.slug}/cart`, 390, `${s.look}_shop_cart`);
+    await cx.close();
+  }
+
   // English / LTR spot check
   const en = await browser.createBrowserContext();
   await login(en, '/login?store=yasmin-market', async (pg) => { await pg.type('input[autocomplete=username]', 'owner'); await pg.type('input[type=password]', PW2); });

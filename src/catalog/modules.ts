@@ -4,7 +4,7 @@
  * has not shipped yet can still be enabled — the choice is stored and takes effect when it ships —
  * but the UI labels it honestly as "under construction" and nothing pretends it works.
  */
-export const BUILT_MILESTONE = 5;
+export const BUILT_MILESTONE = 6;
 
 export type ModuleDef = { key: string; ar: string; en: string; desc: string; group: string; since: number; core?: boolean; requires?: string[] };
 
@@ -50,7 +50,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'customer_requests', ar: 'طلبات واقتراحات العملاء', en: 'Customer request centre', desc: 'اقتراحات وشكاوى وطلب منتجات، بحالات ورد من المحل.', group: 'customers', since: 7, requires: ['crm'] },
   { key: 'back_in_stock', ar: 'بلّغني لما يرجع', en: 'Back-in-stock alerts', desc: 'العميل يطلب إشعار لما منتج ناقص يتوفر، فتوصله رسالة.', group: 'customers', since: 7, requires: ['crm', 'inventory'] },
   // orders
-  { key: 'online_store', ar: 'الطلب أونلاين وتطبيق العميل', en: 'Online ordering & customer app', desc: 'تطبيق للعميل بهوية محلك: تصفح وسلة وطلب وتتبع ونقاط.', group: 'orders', since: 6, requires: ['crm'] },
+  { key: 'online_store', ar: 'الطلب أونلاين وتطبيق العميل', en: 'Online ordering & customer app', desc: 'تطبيق للعميل بهوية محلك: تصفح وسلة وطلب وتتبع. الدخول بكود واتساب، فمحتاج الواتساب مربوط.', group: 'orders', since: 6, requires: ['crm', 'whatsapp'] },
   { key: 'pickup', ar: 'الاستلام من الفرع', en: 'Click & collect', desc: 'العميل يطلب ويستلم من الفرع بكود استلام، وزر «أنا وصلت».', group: 'orders', since: 6, requires: ['online_store'] },
   { key: 'delivery', ar: 'التوصيل والمناديب', en: 'Delivery & drivers', desc: 'مناطق ورسوم وحد أدنى، توزيع على المناديب، تطبيق المندوب، إثبات التسليم، عهدة الكاش.', group: 'orders', since: 6, requires: ['online_store'] },
   { key: 'recurring_orders', ar: 'الطلبات المتكررة', en: 'Recurring orders', desc: 'سلة تتكرر أسبوعيًا بتأكيد من العميل على واتساب.', group: 'orders', since: 6, requires: ['online_store'] },

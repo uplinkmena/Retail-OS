@@ -431,6 +431,110 @@ req m DELETE /api/v1/whatsapp/connection; expect "unlink the number" 200
 req m GET /api/v1/whatsapp; chk '.connection == null' "and the store is back to having none"
 req m POST /api/v1/whatsapp/test '{"phone":"01055555555"}'; expect "with nothing linked, nothing is queued" 409
 
+echo "== orders: what the shop sets up"
+# the customer signs in with a code from the shop's own whatsapp, so the link goes back up first
+req m PUT /api/v1/whatsapp/connection "{\"api_key\":\"sk_test_qa_key_12345\",\"base_url\":\"$WA\",\"sender_phone\":\"01055555555\"}"; expect "the shop's whatsapp is linked again" 200
+req m PUT /api/v1/modules/pickup '{"enabled":true}'; expect "collection is switched on" 200
+req m GET /api/v1/orders/meta; expect "the board's own lists" 200; ORDWH=$(j '.branches[0].warehouse_id')
+chk '.branches[0].warehouse_name != null' "each branch says which shelf its orders come out of"
+req m POST /api/v1/inventory/adjustments "{\"warehouse_id\":\"$ORDWH\",\"kind\":\"receive\",\"reason\":\"بضاعة للطلبات\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":60,\"unit_cost\":6}],\"post\":true}"; expect "receive stock onto that shelf" 201
+req m PUT /api/v1/settings/orders '{"accepting":true,"min_order":20,"pickup_minutes":30,"delivery_minutes":45,"auto_confirm":false}'; expect "set how orders are taken" 200
+req m POST /api/v1/delivery-zones '{"name":"المعادي","fee":20,"min_order":50,"free_over":300,"eta_minutes":45,"sort":0,"status":"active"}'; expect "add a delivery area" 201; ZONE=$(j .id)
+req c POST /api/v1/delivery-zones '{"name":"محاولة","fee":5,"min_order":0,"sort":0,"status":"active"}'; expect "a cashier cannot invent areas" 403
+req m GET /api/v1/delivery-zones; chk '(.items|length) == 1' "the area is listed"
+
+echo "== orders: the shop front the customer sees"
+req x GET /api/v1/shop/qa-market; expect "the shop opens by its own link, with no account" 200
+chk '.name == "ماركت QA" and .delivery == true and (.zones|length) == 1' "with its own name, its areas and what it does"
+echo "$BODY" | grep -q settings && bad "store settings leaked to the public" "GET /shop" || ok "nothing private is on the shop front"
+req x GET /api/v1/shop/qa-salon; expect "a store without online ordering has no shop front" 404
+req x GET /api/v1/shop/nope-nope; expect "an unknown link is just not found" 404
+req x GET /api/v1/shop/qa-market/manifest.webmanifest; expect "the phone can install it as the shop's own app" 200
+chk '.name == "ماركت QA" and (.start_url | test("/s/qa-market"))' "and the icon opens that shop"
+req x GET "/api/v1/shop/qa-market/catalog?limit=5"; expect "the shelf" 200
+chk '(.items|length) >= 1 and (.items[0]|has("in_stock"))' "with prices and whether each thing is actually there"
+req x POST /api/v1/shop/qa-market/price "{\"type\":\"pickup\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":3}]}"; expect "the basket is priced by the server" 200
+chk '.total == 30 and .delivery_fee == 0' "collection costs what the goods cost"
+req x POST /api/v1/shop/qa-market/price "{\"type\":\"delivery\",\"zone_id\":\"$ZONE\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":3}]}"; expect "below the area minimum it is refused here, not at the door" 400
+req x POST /api/v1/shop/qa-market/price "{\"type\":\"delivery\",\"zone_id\":\"$ZONE\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":6}]}"; expect "a basket that clears the minimum" 200
+chk '.delivery_fee == 20 and .total == 80' "the trip is added from the store's own table"
+req x POST /api/v1/shop/qa-market/orders "{\"type\":\"pickup\",\"branch_id\":\"$BR\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":3}]}"; expect "a stranger cannot order" 401
+
+echo "== orders: the customer signs in on their own phone"
+req k POST /api/v1/shop/qa-market/login/start '{"phone":"not a phone"}'; expect "a number that is not a number" 400
+req k POST /api/v1/shop/qa-market/login/start '{"phone":"01099887766","name":"منى العميلة"}'; expect "ask for a code" 200; PEND=$(j .pending_id)
+chk '.phone == "+201099887766"' "addressed the way whatsapp addresses it"
+req k POST /api/v1/shop/qa-market/login/verify "{\"pending_id\":\"$PEND\",\"code\":\"000000\"}"; expect "a wrong code opens nothing" 400
+req k POST /api/v1/shop/qa-market/login/verify "{\"pending_id\":\"$PEND\",\"code\":\"123456\"}"; expect "the right code signs her in" 200; SHOPPER=$(j .customer.id)
+req k GET /api/v1/shop/qa-market/me; expect "her own page" 200
+chk '.customer.phone == "+201099887766"' "the account is the number she proved"
+req k POST /api/v1/shop/qa-market/addresses '{"street":"شارع ٩ المعادي","building":"12","floor":"3","landmark":"جنب الصيدلية","zone_id":"'"$ZONE"'"}'; expect "she saves an address" 201; ADDR=$(j .id)
+
+echo "== orders: she orders, the shop works it, she gets it"
+req k POST /api/v1/shop/qa-market/orders "{\"type\":\"delivery\",\"branch_id\":\"$BR\",\"address_id\":\"$ADDR\",\"note\":\"من غير أكياس\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":6}]}"; expect "she places a delivery order" 201; ORD=$(j .order.id); ORDCODE=$(j .order.code)
+chk '(.order.total|tonumber) == 80 and (.order.delivery_fee|tonumber) == 20' "priced by the server, not by her phone"
+chk '.order.status == "placed"' "and it starts as a new order"
+req k GET /api/v1/shop/qa-market/orders/$ORD; chk '.order.address.landmark == "جنب الصيدلية"' "the address is copied onto it"
+echo "$BODY" | grep -q staff_note && bad "an internal note reached the customer" "GET order" || ok "the shop's own notes stay in the shop"
+req m GET "/api/v1/orders?status=open"; expect "the counter sees it" 200; chk '[.items[]|select(.code == "'"$ORDCODE"'")]|length == 1' "on the board"
+req m POST /api/v1/orders/$ORD/status '{"status":"ready"}'; expect "the board will not skip a step" 409
+req m POST /api/v1/orders/$ORD/status '{"status":"confirmed"}'; expect "the shop confirms it" 200
+req m GET /api/v1/inventory/stock/$TV; chk '[.levels[]|select(.warehouse_id == "'"$ORDWH"'")][0].reserved == "6.0000"' "confirming holds the goods for her"
+req m POST /api/v1/orders/$ORD/status '{"status":"ready"}'; expect "it is ready" 200
+req m POST /api/v1/orders/$ORD/status '{"status":"out_for_delivery"}'; expect "it cannot leave without a driver" 409
+req m GET /api/v1/roles; DRIVER_ROLE=$(j '.[]|select(.code=="delivery_agent").id')
+[ -n "$DRIVER_ROLE" ] && ok "the delivery-agent role exists out of the box" || bad "delivery agent role" "$BODY"
+req m POST /api/v1/users "{\"name\":\"محمود المندوب\",\"username\":\"driver1\",\"password\":\"Driver-Pass-1\",\"role_ids\":[\"$CASHIER_ROLE\"],\"all_branches\":true}"; expect "add someone to drive" 201; DRV=$(j .user.id)
+req m POST /api/v1/orders/$ORD/assign "{\"driver_id\":\"$DRV\"}"; expect "assign him" 200
+req m POST /api/v1/orders/$ORD/status '{"status":"out_for_delivery"}'; expect "and out it goes" 200
+req m POST /api/v1/orders/$ORD/complete '{"payments":[{"method":"cash","amount":100}]}'; expect "he hands it over at the door" 200
+chk '.sale.code | test("^INV-")' "which writes a real invoice"
+chk '.sale.change_given == 20' "with the change worked out"
+req m GET /api/v1/inventory/stock/$TV; chk '[.levels[]|select(.warehouse_id == "'"$ORDWH"'")][0].reserved == "0.0000"' "the hold is gone"
+req m GET /api/v1/orders/$ORD; chk '.order.status == "completed" and .order.sale_id != null' "and the order points at its invoice"
+chk '[.events[]|.status] as $s | ($s[0] == "placed") and ($s[-1] == "completed") and (($s|index("out_for_delivery")) != null)' "the timeline kept every step, in order"
+chk '[.events[]|select(.note != null and (.note|test("المندوب")))]|length == 1' "including who it was given to"
+
+echo "== orders: the driver's own screen and his cash"
+req d POST /api/v1/auth/login '{"store":"qa-market","username":"driver1","password":"Driver-Pass-1"}'; expect "the driver logs in" 200
+req d POST /api/v1/auth/password '{"current":"Driver-Pass-1","next":"Driver-Pass-2"}'; expect "and sets his password" 200
+req d GET /api/v1/driver/runs; expect "without the delivery permission there is no driver screen" 403
+req m PUT /api/v1/users/$DRV "{\"name\":\"محمود المندوب\",\"username\":\"driver1\",\"role_ids\":[\"$DRIVER_ROLE\"],\"all_branches\":true}"; expect "give him the delivery-agent role" 200
+req d GET /api/v1/me; expect "changing what he may do ends his session" 401
+req d POST /api/v1/auth/login '{"store":"qa-market","username":"driver1","password":"Driver-Pass-2"}'; expect "he logs in again" 200
+req d GET /api/v1/driver/runs; expect "now he has a screen" 200
+req d GET /api/v1/driver/cash; chk '.balance == 80' "the cash he took at the door is on his name, whoever pressed the button"
+req d POST /api/v1/driver/cash/handover '{"amount":500}'; expect "he cannot hand in more than he is holding" 409
+req d POST /api/v1/driver/cash/handover "{\"amount\":80,\"register_id\":\"$REG1\"}"; expect "he hands it in to an open drawer" 201
+req d GET /api/v1/driver/cash; chk '.balance == 0' "and his name is clear"
+req m GET /api/v1/pos/shifts/$SH3; chk '(.totals.cash_in|tonumber) >= 80' "the drawer counts it as money that came in"
+req d GET /api/v1/orders; expect "he can read the board" 200
+req d POST /api/v1/orders/$ORD/status '{"status":"confirmed"}'; expect "but he cannot work an order himself" 403
+
+echo "== orders: collection, the code, and «أنا وصلت»"
+req k POST /api/v1/shop/qa-market/orders "{\"type\":\"pickup\",\"branch_id\":\"$BR\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":3}]}"; expect "she orders a collection" 201; PICK=$(j .order.id)
+req k POST /api/v1/shop/qa-market/orders/$PICK/arrived; expect "she cannot be outside before it is confirmed" 409
+req m POST /api/v1/orders/$PICK/status '{"status":"confirmed"}'; expect "the shop confirms it" 200
+req k POST /api/v1/shop/qa-market/orders/$PICK/arrived; expect "she presses «أنا وصلت»" 200
+req m GET /api/v1/orders/$PICK; chk '.order.arrived_at != null' "and the counter can see she is at the door"
+req m POST /api/v1/orders/$PICK/status '{"status":"ready"}'; expect "it is ready" 200; PCODE=$(j .pickup_code)
+[ -n "$PCODE" ] && ok "a collection gets a code to read out" || bad "pickup code" "$BODY"
+req m POST /api/v1/orders/$PICK/complete "{\"payments\":[{\"method\":\"cash\",\"amount\":30}],\"register_id\":\"$REG1\",\"pickup_code\":\"0000\"}"; expect "the wrong code hands over nothing" 400
+req m POST /api/v1/orders/$PICK/complete "{\"payments\":[{\"method\":\"cash\",\"amount\":30}],\"register_id\":\"$REG1\",\"pickup_code\":\"$PCODE\"}"; expect "the right code hands it over" 200
+req k GET /api/v1/shop/qa-market/orders/$PICK; chk '.order.status == "completed"' "and she sees it done"
+req k POST /api/v1/shop/qa-market/orders/$PICK/reorder; expect "she can order the same again" 200
+chk '(.lines|length) == 1' "with the same basket"
+req k POST /api/v1/shop/qa-market/orders/$PICK/cancel '{}'; expect "but she cannot cancel something already handed over" 409
+
+echo "== orders: what belongs to whom"
+req k GET /api/v1/shop/qa-market/orders; expect "she sees her own orders" 200; chk '.total == 2' "both of them"
+req s POST /api/v1/shop/qa-market/login/start '{"phone":"01055443322"}'; expect "another customer asks for a code" 200; PEND2=$(j .pending_id)
+req s POST /api/v1/shop/qa-market/login/verify "{\"pending_id\":\"$PEND2\",\"code\":\"123456\"}"; expect "and signs in" 200
+req s GET /api/v1/shop/qa-market/orders/$ORD; expect "he cannot read her order" 404
+req s GET /api/v1/shop/qa-market/orders; chk '.total == 0' "and his own list is his own"
+req s POST /api/v1/shop/qa-market/logout; expect "he signs out" 200
+req s GET /api/v1/shop/qa-market/me; expect "and the door closes behind him" 401
+
 echo "== platform controls"
 req p POST /api/v1/platform/tenants/$MKT/status '{"status":"suspended","reason":"QA suspend test"}'; expect "platform suspends store" 200
 req m GET /api/v1/me; expect "suspended store staff blocked" 403

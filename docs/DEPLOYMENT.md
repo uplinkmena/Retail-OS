@@ -11,6 +11,7 @@
 | Routing | Traefik `Host(retail.uplink)` on the `proxy` network, wildcard `*.uplink` cert |
 | DNS | AdGuard rewrite `retail.uplink → 192.168.1.100` (added by the owner in AdGuard) |
 | WhatsApp | UPLINK WA on the same `proxy` network: `WA_BASE_URL` (default `http://uplink-otp:3000`). Each store pastes its own `sk_live_…` key in the app; `SECRET_KEY` (optional, falls back to `JWT_SECRET`) encrypts it at rest. |
+| Customer app | `https://retail.uplink/s/<slug>` — one link per store, public. A store must have `online_store` on and its WhatsApp linked (the sign-in code comes from the store's own number). |
 | Platform owner | created on first start from `BOOTSTRAP_PLATFORM_*`; credentials handed over in `/root/retail-os-platform-owner.txt` (600) |
 
 ## Backups

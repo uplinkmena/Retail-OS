@@ -64,7 +64,7 @@ async function posCtx(app: FastifyInstance, c: PoolClient, req: FastifyRequest, 
   }
   return {
     tenantId: t.id, actor: actorOf(req), userId: s.id, userLabel: s.name,
-    register: { id: reg.id, branch_id: reg.branch_id, name: reg.name },
+    register: { id: reg.id, branch_id: reg.branch_id, name: reg.name }, branchId: reg.branch_id,
     warehouseId, shiftId: shift?.id ?? null,
     settings: t.settings, pos, inv: invSettings(t.settings), modules: t.modules,
     can: (perm: string) => s.permissions.has(perm), authorized,

@@ -71,6 +71,11 @@ const groups = computed(() => [
     { to: '/shifts', label: t('الورديات والخزنة'), icon: 'wallet', perm: 'cash.shift', mod: 'cash_register' },
     { to: '/customers', label: t('العملاء'), icon: 'users', perm: 'customer.view', mod: 'crm' },
   ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
+  { label: t('الطلبات'), items: [
+    { to: '/orders', label: t('الطلبات'), icon: 'cart', perm: 'order.view', mod: 'online_store' },
+    { to: '/driver', label: t('رحلاتي'), icon: 'truck', perm: 'delivery.perform', mod: 'delivery' },
+    { to: '/delivery', label: t('مناطق التوصيل'), icon: 'pin', perm: 'settings.view', mod: 'online_store' },
+  ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
   { label: t('التواصل'), items: [
     { to: '/whatsapp', label: t('الواتساب'), icon: 'whatsapp', perm: 'whatsapp.manage', mod: 'whatsapp' },
     { to: '/whatsapp/messages', label: t('سجل الرسايل'), icon: 'send', perm: 'campaign.send', mod: 'whatsapp' },
@@ -107,6 +112,7 @@ const commands = computed(() => [
     ...(can('pos.sell') && hasModule('pos') ? [{ id: 'sell', label: t('افتح الكاشير'), icon: 'cash', action: () => router.push('/pos') }] : []),
     ...(can('inventory.adjust') && hasModule('inventory') ? [{ id: 'receive', label: t('استلام بضاعة'), icon: 'download', action: () => router.push({ path: '/stock/adjustments/new', query: { kind: 'receive' } }) }] : []),
     ...(can('inventory.count') && hasModule('inventory') ? [{ id: 'new-count', label: t('جرد جديد'), icon: 'clock', action: () => router.push('/stock/counts') }] : []),
+    ...(can('order.manage') && hasModule('online_store') ? [{ id: 'new-order', label: t('طلب بالتليفون'), icon: 'cart', action: () => router.push('/orders/new') }] : []),
     ...(can('whatsapp.manage') && hasModule('whatsapp') ? [{ id: 'wa', label: t('اربط الواتساب'), icon: 'whatsapp', action: () => router.push('/whatsapp') }] : []),
     ...(can('user.manage') ? [{ id: 'new-staff', label: t('إضافة موظف'), icon: 'plus', action: () => router.push({ path: '/staff', query: { new: '1' } }) }] : []),
     ...(can('branch.manage') ? [{ id: 'new-branch', label: t('إضافة فرع'), icon: 'plus', action: () => router.push({ path: '/branches', query: { new: '1' } }) }] : []),

@@ -17,7 +17,10 @@ export type PosCtx = {
   actor: Actor;
   userId: string;
   userLabel: string;
-  register: { id: string; branch_id: string; name: string };
+  /** The till this is happening at. An order handed over to a customer has no till, so it may be null. */
+  register: { id: string; branch_id: string; name: string } | null;
+  /** Where the goods leave from. Always known, with or without a till. */
+  branchId: string;
   warehouseId: string;
   shiftId: string | null;
   settings: any;                       // the store's settings blob
@@ -40,6 +43,7 @@ export type SaleIn = {
   note?: string | null;
   payments: PaymentIn[];
   sale_id?: string | null;             // the parked basket being finished
+  order_id?: string | null;            // the order this invoice is the handover of
 };
 
 async function priced(c: PoolClient, ctx: PosCtx, input: { lines: CartLineIn[]; discount_amount?: number | null; discount_pct?: number | null }): Promise<PricedCart> {
@@ -130,7 +134,7 @@ export async function parkSale(c: PoolClient, ctx: PosCtx, input: { lines: CartL
   } else {
     code = await nextSaleCode(c, ctx.tenantId, 'sale');
     const r = await row<any>(c, `INSERT INTO sales(tenant_id, code, branch_id, warehouse_id, register_id, shift_id, sold_by, status) VALUES ($1,$2,$3,$4,$5,$6,$7,'parked') RETURNING id`,
-      [ctx.tenantId, code, ctx.register.branch_id, ctx.warehouseId, ctx.register.id, ctx.shiftId, ctx.userId]);
+      [ctx.tenantId, code, ctx.branchId, ctx.warehouseId, ctx.register?.id ?? null, ctx.shiftId, ctx.userId]);
     id = r!.id as string;
   }
   await writeLines(c, ctx, id!, cart);
@@ -171,7 +175,7 @@ export async function completeSale(c: PoolClient, ctx: PosCtx, input: SaleIn): P
   } else {
     code = await nextSaleCode(c, ctx.tenantId, 'sale');
     const r = await row<any>(c, `INSERT INTO sales(tenant_id, code, branch_id, warehouse_id, register_id, shift_id, sold_by, status) VALUES ($1,$2,$3,$4,$5,$6,$7,'parked') RETURNING id`,
-      [ctx.tenantId, code, ctx.register.branch_id, ctx.warehouseId, ctx.register.id, ctx.shiftId, ctx.userId]);
+      [ctx.tenantId, code, ctx.branchId, ctx.warehouseId, ctx.register?.id ?? null, ctx.shiftId, ctx.userId]);
     id = r!.id as string;
   }
 
@@ -192,11 +196,11 @@ export async function completeSale(c: PoolClient, ctx: PosCtx, input: SaleIn): P
   const sale = await row<any>(c, `
     UPDATE sales SET status='completed', completed_at=now(), shift_id=$3, customer_id=$4, customer_label=$5, note=$6,
       lines_count=$7, qty_total=$8, subtotal=$9, discount_total=$10, discount_reason=$11, tax_total=$12, total=$13,
-      paid_total=$14, change_given=$15, credit_total=$16, cost_total=$17, authorized_by=$18, park_label=NULL
+      paid_total=$14, change_given=$15, credit_total=$16, cost_total=$17, authorized_by=$18, order_id=$19, park_label=NULL
      WHERE tenant_id=$1 AND id=$2 RETURNING *`,
     [ctx.tenantId, id, ctx.shiftId, input.customer_id ?? null, cust ? `${cust.name}${cust.phone ? ` · ${cust.phone}` : ''}` : null, input.note ?? null,
      cart.lines.length, cart.qty_total, cart.subtotal, cart.discount_total, input.discount_reason ?? null, cart.tax_total, cart.total,
-     money.paid, money.change, money.credit, costTotal, ctx.authorized?.userId ?? null]);
+     money.paid, money.change, money.credit, costTotal, ctx.authorized?.userId ?? null, input.order_id ?? null]);
 
   if (input.customer_id) {
     await c.query(`UPDATE customers SET orders_count = orders_count + 1, total_spent = total_spent + $3, last_order_at = now() WHERE tenant_id=$1 AND id=$2`,
@@ -204,7 +208,7 @@ export async function completeSale(c: PoolClient, ctx: PosCtx, input: SaleIn): P
   }
   if (ctx.shiftId) await c.query(`UPDATE shifts SET sales_count = sales_count + 1, sales_total = sales_total + $3 WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, ctx.shiftId, cart.total]);
   await auditIn(c, {
-    tenantId: ctx.tenantId, actor: ctx.actor, action: 'sale.completed', branchId: ctx.register.branch_id,
+    tenantId: ctx.tenantId, actor: ctx.actor, action: 'sale.completed', branchId: ctx.branchId,
     target: { type: 'sale', id: id!, label: code },
     after: { total: cart.total, lines: cart.lines.length, discount: cart.discount_total, credit: money.credit, authorized_by: ctx.authorized?.label || null },
   });
@@ -281,7 +285,7 @@ export async function returnSale(c: PoolClient, ctx: PosCtx, input: ReturnIn): P
   const code = await nextSaleCode(c, ctx.tenantId, 'return');
   const ret = await row<any>(c, `INSERT INTO sales(tenant_id, code, kind, original_sale_id, branch_id, warehouse_id, register_id, shift_id, customer_id, customer_label, sold_by, status, note)
     VALUES ($1,$2,'return',$3,$4,$5,$6,$7,$8,$9,$10,'parked',$11) RETURNING *`,
-    [ctx.tenantId, code, orig.id, ctx.register.branch_id, ctx.warehouseId, ctx.register.id, ctx.shiftId, orig.customer_id, orig.customer_label, ctx.userId, input.reason ?? null]);
+    [ctx.tenantId, code, orig.id, ctx.branchId, ctx.warehouseId, ctx.register?.id ?? null, ctx.shiftId, orig.customer_id, orig.customer_label, ctx.userId, input.reason ?? null]);
 
   let total = 0, qtyTotal = 0, taxTotal = 0, subtotal = 0, cost = 0, i = 0;
   for (const r of input.lines) {
@@ -324,7 +328,7 @@ export async function returnSale(c: PoolClient, ctx: PosCtx, input: ReturnIn): P
   await c.query(`UPDATE sales SET returned_total = returned_total + $3 WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, orig.id, total]);
   if (orig.customer_id) await c.query(`UPDATE customers SET total_spent = greatest(total_spent - $3, 0) WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, orig.customer_id, total]);
   if (ctx.shiftId) await c.query(`UPDATE shifts SET sales_total = sales_total - $3 WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, ctx.shiftId, total]);
-  await auditIn(c, { tenantId: ctx.tenantId, actor: ctx.actor, action: 'sale.returned', branchId: ctx.register.branch_id, target: { type: 'sale', id: ret!.id, label: code }, after: { original: orig.code, total, lines: input.lines.length } });
+  await auditIn(c, { tenantId: ctx.tenantId, actor: ctx.actor, action: 'sale.returned', branchId: ctx.branchId, target: { type: 'sale', id: ret!.id, label: code }, after: { original: orig.code, total, lines: input.lines.length } });
   await onSaleReturned(c, ctx.tenantId, out, orig.code);
   return out;
 }

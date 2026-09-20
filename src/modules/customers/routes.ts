@@ -10,6 +10,7 @@ import { nextCounter } from '../catalog/service';
 import { num } from '../inventory/service';
 import { m2 } from '../pos/service';
 import { onCreditPayment, onCustomerCreated } from '../messaging/hooks';
+import { phoneCandidates, waPhone } from '../messaging/render';
 
 /**
  * Customers as the till needs them: a name and a phone, what they bought, and the credit book — every change to
@@ -54,16 +55,21 @@ export async function customerRoutes(app: FastifyInstance) {
     const t = tenant(req);
     const f = z.object({ q: z.string().trim().min(1).max(40) }).parse(req.query || {});
     return withTenant(t.id, async (c) => {
+      // a number typed as 010… must find the same person stored as +2010…, and the other way round
+      const forms = phoneCandidates(f.q, t.country);
       const items = await rows<any>(c, `
         SELECT id, code, name, phone, balance, credit_limit, orders_count, status FROM customers
-         WHERE tenant_id=$1 AND (phone ILIKE $2 OR name ILIKE $2 OR code ILIKE $2)
-         ORDER BY (phone = $3) DESC, last_order_at DESC NULLS LAST LIMIT 10`, [t.id, like(f.q), f.q.replace(/\D/g, '')]);
+         WHERE tenant_id=$1 AND (phone ILIKE $2 OR name ILIKE $2 OR code ILIKE $2 OR phone = ANY($4::text[]))
+         ORDER BY (phone = ANY($4::text[])) DESC, (phone = $3) DESC, last_order_at DESC NULLS LAST LIMIT 10`,
+        [t.id, like(f.q), f.q.replace(/\D/g, ''), forms]);
       return { items };
     });
   });
 
   app.post('/customers', { preHandler: need('customer.manage') }, async (req, reply) => {
-    const t = tenant(req); const b = bodyIn.parse(req.body);
+    const t = tenant(req); const raw = bodyIn.parse(req.body);
+    // one spelling for one number: the till, the shop and whatsapp must all find the same person
+    const b = { ...raw, phone: raw.phone ? waPhone(raw.phone, t.country) || raw.phone : null };
     const limit = b.credit_limit ?? 0;
     if (limit > 0 && !can(req, 'customer.credit')) throw errors.forbidden('Setting a credit limit needs the credit permission', 'customer.credit');
     const out = await withTenant(t.id, async (c) => {
@@ -99,7 +105,8 @@ export async function customerRoutes(app: FastifyInstance) {
   });
 
   app.put('/customers/:id', { preHandler: need('customer.manage') }, async (req) => {
-    const t = tenant(req); const { id } = idParam.parse(req.params); const b = bodyIn.parse(req.body);
+    const t = tenant(req); const { id } = idParam.parse(req.params); const raw = bodyIn.parse(req.body);
+    const b = { ...raw, phone: raw.phone ? waPhone(raw.phone, t.country) || raw.phone : null };
     return withTenant(t.id, async (c) => {
       const cur = await row<any>(c, `SELECT * FROM customers WHERE tenant_id=$1 AND id=$2 FOR UPDATE`, [t.id, id]);
       if (!cur) throw errors.notFound('Customer');

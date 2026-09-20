@@ -25,6 +25,9 @@ export interface MessagingProvider {
   verify(): Promise<VerifyResult>;
   /** Where a sent message got to. Never throws: an unknown answer just means "ask again later". */
   state(providerMessageId: string): Promise<{ state: ProviderState; error?: string | null }>;
+  /** A one-time code to a customer's own WhatsApp: the carrier makes it, keeps it and checks it. */
+  sendOtp(input: { to: string; name?: string | null; reference?: string | null }): Promise<{ requestId: string; expiresIn: number }>;
+  verifyOtp(requestId: string, code: string): Promise<{ verified: boolean; attemptsLeft?: number }>;
 }
 
 export type Connection = { baseUrl: string; apiKey: string; sandbox?: boolean };
@@ -84,6 +87,21 @@ export class UplinkWhatsAppProvider implements MessagingProvider {
     } catch {
       return { state: 'unknown' };
     }
+  }
+
+  async sendOtp(input: { to: string; name?: string | null; reference?: string | null }): Promise<{ requestId: string; expiresIn: number }> {
+    const { status, body } = await this.call('/otp/send', {
+      method: 'POST',
+      body: JSON.stringify({ phone: input.to, lang: 'ar', name: input.name || undefined, reference: input.reference || undefined }),
+    });
+    if (status < 200 || status >= 300) this.fail(status, body);
+    return { requestId: String(body?.request_id), expiresIn: Number(body?.expires_in) || 300 };
+  }
+
+  async verifyOtp(requestId: string, code: string): Promise<{ verified: boolean; attemptsLeft?: number }> {
+    const { status, body } = await this.call('/otp/verify', { method: 'POST', body: JSON.stringify({ request_id: requestId, code }) });
+    if (status < 200 || status >= 300) this.fail(status, body);
+    return { verified: !!body?.verified, attemptsLeft: body?.attempts_left === undefined ? undefined : Number(body.attempts_left) };
   }
 
   async verify(): Promise<VerifyResult> {

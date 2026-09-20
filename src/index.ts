@@ -27,6 +27,9 @@ import { posRoutes } from './modules/pos/routes';
 import { salesAdminRoutes } from './modules/pos/admin-routes';
 import { customerRoutes } from './modules/customers/routes';
 import { messagingRoutes } from './modules/messaging/routes';
+import { orderRoutes } from './modules/orders/routes';
+import { driverRoutes } from './modules/orders/driver-routes';
+import { shopRoutes } from './modules/orders/shop-routes';
 import { waWebhookRoutes } from './modules/messaging/webhook-routes';
 import { pollReceiptsTick, startDispatcher, stopDispatcher } from './modules/messaging/outbox';
 import { dailyReportTick, stockSweepTick } from './modules/messaging/report';
@@ -84,6 +87,7 @@ async function main() {
     await v1.register(publicRoutes, { prefix: '/public' });
     await v1.register(platformRoutes, { prefix: '/platform' });
     await v1.register(waWebhookRoutes, { prefix: '/wa' });
+    await v1.register(shopRoutes, { prefix: '/shop' });
     await v1.register(async (store) => {
       store.addHook('preHandler', staffGuard(app));
       await store.register(meRoutes);
@@ -102,6 +106,8 @@ async function main() {
       await store.register(salesAdminRoutes);
       await store.register(customerRoutes);
       await store.register(messagingRoutes);
+      await store.register(orderRoutes);
+      await store.register(driverRoutes);
     });
   }, { prefix: '/api/v1' });
   app.all('/api/*', async (_req, reply) => reply.code(404).send({ error: 'not_found', message: 'Unknown API route' }));

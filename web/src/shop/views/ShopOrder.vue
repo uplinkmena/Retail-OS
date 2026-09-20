@@ -1,0 +1,118 @@
+<template>
+  <div class="stack lg">
+    <UiSkeleton v-if="loading" :lines="10" />
+    <template v-else-if="o">
+      <div class="row between">
+        <h1 class="sh-h1 mono ltr">{{ o.code }}</h1>
+        <UiBadge :tone="TONE[o.status] || 'neutral'" dot>{{ STATUS[o.status] || o.status }}</UiBadge>
+      </div>
+
+      <UiAlert v-if="o.status === 'cancelled'" tone="danger" :title="$t('الطلب اتلغى')">{{ o.cancel_reason || '—' }}</UiAlert>
+      <UiAlert v-else-if="o.status === 'ready' && o.type === 'pickup'" tone="success" :title="$t('طلبك جاهز')">
+        {{ $t('قول لموظف الفرع كود الاستلام:') }} <strong class="num">{{ o.pickup_code }}</strong>
+      </UiAlert>
+      <UiAlert v-else-if="o.promised_at && o.status !== 'completed'" tone="info">
+        {{ o.type === 'delivery' ? $t('متوقع يوصلك {0}', [fmtTime(o.promised_at)]) : $t('متوقع يجهز {0}', [fmtTime(o.promised_at)]) }}
+      </UiAlert>
+
+      <section class="panel">
+        <div class="panel-body">
+          <div class="sh-steps">
+            <div v-for="s in steps" :key="s" class="sh-step" :class="{ on: reached(s) }">
+              <i aria-hidden="true"></i>
+              <div class="stack" style="gap:2px">
+                <strong>{{ STATUS[s] }}</strong>
+                <span v-if="stampOf(s)" class="caption t-3">{{ fmtDate(stampOf(s), true) }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <div v-if="o.type === 'pickup' && canArrive" class="sh-bar">
+        <UiButton variant="primary" block icon="pin" :loading="busy === 'arrived'" @click="arrived">{{ $t('أنا وصلت للفرع') }}</UiButton>
+      </div>
+      <p v-else-if="o.arrived_at" class="caption t-ok">{{ $t('قلنا للفرع إنك وصلت.') }}</p>
+
+      <section class="panel">
+        <div class="panel-head"><h2>{{ $t('الطلب') }}</h2></div>
+        <div class="panel-body flush">
+          <div v-for="l in d.lines" :key="l.id" class="p-row">
+            <span class="grow"><strong class="sm">{{ l.name }}</strong></span>
+            <span class="caption t-3 num">{{ fmtNum(l.qty, 2) }} ×</span>
+            <span class="num">{{ fmtMoney(l.total, currency) }}</span>
+          </div>
+        </div>
+        <div class="panel-body">
+          <dl class="kv">
+            <dt>{{ $t('الإجمالي') }}</dt><dd class="num"><strong>{{ fmtMoney(o.total, currency) }}</strong></dd>
+            <template v-if="o.type === 'delivery' && o.address"><dt>{{ $t('العنوان') }}</dt><dd>{{ addressText(o.address) }}</dd></template>
+            <template v-else-if="o.branch_name"><dt>{{ $t('الفرع') }}</dt><dd>{{ o.branch_name }}<template v-if="o.branch_address"> — {{ o.branch_address }}</template></dd></template>
+            <template v-if="o.note"><dt>{{ $t('ملاحظتك') }}</dt><dd>{{ o.note }}</dd></template>
+          </dl>
+        </div>
+      </section>
+
+      <div class="row">
+        <UiButton variant="outline" icon="refresh" :loading="busy === 'reorder'" @click="reorder">{{ $t('اطلب نفس الطلب تاني') }}</UiButton>
+        <UiButton v-if="canCancel" variant="ghost" icon="close" :loading="busy === 'cancel'" @click="cancel">{{ $t('إلغاء الطلب') }}</UiButton>
+      </div>
+      <p v-if="!canCancel && !closed" class="caption t-3">{{ $t('الطلب بدأ يتجهز — لو محتاج تلغيه كلّم المحل{0}', [o.branch_phone ? ` على ${o.branch_phone}` : '']) }}</p>
+    </template>
+  </div>
+</template>
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { UiAlert, UiBadge, UiButton, UiSkeleton, confirm, fmtDate, fmtMoney, fmtNum, fmtTime, toast } from '../../ui';
+import { api, errText } from '../../api';
+import { add, clearCart, shop, slug } from '../store';
+import { STATUS, STEPS, TONE } from '../status';
+import { t } from '../../i18n';
+
+const route = useRoute(); const router = useRouter();
+const d = ref<any>(null); const loading = ref(true); const busy = ref('');
+const o = computed(() => d.value?.order || null);
+const currency = computed(() => shop.value?.currency || 'EGP');
+const closed = computed(() => ['completed', 'cancelled'].includes(o.value?.status));
+const canCancel = computed(() => ['placed', 'confirmed'].includes(o.value?.status));
+const canArrive = computed(() => !o.value?.arrived_at && ['confirmed', 'preparing', 'ready'].includes(o.value?.status));
+/** A delivery never stops at the counter, so its journey drops the collection step. */
+const steps = computed(() => STEPS.filter((s) => (o.value?.type === 'delivery' ? true : s !== 'out_for_delivery')));
+const reached = (s: string) => {
+  const events = d.value?.events || [];
+  return events.some((e: any) => e.status === s) || (s === 'completed' && o.value?.status === 'completed');
+};
+const stampOf = (s: string) => (d.value?.events || []).find((e: any) => e.status === s)?.at || null;
+function addressText(a: any) {
+  return [a.street, a.building ? t('عمارة {0}', [a.building]) : null, a.floor ? t('الدور {0}', [a.floor]) : null, a.flat ? t('شقة {0}', [a.flat]) : null, a.landmark].filter(Boolean).join('، ');
+}
+
+async function load() {
+  loading.value = true;
+  try { d.value = await api.get(`/api/v1/shop/${slug.value}/orders/${route.params.id}`); }
+  catch (e) { toast.error(errText(e)); } finally { loading.value = false; }
+}
+async function arrived() {
+  busy.value = 'arrived';
+  try { await api.post(`/api/v1/shop/${slug.value}/orders/${route.params.id}/arrived`); toast.success(t('قلنا للفرع إنك وصلت')); await load(); }
+  catch (e) { toast.error(errText(e)); } finally { busy.value = ''; }
+}
+async function cancel() {
+  if (!(await confirm({ title: t('إلغاء الطلب'), message: t('متأكد إنك عايز تلغي الطلب ده؟'), confirmLabel: t('الغي'), danger: true }))) return;
+  busy.value = 'cancel';
+  try { await api.post(`/api/v1/shop/${slug.value}/orders/${route.params.id}/cancel`, {}); toast.success(t('اتلغى')); await load(); }
+  catch (e) { toast.error(errText(e)); } finally { busy.value = ''; }
+}
+async function reorder() {
+  busy.value = 'reorder';
+  try {
+    const r = await api.post(`/api/v1/shop/${slug.value}/orders/${route.params.id}/reorder`, {});
+    clearCart();
+    for (const l of r.lines) add({ variant_id: l.variant_id, name: l.name, price: l.price }, Number(l.qty));
+    if (r.dropped.length) toast.info(t('مش متاح دلوقتي: {0}', [r.dropped.join('، ')]));
+    router.push(`/s/${slug.value}/cart`);
+  } catch (e) { toast.error(errText(e)); } finally { busy.value = ''; }
+}
+load();
+</script>
