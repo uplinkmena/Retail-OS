@@ -352,6 +352,16 @@ echo "$BODY" | grep -q sk_test_qa_key_12345 && bad "the key came back in the ans
 req m GET /api/v1/whatsapp; chk '.connection.api_key_hint | test("^sk_test_")' "only the first and last characters of the key are shown"
 echo "$BODY" | grep -q webhook_secret && bad "the webhook secret leaked" "GET /whatsapp" || ok "the webhook secret stays on the server"
 req m POST /api/v1/whatsapp/verify; expect "check the connection again" 200; chk '.ok == true' "and it answers"
+chk '(.issues|length) == 0' "and the account behind the key is allowed to send"
+
+echo "== whatsapp: a key that opens the door but an account that may not send"
+req m PUT /api/v1/whatsapp/connection "{\"api_key\":\"sk_test_notready_account\",\"base_url\":\"$WA\"}"; expect "a key for an account with no sending service still links" 200
+chk '[.connection.issues[].code] | index("service_not_enabled") != null' "but the screen says the service is not switched on over there"
+chk '[.connection.issues[].code] | index("subscription_expired") != null' "and that there is no subscription behind it"
+req m POST /api/v1/whatsapp/test '{"phone":"01055555555"}'; expect "a test is refused up front instead of failing quietly later" 409
+chk '.message_ar | test("مش مفعّلة")' "and it says what to switch on in UPLINK WA"
+req m PUT /api/v1/whatsapp/connection "{\"api_key\":\"sk_test_qa_key_12345\",\"base_url\":\"$WA\",\"sender_phone\":\"01055555555\"}"; expect "back to the working key" 200
+chk '(.connection.issues|length) == 0' "and the warning is gone"
 
 echo "== whatsapp: wording"
 req m PUT /api/v1/whatsapp/templates/sale_receipt '{"body":"{{store}} — {{nope}}","enabled":true}'; expect "a variable the event never fills is refused" 400

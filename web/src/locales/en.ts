@@ -1440,4 +1440,5 @@ export const en: Record<string, string> = {
 "رقم المحل المربوط": "The linked shop number",
 "الخاصية مقفولة": "Feature is off",
 "شغّل «{0}» من صفحة الخصائص عشان الرسالة دي تشتغل.": "Switch “{0}” on from the features page for this message to work.",
+"الرقم متربوط، بس الحساب مش مسموح له يبعت لسه": "The number is linked, but the account is not allowed to send yet",
 };

@@ -47,7 +47,10 @@
           <UiBadge :tone="TONE[open.status] || 'neutral'" dot>{{ STATUS[open.status] || open.status }}</UiBadge>
           <span class="caption t-3">{{ fmtDate(open.created_at, true) }}</span>
         </div>
-        <UiAlert v-if="open.error" :tone="open.status === 'failed' ? 'danger' : 'warning'" :title="$t('آخر رد من UPLINK WA')">{{ open.error }}</UiAlert>
+        <UiAlert v-if="open.error_ar || open.error" :tone="open.status === 'failed' ? 'danger' : 'warning'" :title="open.error_ar || $t('آخر رد من UPLINK WA')">
+          <span v-if="open.error_ar" class="caption t-3">{{ open.error }}</span>
+          <template v-else>{{ open.error }}</template>
+        </UiAlert>
         <pre class="wa-preview">{{ open.body }}</pre>
         <dl class="kv">
           <dt>{{ $t('لمين') }}</dt><dd>{{ open.to_label || '—' }} <span class="mono ltr">{{ open.to_phone }}</span></dd>

@@ -1,7 +1,7 @@
 import { pq, pone, withTenant } from '../../platform/db';
 import { redis } from '../../platform/redis';
 import { audit } from '../../platform/audit';
-import { openConnection, notify } from './service';
+import { openConnection, notify, PROVIDER_AR } from './service';
 import { eventDef } from './events';
 import { providerFor, SendError } from './provider';
 
@@ -63,29 +63,38 @@ async function markRetry(r: OutboxRow, code: string, message: string) {
 async function markFailed(r: OutboxRow, code: string, message: string, attempts = r.attempts + 1) {
   await pq(`UPDATE message_outbox SET status='failed', attempts=$2, failed_at=now(), error=$3, error_code=$4 WHERE id=$1`, [r.id, attempts, message.slice(0, 500), code]);
   const def = eventDef(r.event);
+  const why = PROVIDER_AR[code] || message;
   await withTenant(r.tenant_id, (c) => notify(c, r.tenant_id, {
     kind: 'message_failed', severity: 'warn',
     title: `رسالة «${def?.ar || r.event}» ماوصلتش`,
-    body: `${r.to_label ? `${r.to_label} · ` : ''}${r.to_phone} — ${message}`.slice(0, 500),
+    body: `${r.to_label ? `${r.to_label} · ` : ''}${r.to_phone} — ${why}`.slice(0, 500),
     link: '/whatsapp/messages', permission: 'whatsapp.manage', dedupeKey: `msg_failed:${r.id}`,
     data: { outbox_id: r.id, event: r.event, code },
   })).catch(() => undefined);
 }
 
-/** A bad key stops every message for that store, so the store is told once, loudly, in its own notifications. */
-async function connectionBroke(tenantId: string, code: string, message: string) {
-  await pq(`UPDATE wa_connections SET status='error', last_error=$2, last_checked_at=now() WHERE tenant_id=$1 AND status<>'disabled'`, [tenantId, message.slice(0, 500)]);
+/**
+ * Something is wrong with the whole link, not with one message, so every message after this one will fail
+ * the same way. The store hears it once, in its own notifications, in words that name the fix — and a key
+ * that was refused is not the same complaint as an account that is simply not set up to send yet.
+ */
+async function connectionBroke(tenantId: string, code: string, message: string, kind: 'key' | 'account') {
+  const why = PROVIDER_AR[code] || message;
+  await pq(`UPDATE wa_connections SET status='error', last_error=$2, last_checked_at=now() WHERE tenant_id=$1 AND status<>'disabled'`, [tenantId, why.slice(0, 500)]);
   await withTenant(tenantId, (c) => notify(c, tenantId, {
-    kind: 'whatsapp_down', severity: 'danger',
-    title: 'الواتساب اتقطع',
-    body: `UPLINK WA رفض الاتصال: ${message}`.slice(0, 500),
-    link: '/whatsapp', permission: 'whatsapp.manage', dedupeKey: `wa_down:${new Date().toISOString().slice(0, 10)}`,
+    kind: kind === 'key' ? 'whatsapp_down' : 'whatsapp_setup', severity: 'danger',
+    title: kind === 'key' ? 'الواتساب اتقطع' : 'الواتساب محتاج إعداد في UPLINK WA',
+    body: why.slice(0, 500),
+    link: '/whatsapp', permission: 'whatsapp.manage', dedupeKey: `wa_${kind}:${code}:${new Date().toISOString().slice(0, 10)}`,
     data: { code },
   })).catch(() => undefined);
-  await audit({ tenantId, actor: { type: 'system', label: 'dispatcher' }, action: 'whatsapp.disconnected', result: 'failed', reason: message.slice(0, 300) });
+  await audit({ tenantId, actor: { type: 'system', label: 'dispatcher' }, action: kind === 'key' ? 'whatsapp.disconnected' : 'whatsapp.not_ready', result: 'failed', reason: `${code}: ${message}`.slice(0, 300) });
 }
 
-const AUTH_CODES = new Set(['unauthorized', 'forbidden', 'client_suspended', 'client_pending', 'service_not_enabled']);
+/** The key itself is refused: nothing this store sends will work until a new one is pasted in. */
+const AUTH_CODES = new Set(['unauthorized', 'forbidden', 'client_suspended', 'client_pending']);
+/** The key is fine; the account behind it is not allowed to send yet, and only UPLINK WA can change that. */
+const SETUP_CODES = new Set(['service_not_enabled', 'subscription_expired', 'insufficient_credits']);
 
 /** Sends one claimed row and records whatever happened to it. Never throws. */
 export async function deliverOne(r: OutboxRow): Promise<'sent' | 'retry' | 'failed' | 'cancelled'> {
@@ -103,7 +112,8 @@ export async function deliverOne(r: OutboxRow): Promise<'sent' | 'retry' | 'fail
     return 'sent';
   } catch (e: any) {
     const err: SendError = e instanceof SendError ? e : new SendError('internal_error', String(e?.message || e), true);
-    if (AUTH_CODES.has(err.code)) await connectionBroke(r.tenant_id, err.code, err.message).catch(() => undefined);
+    if (AUTH_CODES.has(err.code)) await connectionBroke(r.tenant_id, err.code, err.message, 'key').catch(() => undefined);
+    else if (SETUP_CODES.has(err.code)) await connectionBroke(r.tenant_id, err.code, err.message, 'account').catch(() => undefined);
     if (err.retryable) { await markRetry(r, err.code, err.message).catch(() => undefined); return 'retry'; }
     await markFailed(r, err.code, err.message).catch(() => undefined);
     return 'failed';

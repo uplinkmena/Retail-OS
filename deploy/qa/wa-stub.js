@@ -10,9 +10,10 @@
  * The paths below are UPLINK WA's own (`app.register(v1Routes, { prefix: '/v1' })`). Keep them in step with it:
  * a stub that agrees with our client instead of with the real service proves nothing.
  *
- * Rules it follows on purpose: a key that does not start with sk_test_ is refused, a number containing
- * 999999 is rejected as invalid (the permanent-failure path), and every accepted message reports back as
- * delivered the next time it is asked about.
+ * Rules it follows on purpose: a key that does not start with sk_test_ is refused; a key containing
+ * "notready" belongs to an account with no sending service and no subscription (the "linked but not allowed
+ * to send" path a real account starts in); a number containing 999999 is rejected as invalid (the permanent
+ * failure path); and every accepted message reports back as delivered the next time it is asked about.
  */
 const http = require('node:http');
 const { randomUUID } = require('node:crypto');
@@ -28,7 +29,15 @@ http.createServer((req, res) => {
   if (!key.startsWith('sk_test_')) return json(res, 401, { error: 'unauthorized', message: 'Invalid or missing API key' });
 
   if (req.method === 'GET' && url.pathname === '/v1/account') {
-    return json(res, 200, { client: { id: 'qa-client', name: 'QA WhatsApp', status: 'active' }, sandbox: true, services: [], sent_today: sent.size });
+    const ready = !key.includes('notready');
+    return json(res, 200, {
+      client: { id: 'qa-client', name: 'QA WhatsApp', status: 'active', billing_mode: 'subscription' },
+      sandbox: true,
+      services: ready ? [{ code: 'whatsapp_notify', name_en: 'WhatsApp Notification', credit_cost: 1 }] : [],
+      subscription: ready ? { plan: 'QA', monthly_limit: 1000, messages_used: sent.size, remaining: 1000 - sent.size } : null,
+      wallet: null,
+      sent_today: sent.size,
+    });
   }
   if (req.method === 'GET' && url.pathname.startsWith('/v1/messages/')) {
     const id = url.pathname.split('/').pop();
@@ -41,6 +50,7 @@ http.createServer((req, res) => {
     return req.on('end', () => {
       let b = {};
       try { b = JSON.parse(raw || '{}'); } catch { return json(res, 400, { error: 'validation_error', message: 'bad json' }); }
+      if (key.includes('notready')) return json(res, 403, { error: 'service_not_enabled', message: 'This service is not enabled for this account' });
       if (!b.phone || String(b.phone).includes('999999')) return json(res, 400, { error: 'invalid_phone', message: 'Phone number is not valid' });
       const id = randomUUID();
       sent.set(id, { phone: b.phone, text: b.text, at: new Date().toISOString() });

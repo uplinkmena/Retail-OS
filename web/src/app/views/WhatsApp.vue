@@ -16,7 +16,12 @@
     <UiSkeleton v-else-if="loading" :lines="12" />
     <template v-else>
       <UiAlert v-if="conn?.status === 'error'" tone="danger" :title="$t('الاتصال متوقف')">
-        {{ conn.last_error || $t('UPLINK WA رفض المفتاح.') }} — {{ $t('جدّد المفتاح من UPLINK WA والصقه تحت.') }}
+        {{ conn.last_error || $t('UPLINK WA رفض المفتاح.') }}
+      </UiAlert>
+      <UiAlert v-if="conn?.issues?.length" tone="warning" :title="$t('الرقم متربوط، بس الحساب مش مسموح له يبعت لسه')">
+        <ul class="wa-issues">
+          <li v-for="i in conn.issues" :key="i.code">{{ i.ar }}</li>
+        </ul>
       </UiAlert>
 
       <!-- not linked yet -->
@@ -313,4 +318,5 @@ onMounted(load);
 .wa-tag{margin-inline-start:8px}
 .wa-vars{display:flex;flex-wrap:wrap;gap:6px}
 .wa-danger{border-color:var(--bad);margin-top:8px}
+.wa-issues{margin:0;padding-inline-start:18px;display:flex;flex-direction:column;gap:4px}
 </style>

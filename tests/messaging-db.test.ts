@@ -89,7 +89,7 @@ const notes = (tenantId: string, kind?: string) =>
   db!.tq<any>(tenantId, `SELECT * FROM notifications WHERE tenant_id=$1 ${kind ? 'AND kind=$2' : ''} ORDER BY created_at`, kind ? [tenantId, kind] : [tenantId]);
 
 /** A carrier that never touches the network: the tests decide what it does with each message. */
-type Behaviour = { mode: 'ok' | 'retryable' | 'permanent' | 'auth'; state?: any };
+type Behaviour = { mode: 'ok' | 'retryable' | 'permanent' | 'auth' | 'setup'; state?: any };
 let behaviour: Behaviour = { mode: 'ok' };
 const sentToCarrier: { to: string; text: string; key: string }[] = [];
 function installFakeCarrier() {
@@ -99,6 +99,7 @@ function installFakeCarrier() {
       if (behaviour.mode === 'retryable') throw new provider!.SendError('channel_unavailable', 'no connected channel', true);
       if (behaviour.mode === 'permanent') throw new provider!.SendError('invalid_phone', 'Phone number is not valid', false);
       if (behaviour.mode === 'auth') throw new provider!.SendError('unauthorized', 'Invalid or missing API key', false);
+      if (behaviour.mode === 'setup') throw new provider!.SendError('service_not_enabled', 'This service is not enabled for this account', false);
       sentToCarrier.push({ to: input.to, text: input.text, key: input.idempotencyKey });
       return { providerMessageId: `wa-${randomUUID()}`, status: 'sent' as const };
     },
@@ -340,7 +341,7 @@ test('a refused key stops the store and says so out loud', { skip }, async () =>
   await outbox!.dispatchOnce(100);
   const conn = (await db!.tq<any>(A.tenant.id, `SELECT status, last_error FROM wa_connections WHERE tenant_id=$1`, [A.tenant.id]))[0];
   assert.equal(conn.status, 'error');
-  assert.match(conn.last_error, /API key/);
+  assert.match(conn.last_error, /المفتاح مرفوض/, 'the reason is written for the shop, not copied from the provider');
   assert.ok((await notes(A.tenant.id, 'whatsapp_down')).length > 0);
   const row = (await db!.pq<any>(`SELECT status FROM message_outbox WHERE id=$1`, [(q as any).id]))[0];
   assert.equal(row.status, 'failed');
@@ -381,6 +382,36 @@ test('asking the carrier catches the receipts a webhook never carries', { skip }
   assert.ok(changed > 0);
   const row = (await db!.tq<any>(A.tenant.id, `SELECT status FROM message_outbox WHERE tenant_id=$1 AND customer_id=$2`, [A.tenant.id, cid]))[0];
   assert.equal(row.status, 'delivered');
+  behaviour = { mode: 'ok' };
+});
+
+test('a linked account that is not allowed to send is read off the account itself', { skip: false }, () => {
+  const ok = { client: { billing_mode: 'subscription' }, services: [{ code: 'whatsapp_notify' }], subscription: { remaining: 500 } };
+  assert.deepEqual(msg!.accountIssues(ok), []);
+  const noService = msg!.accountIssues({ ...ok, services: [] });
+  assert.equal(noService.length, 1);
+  assert.equal(noService[0].code, 'service_not_enabled');
+  assert.match(noService[0].ar, /whatsapp_notify/);
+  assert.equal(msg!.accountIssues({ ...ok, subscription: null })[0].code, 'subscription_expired');
+  assert.equal(msg!.accountIssues({ ...ok, subscription: { remaining: 0 } })[0].code, 'quota_exceeded');
+  assert.equal(msg!.accountIssues({ client: { billing_mode: 'prepaid' }, services: ok.services, wallet: { balance: 0 } })[0].code, 'insufficient_credits');
+  assert.deepEqual(msg!.accountIssues(null), [], 'an account we have never read yet complains about nothing');
+});
+
+test('an account that may not send is a different complaint from a refused key', { skip }, async () => {
+  behaviour = { mode: 'setup' };
+  await db!.tq(A.tenant.id, `UPDATE wa_connections SET status='connected', last_error=NULL WHERE tenant_id=$1`, [A.tenant.id]);
+  const cid = await customer(A.tenant.id, 'مش مفعّل', '01277000111');
+  await db!.withTenant(A.tenant.id, (c) => msg!.queueMessage(c, A.tenant.id, { event: 'test', customerId: cid, vars: { user: 'اختبار' }, force: true }));
+  await outbox!.dispatchOnce(100);
+  const conn = (await db!.tq<any>(A.tenant.id, `SELECT status, last_error FROM wa_connections WHERE tenant_id=$1`, [A.tenant.id]))[0];
+  assert.equal(conn.status, 'error');
+  assert.match(conn.last_error, /مش مفعّلة/, 'the reason is written in words the shop can act on');
+  const setup = await notes(A.tenant.id, 'whatsapp_setup');
+  assert.equal(setup.length, 1);
+  assert.match(setup[0].title, /UPLINK WA/);
+  assert.equal((await notes(A.tenant.id, 'whatsapp_down')).length, 1, 'and it did not add another "the key was refused" alert');
+  await db!.tq(A.tenant.id, `UPDATE wa_connections SET status='connected', last_error=NULL WHERE tenant_id=$1`, [A.tenant.id]);
   behaviour = { mode: 'ok' };
 });
 

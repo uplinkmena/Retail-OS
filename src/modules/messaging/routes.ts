@@ -11,7 +11,7 @@ import { BUILT_MILESTONE } from '../../catalog/modules';
 import { EVENTS, eventDef } from './events';
 import { preview, render, waPhone } from './render';
 import { providerFor } from './provider';
-import { allTemplates, buildMessage, ensureTemplates, loadConnection, messagingSettings, openConnection, queueMessage, SkipReason, storeInfo, storeVars, unknownVars } from './service';
+import { accountIssues, PROVIDER_AR, allTemplates, buildMessage, ensureTemplates, loadConnection, messagingSettings, openConnection, queueMessage, SkipReason, storeInfo, storeVars, unknownVars } from './service';
 import { manualVars, saleOf } from './manual';
 import { retryMessage } from './outbox';
 import { dayFigures, queueDailyReport, reportVars } from './report';
@@ -68,7 +68,7 @@ export async function messagingRoutes(app: FastifyInstance) {
                count(*) FILTER (WHERE status='failed' AND created_at >= now() - interval '30 days') AS failed_30d
           FROM message_outbox WHERE tenant_id=$1`, [t.id]);
       return {
-        connection: conn ? { ...conn, webhook_secret: undefined, webhook_url: `${config.publicUrl}/api/v1/wa/webhook/${t.id}` } : null,
+        connection: conn ? { ...conn, webhook_secret: undefined, issues: accountIssues(conn.account), webhook_url: `${config.publicUrl}/api/v1/wa/webhook/${t.id}` } : null,
         settings: messagingSettings(t.settings),
         events: catalogue(await allTemplates(c, t.id), t.modules),
         counts: { pending: Number(counts!.pending), sent_30d: Number(counts!.sent_30d), failed_30d: Number(counts!.failed_30d) },
@@ -107,7 +107,10 @@ export async function messagingRoutes(app: FastifyInstance) {
       return r;
     });
     if (!saved) throw errors.conflict('Could not save the connection');
-    return withTenant(t.id, async (c) => ({ connection: { ...(await loadConnection(c, t.id)), webhook_secret: undefined }, sandbox: !!check.sandbox }));
+    return withTenant(t.id, async (c) => {
+      const fresh = await loadConnection(c, t.id);
+      return { connection: { ...fresh, webhook_secret: undefined, issues: accountIssues(fresh?.account) }, sandbox: !!check.sandbox };
+    });
   });
 
   app.post('/whatsapp/verify', { preHandler: [need('whatsapp.manage'), needModule('whatsapp')] }, async (req) => {
@@ -118,7 +121,8 @@ export async function messagingRoutes(app: FastifyInstance) {
     return withTenant(t.id, async (c) => {
       await c.query(`UPDATE wa_connections SET status=$2, last_checked_at=now(), last_error=$3, account=coalesce($4, account), account_name=coalesce($5, account_name), sandbox=coalesce($6, sandbox) WHERE tenant_id=$1`,
         [t.id, check.ok ? 'connected' : 'error', check.ok ? null : check.error || 'unknown', check.account ? JSON.stringify(check.account) : null, check.accountName ?? null, check.ok ? !!check.sandbox : null]);
-      return { ok: check.ok, error: check.error ?? null, connection: { ...(await loadConnection(c, t.id)), webhook_secret: undefined } };
+      const fresh = await loadConnection(c, t.id);
+      return { ok: check.ok, error: check.error ?? null, issues: accountIssues(fresh?.account), connection: { ...fresh, webhook_secret: undefined, issues: accountIssues(fresh?.account) } };
     });
   });
 
@@ -211,6 +215,14 @@ export async function messagingRoutes(app: FastifyInstance) {
   app.post('/whatsapp/test', { preHandler: [need('whatsapp.manage'), needModule('whatsapp')] }, async (req) => {
     const b = z.object({ phone: z.string().trim().min(5).max(30) }).parse(req.body);
     const t = tenant(req), s = staff(req);
+    // ask UPLINK WA first: queueing a message the account is not allowed to send only produces a failure later
+    const conn = await withTenant(t.id, (c) => openConnection(c, t.id));
+    if (!conn) throw errors.state('WhatsApp is not connected', SKIP_AR.not_connected);
+    const check = await providerFor(conn).verify();
+    if (!check.ok) throw errors.state(check.error || 'refused', PROVIDER_AR[check.code || ''] || `UPLINK WA رفض الاتصال: ${check.error || ''}`);
+    await withTenant(t.id, (c) => c.query(`UPDATE wa_connections SET account=$2, last_checked_at=now(), status='connected', last_error=NULL WHERE tenant_id=$1`, [t.id, JSON.stringify(check.account || {})]));
+    const issues = accountIssues(check.account);
+    if (issues.length) throw errors.state(`account not ready: ${issues.map((i) => i.code).join(', ')}`, issues.map((i) => i.ar).join(' '));
     const r = await withTenant(t.id, (c) => queueMessage(c, t.id, {
       event: 'test', phone: b.phone, label: s.name, vars: { user: s.name }, force: true, createdBy: s.id, createdLabel: s.name,
     }));
@@ -277,7 +289,8 @@ export async function messagingRoutes(app: FastifyInstance) {
                m.doc_type, m.doc_id, m.doc_code, m.created_at, m.next_attempt_at, m.sent_at, m.delivered_at, m.read_at, m.created_label
           FROM message_outbox m WHERE ${where.join(' AND ')}
          ORDER BY m.created_at DESC, m.id DESC LIMIT $${p.length + 1} OFFSET $${p.length + 2}`, [...p, limit, offset]);
-      return { items: items.map((m) => ({ ...m, event_ar: eventDef(m.event)?.ar || m.event, event_en: eventDef(m.event)?.en || m.event })), total: total!.n, limit, offset };
+      // the provider's own words stay on the row; the line the shop can act on is added next to them
+      return { items: items.map((m) => ({ ...m, event_ar: eventDef(m.event)?.ar || m.event, event_en: eventDef(m.event)?.en || m.event, error_ar: m.error_code ? PROVIDER_AR[m.error_code] ?? null : null })), total: total!.n, limit, offset };
     });
   });
 
