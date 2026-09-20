@@ -9,6 +9,10 @@ x-env: &env
   DATABASE_URL: ${DATABASE_URL}
   REDIS_URL: redis://redis:6379
   JWT_SECRET: ${JWT_SECRET}
+  # encrypts each store's UPLINK WA key at rest; falls back to JWT_SECRET when it is not set
+  SECRET_KEY: ${SECRET_KEY:-}
+  # UPLINK WA on the same proxy network; a store may still be pointed at another base URL from its own screen
+  WA_BASE_URL: ${WA_BASE_URL:-http://uplink-otp:3000}
   MEDIA_DIR: /data/media
   BOOTSTRAP_PLATFORM_EMAIL: ${BOOTSTRAP_PLATFORM_EMAIL:-owner@uplink.local}
   BOOTSTRAP_PLATFORM_PASSWORD: ${BOOTSTRAP_PLATFORM_PASSWORD}
