@@ -10,6 +10,7 @@ import { taxConfig } from '../pos/service';
 import { DELIVERY_SKU, orderSettings, orderView, priceOrder, zonesFor } from './service';
 import { OrderCtx, cancelOrder, markArrived, placeOrder } from './orders';
 import { shopperAuthRoutes, shopperGuard, shopper } from './customer-auth';
+import { shopLoyaltyRoutes, shopReviewRoutes } from '../loyalty/shop-routes';
 
 /**
  * The shop as the customer sees it: one store, by its own link, in its own colours.
@@ -33,6 +34,9 @@ function publicStore(t: ShopCtx, branches: any[], zones: any[]) {
     branding: { look: t.branding?.look, mode: t.branding?.mode, brand: t.branding?.brand, logo_url: mediaUrl(t.branding?.logo_media_id, 'md') },
     accepting: cfg.accepting, min_order: cfg.min_order,
     pickup: t.modules.has('pickup'), delivery: t.modules.has('delivery'),
+    // what the customer's own app may show them: points, coupons, an invite code, a voice
+    loyalty: t.modules.has('loyalty'), promotions: t.modules.has('promotions'), referrals: t.modules.has('referrals'),
+    reviews: t.modules.has('reviews'), requests: t.modules.has('customer_requests'), back_in_stock: t.modules.has('back_in_stock'),
     tax_inclusive: tax.enabled ? tax.inclusive : true,
     branches: branches.map((b) => ({ id: b.id, name: b.name, city: b.city, address: b.address, phone: b.phone, location: b.location, opening_hours: b.opening_hours })),
     zones: zones.map((z) => ({ id: z.id, name: z.name, fee: num(z.fee), min_order: num(z.min_order), free_over: z.free_over === null ? null : num(z.free_over), eta_minutes: z.eta_minutes })),
@@ -156,12 +160,14 @@ export async function shopRoutes(app: FastifyInstance) {
     });
   });
 
+  await app.register(shopReviewRoutes);
   await app.register(shopperAuthRoutes);
 
   /* ---------------- signed in ---------------- */
 
   await app.register(async (mine) => {
     mine.addHook('preHandler', shopperGuard(app));
+    await mine.register(shopLoyaltyRoutes);
 
     mine.get('/:slug/me', async (req) => {
       const t = shop(req), s = shopper(req);
@@ -267,7 +273,11 @@ export async function shopRoutes(app: FastifyInstance) {
       if (v.order.customer_id !== s.id) throw errors.notFound('Order');
       // the customer's copy: no costs, no staff notes
       delete v.order.staff_note;
-      return v;
+      // what they already said about it, so the page thanks them instead of offering a form that would be refused
+      const mine = t.modules.has('reviews')
+        ? await withTenant(t.id, (c) => row<any>(c, `SELECT rating, comment, status, reply FROM reviews WHERE tenant_id=$1 AND order_id=$2 AND customer_id=$3`, [t.id, id, s.id]))
+        : null;
+      return { ...v, review: mine };
     });
 
     mine.post('/:slug/orders/:id/arrived', async (req) => {

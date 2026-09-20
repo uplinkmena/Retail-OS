@@ -7,7 +7,11 @@
         <span class="sh-name truncate">{{ shop?.name }}</span>
       </router-link>
       <div class="grow"></div>
-      <router-link v-if="shopper" :to="`/s/${slug}/orders`" class="sh-icon" :aria-label="$t('طلباتي')"><UiIcon name="receipt" :size="20" /></router-link>
+      <UiMenu v-if="shopper" :items="menu" align="end">
+        <template #trigger>
+          <button type="button" class="sh-icon" :aria-label="$t('حسابي')"><UiIcon name="user" :size="20" /></button>
+        </template>
+      </UiMenu>
       <router-link v-else :to="`/s/${slug}/login`" class="sh-icon" :aria-label="$t('تسجيل الدخول')"><UiIcon name="user" :size="20" /></router-link>
       <router-link :to="`/s/${slug}/cart`" class="sh-icon" :aria-label="$t('السلة')">
         <UiIcon name="cart" :size="20" />
@@ -26,9 +30,30 @@
   </div>
 </template>
 <script setup lang="ts">
-import { onMounted, watch } from 'vue';
-import { UiAlert, UiIcon } from '../ui';
-import { count, shop, shopper, slug } from './store';
+import { computed, onMounted, watch } from 'vue';
+import { useRouter } from 'vue-router';
+import { UiAlert, UiIcon, UiMenu, toast } from '../ui';
+import { api } from '../api';
+import { t } from '../i18n';
+import { count, shop, shopper, signedOut, slug } from './store';
+
+const router = useRouter();
+/** Everything that belongs to the person rather than to the shop, in one place a thumb can reach. */
+const menu = computed(() => [
+  { label: t('طلباتي'), icon: 'receipt', action: () => router.push(`/s/${slug.value}/orders`) },
+  ...(shop.value?.loyalty || shop.value?.promotions || shop.value?.referrals
+    ? [{ label: t('مكافآتي'), icon: 'gift', action: () => router.push(`/s/${slug.value}/rewards`) }] : []),
+  ...(shop.value?.requests || shop.value?.back_in_stock
+    ? [{ label: t('كلمنا'), icon: 'message', action: () => router.push(`/s/${slug.value}/ask`) }] : []),
+  { sep: true },
+  { label: t('خروج'), icon: 'logout', danger: true, action: signOut },
+]);
+async function signOut() {
+  try { await api.post(`/api/v1/shop/${slug.value}/logout`, {}); } catch { /* the cookie goes either way */ }
+  signedOut();
+  toast.success(t('خرجت من حسابك'));
+  router.push(`/s/${slug.value}`);
+}
 
 /**
  * Two things make this a shop on a phone rather than a page about one: a manifest carrying the store's own

@@ -17,7 +17,8 @@
           <span class="caption t-3">{{ p.unit_label }}<template v-if="p.available !== null && p.in_stock"> · {{ $t('متاح {0}', [fmtNum(p.available, 2)]) }}</template></span>
           <div class="row between">
             <strong class="num">{{ fmtMoney(p.price, currency) }}</strong>
-            <span v-if="!p.in_stock" class="caption t-bad">{{ $t('خلص') }}</span>
+            <UiButton v-if="!p.in_stock && shop?.back_in_stock" size="sm" variant="ghost" :loading="alerting === p.variant_id" @click="tellMe(p)">{{ waiting.has(p.variant_id) ? $t('هنقولك') : $t('قولي لما يرجع') }}</UiButton>
+            <span v-else-if="!p.in_stock" class="caption t-bad">{{ $t('خلص') }}</span>
             <div v-else-if="qtyOf(p)" class="sh-qty">
               <button type="button" :aria-label="$t('إنقاص الكمية')" @click="setQty(p.variant_id, qtyOf(p) - 1)">−</button>
               <span class="num">{{ fmtNum(qtyOf(p), 2) }}</span>
@@ -39,7 +40,8 @@ import { computed, ref } from 'vue';
 import ProductThumb from '../../app/components/ProductThumb.vue';
 import { UiButton, UiEmpty, UiInput, UiSkeleton, fmtMoney, fmtNum, toast } from '../../ui';
 import { api, errText, qs } from '../../api';
-import { add, cart, count, goods, setQty, shop, slug } from '../store';
+import { add, cart, count, goods, setQty, shop, shopper, slug } from '../store';
+import { useRouter } from 'vue-router';
 import { t } from '../../i18n';
 
 const items = ref<any[]>([]); const categories = ref<any[]>([]); const loading = ref(true);
@@ -55,6 +57,25 @@ async function load() {
   } catch (e) { toast.error(errText(e)); } finally { loading.value = false; }
 }
 function pick(id: string | null) { cat.value = id; load(); }
+
+/**
+ * Sold out is not a dead end: the shop can write the name down and say so when it is back. It needs an
+ * account, because there is no way to message somebody the shop does not know.
+ */
+const router = useRouter();
+const alerting = ref<string | null>(null);
+const waiting = ref(new Set<string>());
+async function tellMe(p: any) {
+  if (!shopper.value) return router.push({ path: `/s/${slug.value}/login`, query: { next: `/s/${slug.value}` } });
+  if (waiting.value.has(p.variant_id)) return;
+  alerting.value = p.variant_id;
+  try {
+    const r = await api.post(`/api/v1/shop/${slug.value}/stock-alerts`, { variant_id: p.variant_id });
+    waiting.value.add(p.variant_id);
+    toast.success(r.message);
+  } catch (e) { toast.error(errText(e)); } finally { alerting.value = null; }
+}
+
 load();
 </script>
 <style>

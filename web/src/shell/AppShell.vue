@@ -70,6 +70,9 @@ const groups = computed(() => [
     { to: '/sales', label: t('الفواتير'), icon: 'receipt', perm: 'pos.reprint', mod: 'pos' },
     { to: '/shifts', label: t('الورديات والخزنة'), icon: 'wallet', perm: 'cash.shift', mod: 'cash_register' },
     { to: '/customers', label: t('العملاء'), icon: 'users', perm: 'customer.view', mod: 'crm' },
+    { to: '/loyalty', label: t('النقط والمستويات'), icon: 'star', perm: 'loyalty.manage', mod: 'loyalty' },
+    { to: '/coupons', label: t('الكوبونات'), icon: 'tag', perm: 'promotion.manage', mod: 'promotions' },
+    { to: '/feedback', label: t('صوت العميل'), icon: 'message', perm: 'customer.view', mod: 'reviews' },
   ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
   { label: t('الطلبات'), items: [
     { to: '/orders', label: t('الطلبات'), icon: 'cart', perm: 'order.view', mod: 'online_store' },

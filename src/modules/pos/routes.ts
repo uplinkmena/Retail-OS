@@ -13,6 +13,8 @@ import { scaleConfig } from '../catalog/service';
 import { invSettings, num } from '../inventory/service';
 import { posLayout, posSettings, priceCart, registerWarehouse, taxConfig, m2 } from './service';
 import { PosCtx, completeSale, parkSale, returnSale, saleView, voidSale } from './sales';
+import { allowanceFor, allowanceText } from '../loyalty/coupons';
+import { loyaltySettings, pointsValue, tierByKey } from '../loyalty/service';
 import { addMovement, closeShift, openShift, shiftTotals } from './shifts';
 
 /** The till itself: what the cashier's screen calls while serving someone. */
@@ -38,7 +40,22 @@ const cartIn = z.object({
   note: optText(300),
   sale_id: z.string().uuid().nullish(),
   authorization: z.string().max(2000).nullish(),
+  coupon_code: optText(24),
+  redeem_points: z.coerce.number().int().min(0).max(1e7).nullish(),
 });
+
+/** What the till shows the cashier about the person in front of them: their balance, and what it is worth. */
+async function pointsBlock(c: PoolClient, t: any, customerId: string | null) {
+  if (!customerId || !t.modules.has('loyalty')) return null;
+  const cust = await row<any>(c, `SELECT points, tier FROM customers WHERE tenant_id=$1 AND id=$2`, [t.id, customerId]);
+  if (!cust) return null;
+  const s = loyaltySettings(t.settings);
+  const tier = tierByKey(s, cust.tier);
+  return {
+    points: cust.points, tier: cust.tier, tier_name: tier?.name ?? null, tier_pct: tier?.discount_pct ?? 0,
+    points_value: pointsValue(s, cust.points), min_redeem: s.min_redeem, max_redeem_pct: s.max_redeem_pct,
+  };
+}
 
 /** Builds the till context for one request: which register, which drawer, and what this user may do. */
 async function posCtx(app: FastifyInstance, c: PoolClient, req: FastifyRequest, registerId: string, auth?: string | null): Promise<PosCtx> {
@@ -261,13 +278,42 @@ export async function posRoutes(app: FastifyInstance) {
     });
   });
 
-  /** Live totals: the client shows them, the server decides them. */
+  /**
+   * What this basket costs, including anything the shop itself takes off it. The till never works out a tier
+   * discount, a coupon or a points redemption on its own — it asks, so the screen and the receipt agree.
+   */
   app.post('/pos/price', { preHandler: need('pos.sell') }, async (req) => {
     const t = tenant(req);
-    const b = z.object({ lines: z.array(lineIn).min(1).max(300), discount_amount: z.coerce.number().min(0).max(1e9).nullish(), discount_pct: z.coerce.number().min(0).max(100).nullish() }).parse(req.body);
+    const b = z.object({
+      lines: z.array(lineIn).min(1).max(300),
+      discount_amount: z.coerce.number().min(0).max(1e9).nullish(),
+      discount_pct: z.coerce.number().min(0).max(100).nullish(),
+      customer_id: z.string().uuid().nullish(),
+      coupon_code: optText(24),
+      redeem_points: z.coerce.number().int().min(0).max(1e7).nullish(),
+      register_id: z.string().uuid().nullish(),
+    }).parse(req.body);
     return withTenant(t.id, async (c) => {
-      const cart = await priceCart(c, { tenantId: t.id, tax: taxConfig(t.settings), canOverridePrice: can(req, 'pos.price_override'), modules: t.modules }, b);
-      return { ...cart, lines: cart.lines.map(({ info, ...l }) => l) };
+      const base = await priceCart(c, { tenantId: t.id, tax: taxConfig(t.settings), canOverridePrice: can(req, 'pos.price_override'), modules: t.modules }, b);
+      const reg = b.register_id ? await row<any>(c, `SELECT branch_id FROM registers WHERE tenant_id=$1 AND id=$2`, [t.id, b.register_id]) : null;
+      const allowance = await allowanceFor(c, t.id, t.settings, {
+        goods: base.total, customerId: b.customer_id ?? null, branchId: reg?.branch_id ?? null, channel: 'pos',
+        couponCode: b.coupon_code ?? null, redeemPoints: b.redeem_points ?? null,
+      });
+      const cart = allowance.total > 0
+        ? await priceCart(c, { tenantId: t.id, tax: taxConfig(t.settings), canOverridePrice: can(req, 'pos.price_override'), modules: t.modules },
+          { ...b, discount_amount: m2(base.invoice_discount + allowance.total), discount_pct: null })
+        : base;
+      return {
+        ...cart,
+        lines: cart.lines.map(({ info, ...l }) => l),
+        allowance: {
+          total: allowance.total, text: allowanceText(allowance),
+          tier: allowance.tier, points: allowance.points,
+          coupon: allowance.coupon ? { code: allowance.coupon.coupon.code, amount: allowance.coupon.amount } : null,
+        },
+        customer: await pointsBlock(c, t, b.customer_id ?? null),
+      };
     });
   });
 

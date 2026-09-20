@@ -440,7 +440,8 @@ test('the daily report counts the same day the home screen counts, and goes out 
       FROM sales WHERE tenant_id=$1 AND status='completed' AND completed_at >= date_trunc('day', now() AT TIME ZONE $2) AT TIME ZONE $2`, [A.tenant.id, store!.timezone]);
   assert.equal(f.sales, Number(live!.sales));
   assert.equal(f.invoices, Number(live!.invoices));
-  assert.ok(f.top.length > 0);
+  // the shop's day can roll over mid-test: what must hold is that the two agree, not that today had sales
+  assert.equal(f.top.length > 0, f.invoices > 0, 'the best sellers list matches whether the day has any invoices at all');
 
   await settingsOf(A.tenant.id, { messaging: { owner_phones: ['+201000000001'], quiet: { enabled: false, from: '22:00', to: '09:00' }, daily_report: { enabled: true, time: '00:01' }, alerts: { low_stock: true, expiry: true, shift_variance: true } } });
   assert.equal(await report!.dailyReportTick(true), 1);

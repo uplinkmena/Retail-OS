@@ -58,7 +58,7 @@
           <span>{{ $t('الإجمالي') }}</span>
           <span class="touch-total-num"><span class="num">{{ fmtDec(totals.total) }}</span> <span class="touch-cur">{{ currencyLabel(currency) }}</span></span>
         </span>
-        <span v-if="totals.discount_total" class="caption touch-saved">{{ $t('وفّر {0}', [fmtMoney(totals.discount_total, currency)]) }}</span>
+        <span v-if="totals.discount_total" class="caption touch-saved">{{ $t('وفّر {0}', [fmtMoney(totals.discount_total, currency)]) }}<template v-if="allowance"> · {{ allowance.text }}</template></span>
       </div>
 
       <div class="touch-methods">
@@ -79,6 +79,7 @@
       <button type="button" class="touch-pay-btn" :disabled="!cart.lines.length || busy" @click="$emit('complete')">{{ $t('ادفع الآن') }}</button>
       <div class="grid-more">
         <UiButton size="sm" :disabled="!cart.lines.length" @click="$emit('park')">{{ $t('تعليق') }}</UiButton>
+        <UiButton size="sm" :disabled="!cart.lines.length" @click="$emit('offer')">{{ $t('عروض') }}</UiButton>
         <UiButton size="sm" :disabled="!cart.lines.length" @click="$emit('discount')">{{ $t('خصم') }}</UiButton>
         <UiButton size="sm" variant="ghost" :disabled="!cart.lines.length" @click="$emit('clear')">{{ $t('إلغاء') }}</UiButton>
       </div>
@@ -92,7 +93,10 @@ import { UiButton, UiIcon, UiEmpty, fmtMoney, fmtNum, fmtDec, currencyLabel } fr
 import { t } from '../../i18n';
 
 const props = defineProps<{ cart: any; totals: any; paid: number; remaining: number; change: number; boot: any; currency: string; results: any[]; searching: boolean; categories: any[]; busy: boolean; lastAdded: any }>();
-const emit = defineEmits(['scan', 'search', 'add', 'select', 'qty', 'remove', 'pay', 'amount', 'customer', 'discount', 'park', 'complete', 'clear']);
+const emit = defineEmits(['scan', 'search', 'add', 'select', 'qty', 'remove', 'pay', 'amount', 'customer', 'discount', 'offer', 'park', 'complete', 'clear']);
+// the allowance is already folded into discount_total, so the cashier's own discount is what is left of it
+const allowance = computed(() => props.cart.offer?.allowance || null);
+const ownDiscount = computed(() => Math.round((props.totals.discount_total - (allowance.value?.total || 0)) * 100) / 100);
 const q = ref(''); const cat = ref<string | null>(null);
 const methods = [
   { method: 'cash', label: t('كاش') }, { method: 'card', label: t('كارت') },

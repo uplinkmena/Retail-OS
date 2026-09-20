@@ -35,10 +35,10 @@ export function messagingSettings(settings: any): MessagingSettings {
   };
 }
 
-export type StoreInfo = { id: string; name: string; phone: string | null; currency: string; timezone: string; country: string; settings: any; messaging: MessagingSettings; whatsapp: boolean };
+export type StoreInfo = { id: string; slug: string; name: string; phone: string | null; currency: string; timezone: string; country: string; settings: any; messaging: MessagingSettings; whatsapp: boolean };
 
 export async function storeInfo(c: PoolClient, tenantId: string): Promise<StoreInfo | null> {
-  const t = await row<any>(c, `SELECT id, name, phone, currency, timezone, country, settings,
+  const t = await row<any>(c, `SELECT id, slug, name, phone, currency, timezone, country, settings,
       EXISTS (SELECT 1 FROM tenant_modules WHERE tenant_id=$1 AND module='whatsapp' AND enabled) AS whatsapp
      FROM tenants WHERE id=$1`, [tenantId]);
   if (!t) return null;

@@ -52,7 +52,7 @@
         :boot="boot" :currency="currency" :results="results" :searching="searching" :categories="categories" :busy="busy" :last-added="lastAdded"
         @scan="onScan" @search="(q: string, c: string | null) => onSearch(q, c)" @add="addItem" @select="(i: number) => (cart.state.selected = i)"
         @qty="(p: any) => cart.setQty(p.i, p.qty)" @remove="cart.remove" @pay="payWith" @amount="setAmount"
-        @customer="customerOpen = true" @discount="openDiscount" @park="park" @complete="complete" @clear="askClear"
+        @customer="customerOpen = true" @discount="openDiscount" @offer="openOffer" @park="park" @complete="complete" @clear="askClear"
       />
 
       <footer v-if="layout === 'scan'" class="pos-foot">
@@ -68,7 +68,7 @@
         <UiInput v-model="customerQ" icon="search" :placeholder="$t('اسم أو تليفون')" autofocus @enter="findCustomers" />
         <div v-if="cart.state.customer" class="row between sm">
           <span><strong>{{ cart.state.customer.name }}</strong> <span class="caption t-3 mono ltr">{{ cart.state.customer.phone }}</span></span>
-          <UiButton size="sm" variant="ghost" @click="cart.state.customer = null">{{ $t('شيل العميل') }}</UiButton>
+          <UiButton size="sm" variant="ghost" @click="cart.state.customer = null; dropOffer()">{{ $t('شيل العميل') }}</UiButton>
         </div>
         <div v-for="c in customerHits" :key="c.id" class="p-row pick-row" role="button" tabindex="0" @click="pickCustomer(c)" @keydown.enter="pickCustomer(c)">
           <span class="grow"><strong class="sm">{{ c.name }}</strong><br><span class="caption t-3 mono ltr">{{ c.phone || '—' }}</span></span>
@@ -91,6 +91,45 @@
       <template #footer>
         <UiButton variant="primary" @click="applyDiscount">{{ $t('طبّق') }}</UiButton>
         <UiButton variant="ghost" @click="clearDiscount">{{ $t('شيل الخصم') }}</UiButton>
+      </template>
+    </UiModal>
+
+    <!-- ===== the shop's own offers: tier, coupon, points ===== -->
+    <UiModal :open="offerOpen" :title="$t('عروض وخصومات')" size="sm" @close="offerOpen = false">
+      <div class="stack">
+        <div v-if="!cart.state.customer" class="row between sm">
+          <span class="t-2">{{ $t('الكوبون والنقط بيتحسبوا على عميل.') }}</span>
+          <UiButton size="sm" @click="offerOpen = false; customerOpen = true">{{ $t('اختار العميل') }}</UiButton>
+        </div>
+        <div v-else-if="offerCustomer" class="offer-who">
+          <strong>{{ cart.state.customer.name }}</strong>
+          <span v-if="offerCustomer.tier_name" class="pos-chip">{{ offerCustomer.tier_name }}<template v-if="offerCustomer.tier_pct"> · {{ offerCustomer.tier_pct }}%</template></span>
+          <span class="caption t-3">{{ $t('رصيده {0} نقطة = {1}', [offerCustomer.points, fmtMoney(offerCustomer.points_value, currency)]) }}</span>
+        </div>
+
+        <UiField :label="$t('كود الكوبون')" v-slot="x">
+          <UiInput :id="x.id" v-model="offerForm.code" class="ltr" :placeholder="$t('مثال: WELCOME')" autofocus @enter="applyOffer" />
+        </UiField>
+
+        <template v-if="offerCustomer && offerCustomer.points > 0">
+          <UiField :label="$t('استبدال نقط')" v-slot="x">
+            <UiInput :id="x.id" v-model.number="offerForm.points" type="number" min="0" :max="offerCustomer.points" step="1" @enter="applyOffer" />
+          </UiField>
+          <div class="row sm-gap">
+            <UiButton size="sm" variant="ghost" @click="offerForm.points = offerCustomer.points">{{ $t('كل النقط') }}</UiButton>
+            <UiButton size="sm" variant="ghost" @click="offerForm.points = 0">{{ $t('من غير نقط') }}</UiButton>
+            <span class="caption t-3">{{ $t('أقل استبدال {0} نقطة، وأقصى {1}% من الفاتورة', [offerCustomer.min_redeem, offerCustomer.max_redeem_pct]) }}</span>
+          </div>
+        </template>
+
+        <div v-if="cart.state.offer.allowance?.total" class="offer-now">
+          <span class="grow">{{ cart.state.offer.allowance.text }}</span>
+          <strong class="num t-ok">−{{ fmtMoney(cart.state.offer.allowance.total, currency) }}</strong>
+        </div>
+      </div>
+      <template #footer>
+        <UiButton variant="primary" :loading="offerBusy" @click="applyOffer">{{ $t('طبّق') }}</UiButton>
+        <UiButton variant="ghost" @click="dropOffer">{{ $t('شيل العرض') }}</UiButton>
       </template>
     </UiModal>
 
@@ -214,7 +253,7 @@ const elapsed = computed(() => {
 });
 const keyLegend = [
   { key: 'F2', label: t('مسح') }, { key: 'F4', label: t('العميل') }, { key: 'F5', label: t('مرتجع') },
-  { key: 'F6', label: t('خصم') }, { key: 'F7', label: t('تعليق') }, { key: 'F8', label: t('كاش') },
+  { key: 'F3', label: t('عروض') }, { key: 'F6', label: t('خصم') }, { key: 'F7', label: t('تعليق') }, { key: 'F8', label: t('كاش') },
   { key: 'Del', label: t('حذف سطر') }, { key: 'Enter', label: t('إنهاء') },
 ];
 
@@ -331,6 +370,68 @@ async function doAuthorize() {
   } catch (e) { toast.error(errText(e)); } finally { busy.value = false; }
 }
 
+/* ---------- the shop's own offers ---------- */
+/**
+ * A tier discount, a coupon and points are the shop's rules, not the cashier's judgement, so the till never
+ * works them out: it sends the basket to /pos/price and shows whatever comes back. The same call runs again
+ * whenever the basket changes, because a coupon with a minimum can stop being valid when a line is removed.
+ */
+const offerOpen = ref(false); const offerBusy = ref(false);
+const offerForm = reactive({ code: '', points: 0 });
+const offerCustomer = ref<any>(null);
+
+async function priceNow(body: any) {
+  return api.post('/api/v1/pos/price', {
+    register_id: registerId.value,
+    customer_id: cart.state.customer?.id ?? null,
+    discount_amount: cart.state.discount.amount || null,
+    discount_pct: cart.state.discount.pct || null,
+    lines: cart.state.lines.map((l) => ({
+      variant_id: l.variant_id, qty: l.qty,
+      unit_price: l.unit_price !== l.list_price ? l.unit_price : null,
+      discount_amount: l.discount_amount || null,
+    })),
+    ...body,
+  });
+}
+
+async function openOffer() {
+  if (!cart.state.lines.length) return toast.error(t('السلة فاضية'));
+  offerForm.code = cart.state.offer.coupon_code;
+  offerForm.points = cart.state.offer.redeem_points;
+  offerOpen.value = true;
+  offerCustomer.value = null;
+  if (!cart.state.customer) return;
+  try { offerCustomer.value = (await priceNow({ coupon_code: null, redeem_points: null })).customer; }
+  catch { /* the balance is a courtesy; the coupon box still works without it */ }
+}
+
+async function applyOffer() {
+  offerBusy.value = true;
+  try {
+    const r = await priceNow({ coupon_code: offerForm.code.trim() || null, redeem_points: offerForm.points || null });
+    cart.state.offer = { coupon_code: offerForm.code.trim(), redeem_points: offerForm.points || 0, allowance: r.allowance.total > 0 ? r.allowance : null };
+    offerCustomer.value = r.customer || offerCustomer.value;
+    if (!r.allowance.total) toast.error(t('مفيش خصم اتطبق'));
+    else { toast.success(r.allowance.text); offerOpen.value = false; }
+  } catch (e) { toast.error(errText(e)); } finally { offerBusy.value = false; }
+}
+function dropOffer() { offerForm.code = ''; offerForm.points = 0; cart.clearOffer(); offerOpen.value = false; }
+
+/** The basket moved under an applied offer: ask again, and say so plainly if it no longer stands. */
+let offerTimer: any;
+watch(() => [cart.state.lines.map((l) => `${l.variant_id}:${l.qty}:${l.unit_price}:${l.discount_amount}`).join('|'), cart.state.discount.amount, cart.state.discount.pct], () => {
+  if (!cart.state.offer.coupon_code && !cart.state.offer.redeem_points) return;
+  clearTimeout(offerTimer);
+  offerTimer = setTimeout(async () => {
+    if (!cart.state.lines.length) return cart.clearOffer();
+    try {
+      const r = await priceNow({ coupon_code: cart.state.offer.coupon_code || null, redeem_points: cart.state.offer.redeem_points || null });
+      cart.state.offer.allowance = r.allowance.total > 0 ? r.allowance : null;
+    } catch (e) { cart.clearOffer(); offerForm.code = ''; offerForm.points = 0; toast.error(t('العرض اتشال: {0}', [errText(e)])); }
+  }, 350);
+});
+
 /* ---------- customer ---------- */
 const customerOpen = ref(false); const customerQ = ref(''); const customerHits = ref<any[]>([]);
 async function findCustomers() {
@@ -338,7 +439,7 @@ async function findCustomers() {
   try { customerHits.value = (await api.get('/api/v1/customers/search' + qs({ q: customerQ.value.trim() }))).items; }
   catch (e) { toast.error(errText(e)); }
 }
-function pickCustomer(c: any) { cart.state.customer = c; customerOpen.value = false; customerHits.value = []; customerQ.value = ''; }
+function pickCustomer(c: any) { cart.state.customer = c; cart.clearOffer(); offerForm.code = ''; offerForm.points = 0; customerOpen.value = false; customerHits.value = []; customerQ.value = ''; }
 async function quickCustomer() {
   const phone = await prompt({ title: t('عميل جديد'), label: t('التليفون'), message: t('الاسم: {0}', [customerQ.value.trim()]), confirmLabel: t('إضافة') });
   if (phone === null) return;
@@ -461,7 +562,7 @@ watch(() => [cart.state.lines, cart.totals.value, cart.state.customer], () => {
 
 /* ---------- keyboard ---------- */
 function onKey(e: KeyboardEvent) {
-  const inModal = !!(authAsk.value || serialAsk.value || returnOpen.value || parkOpen.value || customerOpen.value || discountOpen.value);
+  const inModal = !!(authAsk.value || serialAsk.value || returnOpen.value || parkOpen.value || customerOpen.value || discountOpen.value || offerOpen.value);
   if (e.key === 'Escape') { if (!inModal) askClear(); return; }
   if (inModal) return;
   if (done.value) { if (e.key === 'Enter') { e.preventDefault(); done.value = null; } return; }
@@ -469,6 +570,7 @@ function onKey(e: KeyboardEvent) {
   const typing = /^(INPUT|TEXTAREA)$/.test((e.target as HTMLElement)?.tagName || '') || (e.target as HTMLElement)?.isContentEditable;
   const map: Record<string, () => void> = {
     F2: () => document.querySelector<HTMLInputElement>('[data-pos-scan]')?.focus(),
+    F3: () => openOffer(),
     F4: () => (customerOpen.value = true),
     F5: () => can('pos.return') && openReturn(),
     F6: () => openDiscount(),
@@ -498,6 +600,8 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey); clearInterva
 .pos-body{flex:1;display:flex;min-height:0}
 .pos-body main{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px;padding:16px;overflow:auto}
 .pos-pay{width:440px;flex:none;display:flex;flex-direction:column;gap:14px;padding:16px;background:var(--tile);border-inline-start:1px solid var(--line);overflow:auto}
+.offer-who{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.offer-now{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-2);background:var(--surface-2)}
 .pay-customer{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-2);color:var(--ink)}
 .pay-customer:hover{border-color:var(--line-strong)}
 .pay-avatar{width:36px;height:36px;flex:none;border-radius:var(--r-2);display:grid;place-items:center;background:var(--tile-3);font-weight:700}

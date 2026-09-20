@@ -58,6 +58,7 @@ export const PERMISSION_GROUPS = [
   ] },
   { key: 'loyalty', ar: 'الولاء والمكافآت', en: 'Loyalty & rewards', perms: [
     ['loyalty.manage', 'إعداد برنامج الولاء', 'Configure loyalty'],
+    ['promotion.manage', 'العروض والكوبونات', 'Promotions and coupons'],
     ['rewards.send', 'إرسال مكافآت وهدايا', 'Send rewards'],
     ['referral.manage', 'إدارة الإحالات', 'Manage referrals'],
     ['membership.manage', 'الاشتراكات والباقات', 'Memberships and packages'],

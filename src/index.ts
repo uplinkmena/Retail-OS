@@ -30,6 +30,8 @@ import { messagingRoutes } from './modules/messaging/routes';
 import { orderRoutes } from './modules/orders/routes';
 import { driverRoutes } from './modules/orders/driver-routes';
 import { shopRoutes } from './modules/orders/shop-routes';
+import { loyaltyRoutes } from './modules/loyalty/routes';
+import { backInStockTick } from './modules/loyalty/hooks';
 import { waWebhookRoutes } from './modules/messaging/webhook-routes';
 import { pollReceiptsTick, startDispatcher, stopDispatcher } from './modules/messaging/outbox';
 import { dailyReportTick, stockSweepTick } from './modules/messaging/report';
@@ -108,6 +110,7 @@ async function main() {
       await store.register(messagingRoutes);
       await store.register(orderRoutes);
       await store.register(driverRoutes);
+      await store.register(loyaltyRoutes);
     });
   }, { prefix: '/api/v1' });
   app.all('/api/*', async (_req, reply) => reply.code(404).send({ error: 'not_found', message: 'Unknown API route' }));
@@ -136,7 +139,7 @@ async function main() {
   if (boot.created) app.log.warn('created the first platform owner from BOOTSTRAP_PLATFORM_* (email: %s). Change its password now.', config.bootstrapPlatformEmail);
 
   // the only sender in the system, plus the jobs that run on a clock (receipts, the daily report, stock sweeps)
-  startDispatcher(app.log, [pollReceiptsTick, dailyReportTick, stockSweepTick].map((f) => async () => { await f(); }));
+  startDispatcher(app.log, [pollReceiptsTick, dailyReportTick, stockSweepTick, backInStockTick].map((f) => async () => { await f(); }));
 
   await app.listen({ port: config.port, host: '0.0.0.0' });
   const stop = async () => { app.log.info('shutting down'); stopDispatcher(); await app.close(); await pool.end(); redis.disconnect(); process.exit(0); };

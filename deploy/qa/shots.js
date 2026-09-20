@@ -1,4 +1,4 @@
-// Visual QA (M1–M5) against a THROWAWAY instance: seeds three stores (one per look) through the API, then screenshots
+// Visual QA (M1–M7) against a THROWAWAY instance: seeds three stores (one per look) through the API, then screenshots
 // the platform console and each store's back office at desktop and phone widths, collecting console errors and overflow.
 // docker run --rm --network retail-qa -e BASE=http://retail-qa:3000 -e QA_EMAIL=… -e QA_PASSWORD=… \
 //   -v $PWD/deploy/qa:/qa:ro -v $PWD/qa-shots:/out --entrypoint node zenika/alpine-chrome:with-puppeteer /qa/shots.js
@@ -25,6 +25,28 @@ const CATALOG = {
   'fashion-house': [['تيشيرت قطن', 250, [30, 60, 110]], ['بنطلون جينز', 650, [50, 80, 140]], ['كوتشي رياضي', 1200, null], ['شنطة جلد', 900, [120, 80, 50]], ['قميص كتان', 480, null]],
   'baraka-roastery': [['بن محوّج', 480, [90, 60, 40]], ['لوز محمص', 620, [210, 170, 120]], ['كاجو', 780, null], ['لب سوري', 160, [230, 220, 200]], ['فستق حلبي', 950, null]],
 };
+
+/**
+ * QA only: the seeding signs several customers in through the real OTP door, which uses up the per-IP ceiling
+ * the browser then needs. Clearing just the rate-limit keys keeps every other ceiling honest.
+ */
+function redisCmd(...args) {
+  const net = require('net');
+  const url = new URL(process.env.REDIS_URL || 'redis://retail-qa-redis:6379');
+  return new Promise((resolve) => {
+    const sock = net.connect(Number(url.port || 6379), url.hostname, () => {
+      sock.write(`*${args.length}\r\n` + args.map((a) => `$${Buffer.byteLength(a)}\r\n${a}\r\n`).join(''));
+    });
+    let buf = '';
+    sock.on('data', (d) => { buf += d.toString(); if (buf.endsWith('\r\n')) { sock.end(); resolve(buf); } });
+    sock.on('error', () => resolve(''));
+    sock.setTimeout(3000, () => { sock.destroy(); resolve(''); });
+  });
+}
+async function clearRateLimits() {
+  const r = await redisCmd('KEYS', 'rl:*');
+  for (const k of r.split('\r\n').filter((l) => l.startsWith('rl:'))) await redisCmd('DEL', k);
+}
 
 async function api(jar, method, path, body) {
   const r = await fetch(BASE + path, { method, headers: { 'Content-Type': 'application/json', Origin: BASE, Cookie: jar.c || '' }, body: body ? JSON.stringify(body) : undefined });
@@ -70,8 +92,10 @@ async function seed() {
     }
     await seedStock(o, s, made, piece);
     await seedWhatsApp(o, s);
+    await seedLoyalty(o, s);
     s.till = await seedTill(o, s, made);
     s.orders = await seedOrders(o, s, made);
+    s.loyalty = await seedFeedback(o, s, made);
   }
   return stores;
 }
@@ -88,6 +112,95 @@ async function seedWhatsApp(o, s) {
     alerts: { low_stock: true, expiry: true, shift_variance: true },
   }).catch(() => undefined);
   await api(o, 'POST', '/api/v1/whatsapp/test', { phone: '01011223344' }).catch(() => undefined);
+}
+
+/**
+ * The points programme, switched on before anything is sold, so the sales that follow really earn points and
+ * the loyalty screens are showing arithmetic rather than a seeded number.
+ */
+async function seedLoyalty(o, s) {
+  for (const m of ['crm', 'loyalty', 'promotions', 'referrals', 'reviews', 'customer_requests', 'back_in_stock']) {
+    await api(o, 'PUT', `/api/v1/modules/${m}`, { enabled: true }).catch(() => undefined);
+  }
+  await api(o, 'PUT', '/api/v1/settings/loyalty', {
+    enabled: true, earn_per_currency: 1, point_value: 0.1, min_redeem: 100, max_redeem_pct: 50, expiry_months: 12,
+    tiers: [
+      { key: 'bronze', name: 'برونزي', min_points: 0, earn_multiplier: 1, discount_pct: 0 },
+      { key: 'silver', name: 'فضي', min_points: 1000, earn_multiplier: 1.25, discount_pct: 3 },
+      { key: 'gold', name: 'ذهبي', min_points: 5000, earn_multiplier: 1.5, discount_pct: 5 },
+    ],
+    referral: { enabled: true, referrer_points: 200, referee_points: 100, min_first_order: 100 },
+  }).catch(() => undefined);
+}
+
+/**
+ * The part of the shop that only customers can write: reviews, requests and a waiting list. They are seeded
+ * through the customer's own app, signing in with the stand-in carrier's code, because that is the only door
+ * they have — which also proves that door works.
+ */
+async function seedFeedback(o, s, products) {
+  const on = await api(o, 'GET', '/api/v1/loyalty').catch(() => null);
+  if (!on) return null;
+
+  // coupons a shop would really have: one running, one worth a fixed amount, one put on hold
+  await api(o, 'POST', '/api/v1/coupons', { code: 'AHLAN10', name: 'خصم الترحيب', kind: 'percent', value: 10, max_discount: 50, min_order: 100, usage_limit: 200, per_customer_limit: 1, channels: ['pos', 'online'], status: 'active' }).catch(() => undefined);
+  await api(o, 'POST', '/api/v1/coupons', { code: 'TAWSEEL', name: 'التوصيل علينا', kind: 'amount', value: 20, min_order: 150, per_customer_limit: 2, channels: ['online'], status: 'active' }).catch(() => undefined);
+  await api(o, 'POST', '/api/v1/coupons', { code: 'RAMADAN25', name: 'عرض رمضان', kind: 'percent', value: 25, max_discount: 120, min_order: 200, usage_limit: 500, per_customer_limit: 1, channels: ['pos', 'online'], status: 'paused' }).catch(() => undefined);
+
+  if (s.till?.customer) {
+    await api(o, 'POST', `/api/v1/customers/${s.till.customer}/points`, { points: 250, reason: 'اعتذار عن تأخير التوصيل', notify: false }).catch(() => undefined);
+    await api(o, 'POST', `/api/v1/customers/${s.till.customer}/coupon`, { kind: 'percent', value: 15, days: 30, reason: 'عميل دائم', notify: false }).catch(() => undefined);
+  }
+
+  // one order all the way to the customer's hands, so there is something real to rate
+  let done = null;
+  if (s.orders?.customer && s.till?.register) {
+    const meta = await api(o, 'GET', '/api/v1/orders/meta').catch(() => null);
+    const branch = meta?.branches?.[0];
+    if (branch) {
+      const placed = await api(o, 'POST', '/api/v1/orders', { type: 'pickup', branch_id: branch.id, customer_id: s.orders.customer, lines: [{ variant_id: products[0].variants[0].id, qty: 2 }] }).catch(() => null);
+      if (placed) {
+        await api(o, 'POST', `/api/v1/orders/${placed.order.id}/status`, { status: 'confirmed' }).catch(() => undefined);
+        const ready = await api(o, 'POST', `/api/v1/orders/${placed.order.id}/status`, { status: 'ready' }).catch(() => null);
+        const paid = await api(o, 'POST', `/api/v1/orders/${placed.order.id}/complete`, {
+          register_id: s.till.register, pickup_code: ready?.pickup_code,
+          payments: [{ method: 'cash', amount: Math.ceil(Number(placed.order.total) / 10) * 10 }],
+        }).catch(() => null);
+        if (paid) done = placed.order.id;
+      }
+    }
+  }
+
+  /** Signs a customer in the way a customer does: a code to their own phone, from the stand-in carrier. */
+  async function shopper(phone, name) {
+    const jar = {};
+    const start = await api(jar, 'POST', `/api/v1/shop/${s.slug}/login/start`, { phone, name }).catch(() => null);
+    if (!start) return null;
+    await api(jar, 'POST', `/api/v1/shop/${s.slug}/login/verify`, { pending_id: start.pending_id, code: '123456' }).catch(() => null);
+    return jar;
+  }
+
+  const her = await shopper(s.orders?.phone || '01099887766', 'منى العميلة');
+  if (her) {
+    if (done) await api(her, 'POST', `/api/v1/shop/${s.slug}/reviews`, { subject: 'order', order_id: done, rating: 5, comment: 'الطلب كان مظبوط والتعامل محترم جدًا.' }).catch(() => undefined);
+    await api(her, 'POST', `/api/v1/shop/${s.slug}/requests`, { kind: 'product', subject: 'عايزة صنف تاني من نفس النوع', body: 'لو أمكن تجيبوا الحجم الكبير كمان.' }).catch(() => undefined);
+    await api(her, 'POST', `/api/v1/shop/${s.slug}/stock-alerts`, { variant_id: products[3].variants[0].id }).catch(() => undefined);
+  }
+  const others = [['01188776655', 'سارة فتحي', 4, 'الأسعار كويسة والتوصيل سريع.'], ['01244332211', 'طارق عبد الله', 5, 'أحسن مكان في المنطقة.'], ['01566778899', 'نهى إبراهيم', 3, 'الجودة حلوة بس الانتظار طويل شوية.']];
+  for (const [phone, name, rating, comment] of others) {
+    const jar = await shopper(phone, name);
+    if (jar) await api(jar, 'POST', `/api/v1/shop/${s.slug}/reviews`, { subject: 'store', rating, comment }).catch(() => undefined);
+  }
+
+  // somebody reads them: two go up, one is answered, and one is left waiting so the queue is not empty
+  const queue = await api(o, 'GET', '/api/v1/reviews?limit=20').catch(() => null);
+  const items = queue?.items || [];
+  for (const r of items.slice(0, 2)) await api(o, 'POST', `/api/v1/reviews/${r.id}/moderate`, { status: 'published' }).catch(() => undefined);
+  if (items[0]) await api(o, 'POST', `/api/v1/reviews/${items[0].id}/reply`, { reply: 'شكرًا لكلامك الجميل — نورتنا 🌹' }).catch(() => undefined);
+
+  const asks = await api(o, 'GET', '/api/v1/customer-requests?limit=10').catch(() => null);
+  if (asks?.items?.[0]) await api(o, 'POST', `/api/v1/customer-requests/${asks.items[0].id}/status`, { status: 'in_progress' }).catch(() => undefined);
+  return { order: done };
 }
 
 /** A register, an open drawer, a customer and a few real sales — so the till screens have something to show. */
@@ -198,6 +311,7 @@ async function ownerJar(slug) { const o = {}; await api(o, 'POST', '/api/v1/auth
 
 (async () => {
   const stores = await seed();
+  await clearRateLimits();
   const browser = await puppeteer.launch({ headless: true, args: ['--no-sandbox', '--lang=ar'] });
   async function open(ctx, path, w, dark) {
     const page = await ctx.newPage();
@@ -275,8 +389,19 @@ async function ownerJar(slug) { const o = {}; await api(o, 'POST', '/api/v1/auth
       if (s.till.sale) await shot(ctx, `/receipt/${s.till.sale}`, 900, `${s.look}_receipt`);
     }
     for (const [p, n] of [['/sales', 'sales'], ['/shifts', 'shifts'], ['/customers', 'customers'], ['/settings/pos', 'settings_pos'], ['/whatsapp', 'whatsapp'], ['/whatsapp/messages', 'wa_messages'],
-      ['/orders', 'orders'], ['/orders/new', 'order_new'], ['/delivery', 'delivery'], ['/driver', 'driver']]) await shot(ctx, p, 1440, `${s.look}_${n}`);
-    for (const [p, n] of [['/whatsapp', 'whatsapp'], ['/orders', 'orders'], ['/driver', 'driver']]) await shot(ctx, p, 390, `${s.look}_${n}`);
+      ['/orders', 'orders'], ['/orders/new', 'order_new'], ['/delivery', 'delivery'], ['/driver', 'driver'],
+      ['/loyalty', 'loyalty'], ['/coupons', 'coupons'], ['/feedback', 'feedback']]) await shot(ctx, p, 1440, `${s.look}_${n}`);
+    for (const [p, n] of [['/whatsapp', 'whatsapp'], ['/orders', 'orders'], ['/driver', 'driver'], ['/loyalty', 'loyalty'], ['/feedback', 'feedback']]) await shot(ctx, p, 390, `${s.look}_${n}`);
+    // the customer's own file, opened: the points, the ledger and the gift buttons live in the drawer
+    const cu = await open(ctx, '/customers', 1440);
+    await cu.waitForSelector('.ui-table tbody tr', { timeout: 15000 }).catch(() => undefined);
+    await cu.evaluate(() => document.querySelector('.ui-table tbody tr')?.click());
+    await cu.waitForSelector('.ui-drawer', { timeout: 15000 }).catch(() => errors.push(`${s.look}_customer: the customer file did not open`));
+    await new Promise((r) => setTimeout(r, 900));
+    await cu.evaluate(() => document.getAnimations().forEach((a) => { try { a.finish(); } catch {} }));
+    await cu.screenshot({ path: `${OUT}/${s.look}_customer-1440.png` });
+    await cu.close();
+
     // a product page and the label print sheet (the print sheet is also decoded by a barcode reader afterwards)
     const o = await ownerJar(s.slug);
     const list = await api(o, 'GET', '/api/v1/products?limit=3');
@@ -308,6 +433,10 @@ async function ownerJar(slug) { const o = {}; await api(o, 'POST', '/api/v1/auth
     await lg.close();
     await shot(cx, `/s/${s.slug}/orders`, 390, `${s.look}_shop_orders`);
     if (s.orders.order) await shot(cx, `/s/${s.slug}/orders/${s.orders.order}`, 390, `${s.look}_shop_track`);
+    await shot(cx, `/s/${s.slug}/rewards`, 390, `${s.look}_shop_rewards`);
+    await shot(cx, `/s/${s.slug}/ask`, 390, `${s.look}_shop_ask`);
+    // the handed-over order is the one she can rate
+    if (s.loyalty?.order) await shot(cx, `/s/${s.slug}/orders/${s.loyalty.order}`, 390, `${s.look}_shop_rate`);
     // fill a basket from the shelf itself, then look at it
     const home = await open(cx, `/s/${s.slug}`, 390);
     await home.evaluate(() => { const b = document.querySelector('.sh-item .ui-btn.primary'); if (b) b.click(); });
@@ -321,7 +450,8 @@ async function ownerJar(slug) { const o = {}; await api(o, 'POST', '/api/v1/auth
   const en = await browser.createBrowserContext();
   await login(en, '/login?store=yasmin-market', async (pg) => { await pg.type('input[autocomplete=username]', 'owner'); await pg.type('input[type=password]', PW2); });
   const lp = await en.newPage(); await lp.goto(BASE + '/login', { waitUntil: 'domcontentloaded' }); await lp.evaluate(() => localStorage.setItem('ros.locale', 'en')); await lp.close();
-  for (const [p, n] of [['/', 'en_home'], ['/products', 'en_products'], ['/products/new', 'en_product_new'], ['/modules', 'en_modules'], ['/whatsapp', 'en_whatsapp'], ['/whatsapp/messages', 'en_wa_messages']]) await shot(en, p, 1440, n);
+  for (const [p, n] of [['/', 'en_home'], ['/products', 'en_products'], ['/products/new', 'en_product_new'], ['/modules', 'en_modules'], ['/whatsapp', 'en_whatsapp'], ['/whatsapp/messages', 'en_wa_messages'],
+    ['/loyalty', 'en_loyalty'], ['/coupons', 'en_coupons'], ['/feedback', 'en_feedback']]) await shot(en, p, 1440, n);
   await shot(en, '/products', 390, 'en_products');
   await en.close();
   const pc2 = await browser.createBrowserContext();

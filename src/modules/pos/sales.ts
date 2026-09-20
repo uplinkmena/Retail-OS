@@ -5,6 +5,9 @@ import { Actor, auditIn } from '../../platform/audit';
 import { InvSettings, allocateFefo, applyMove, issueSerials, itemLabel, normalizeSerials, num, q4, receiveSerials, syncReserved, variantInfo } from '../inventory/service';
 import { CartLineIn, PricedCart, PricedLine, PosSettings, discountPct, m2, nextSaleCode, priceCart, posSettings, taxConfig } from './service';
 import { onSaleCompleted, onSaleReturned } from '../messaging/hooks';
+import { Allowance, allowanceFor, useCoupon } from '../loyalty/coupons';
+import { loyaltySettings, movePoints, pointsFor, settleReferral, tierByKey } from '../loyalty/service';
+import { onReferralPaid, onTierChanged } from '../loyalty/hooks';
 
 /**
  * A sale is one transaction: the money, the stock and the customer's account all move together or not at all.
@@ -44,6 +47,8 @@ export type SaleIn = {
   payments: PaymentIn[];
   sale_id?: string | null;             // the parked basket being finished
   order_id?: string | null;            // the order this invoice is the handover of
+  coupon_code?: string | null;         // the shop's own offer, not the cashier's judgement
+  redeem_points?: number | null;       // the customer spending what they earned
 };
 
 async function priced(c: PoolClient, ctx: PosCtx, input: { lines: CartLineIn[]; discount_amount?: number | null; discount_pct?: number | null }): Promise<PricedCart> {
@@ -159,8 +164,17 @@ async function writeLines(c: PoolClient, ctx: PosCtx, saleId: string, cart: Pric
 /* ================= completing a sale ================= */
 
 export async function completeSale(c: PoolClient, ctx: PosCtx, input: SaleIn): Promise<any> {
-  const cart = await priced(c, ctx, input);
-  checkDiscount(ctx, cart);
+  // the cashier's own discount is judged first, on its own, so an offer can never hide one behind it
+  const manual = await priced(c, ctx, input);
+  checkDiscount(ctx, manual);
+
+  const allowance: Allowance = await allowanceFor(c, ctx.tenantId, ctx.settings, {
+    goods: manual.total, customerId: input.customer_id ?? null, branchId: ctx.branchId, channel: 'pos',
+    couponCode: input.coupon_code ?? null, redeemPoints: input.redeem_points ?? null,
+  });
+  const cart = allowance.total > 0
+    ? await priced(c, ctx, { ...input, discount_amount: m2(manual.invoice_discount + allowance.total), discount_pct: null })
+    : manual;
   const money = settle(input.payments, cart.total);
   if (money.credit > 0 && !input.customer_id) throw errors.validation('A credit sale needs a customer', 'البيع الآجل لازم يكون على عميل');
 
@@ -196,16 +210,19 @@ export async function completeSale(c: PoolClient, ctx: PosCtx, input: SaleIn): P
   const sale = await row<any>(c, `
     UPDATE sales SET status='completed', completed_at=now(), shift_id=$3, customer_id=$4, customer_label=$5, note=$6,
       lines_count=$7, qty_total=$8, subtotal=$9, discount_total=$10, discount_reason=$11, tax_total=$12, total=$13,
-      paid_total=$14, change_given=$15, credit_total=$16, cost_total=$17, authorized_by=$18, order_id=$19, park_label=NULL
+      paid_total=$14, change_given=$15, credit_total=$16, cost_total=$17, authorized_by=$18, order_id=$19,
+      points_spent=$20, coupon_id=$21, allowance_total=$22, park_label=NULL
      WHERE tenant_id=$1 AND id=$2 RETURNING *`,
     [ctx.tenantId, id, ctx.shiftId, input.customer_id ?? null, cust ? `${cust.name}${cust.phone ? ` · ${cust.phone}` : ''}` : null, input.note ?? null,
      cart.lines.length, cart.qty_total, cart.subtotal, cart.discount_total, input.discount_reason ?? null, cart.tax_total, cart.total,
-     money.paid, money.change, money.credit, costTotal, ctx.authorized?.userId ?? null, input.order_id ?? null]);
+     money.paid, money.change, money.credit, costTotal, ctx.authorized?.userId ?? null, input.order_id ?? null,
+     allowance.points?.points ?? 0, allowance.coupon?.coupon.id ?? null, allowance.total]);
 
   if (input.customer_id) {
     await c.query(`UPDATE customers SET orders_count = orders_count + 1, total_spent = total_spent + $3, last_order_at = now() WHERE tenant_id=$1 AND id=$2`,
       [ctx.tenantId, input.customer_id, cart.total]);
   }
+  await applyLoyalty(c, ctx, sale, input, allowance, cart);
   if (ctx.shiftId) await c.query(`UPDATE shifts SET sales_count = sales_count + 1, sales_total = sales_total + $3 WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, ctx.shiftId, cart.total]);
   await auditIn(c, {
     tenantId: ctx.tenantId, actor: ctx.actor, action: 'sale.completed', branchId: ctx.branchId,
@@ -214,6 +231,36 @@ export async function completeSale(c: PoolClient, ctx: PosCtx, input: SaleIn): P
   });
   await onSaleCompleted(c, ctx.tenantId, sale, ctx.userLabel);
   return sale;
+}
+
+/**
+ * The loyalty half of a sale: spend what was offered, then earn on what was actually paid for goods.
+ *
+ * Earning is on the goods a customer paid for, not on the tax and not on a delivery fee, because those are
+ * not the shop's margin — and a referral is only ever settled by a purchase that really happened.
+ */
+async function applyLoyalty(c: PoolClient, ctx: PosCtx, sale: any, input: SaleIn, allowance: Allowance, cart: PricedCart): Promise<void> {
+  const loy = { tenantId: ctx.tenantId, actor: ctx.actor, userId: ctx.userId, userLabel: ctx.userLabel, settings: ctx.settings };
+  if (allowance.coupon) {
+    await useCoupon(c, ctx.tenantId, allowance.coupon.coupon, { amount: allowance.coupon.amount, customerId: input.customer_id ?? null, saleId: sale.id });
+  }
+  if (!input.customer_id) return;
+  if (allowance.points) {
+    await movePoints(c, loy, input.customer_id, { kind: 'redeem', points: -allowance.points.points, saleId: sale.id, note: sale.code });
+  }
+  const s = loyaltySettings(ctx.settings);
+  if (!s.enabled) return;
+  const cust = await row<any>(c, `SELECT tier, total_spent FROM customers WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, input.customer_id]);
+  const spend = m2(num(cart.total) - num(cart.tax_total));
+  const earned = pointsFor(s, spend, tierByKey(s, cust?.tier));
+  if (earned > 0) {
+    const moved = await movePoints(c, loy, input.customer_id, { kind: 'earn', points: earned, saleId: sale.id, note: sale.code });
+    await c.query(`UPDATE sales SET points_earned=$3 WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, sale.id, earned]);
+    sale.points_earned = earned;
+    if (moved.tierChanged) await onTierChanged(c, ctx.tenantId, input.customer_id, moved.tier?.key ?? null);
+  }
+  const paid = await settleReferral(c, loy, input.customer_id, spend, sale.id);
+  if (paid) await onReferralPaid(c, ctx.tenantId, paid.referrer.id, paid.referee.name, loyaltySettings(ctx.settings).referral.referrer_points);
 }
 
 /* ================= voiding ================= */
@@ -236,9 +283,32 @@ export async function voidSale(c: PoolClient, ctx: PosCtx, id: string, reason: s
   if (num(sale.credit_total) > 0 && sale.customer_id) await releaseCredit(c, ctx, sale.customer_id, num(sale.credit_total), sale.id, `إلغاء ${sale.code}`);
   if (sale.customer_id) await c.query(`UPDATE customers SET orders_count = greatest(orders_count - 1, 0), total_spent = greatest(total_spent - $3, 0) WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, sale.customer_id, num(sale.total)]);
   if (sale.shift_id) await c.query(`UPDATE shifts SET sales_count = greatest(sales_count - 1, 0), sales_total = sales_total - $3 WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, sale.shift_id, num(sale.total)]);
+  await reverseLoyalty(c, ctx, sale);
   const out = await row<any>(c, `UPDATE sales SET status='voided', voided_by=$3, voided_at=now(), void_reason=$4 WHERE tenant_id=$1 AND id=$2 RETURNING *`, [ctx.tenantId, id, ctx.userId, reason]);
   await auditIn(c, { tenantId: ctx.tenantId, actor: ctx.actor, action: 'sale.voided', branchId: sale.branch_id, target: { type: 'sale', id, label: sale.code }, after: { total: num(sale.total), reason } });
   return out;
+}
+
+/**
+ * Cancelling a sale cancels what it earned and gives back what it spent, and hands the coupon back so it can
+ * be used again. Points already spent elsewhere cannot be clawed back below zero — the shop takes back what
+ * is still there and no more, which is the only honest answer.
+ */
+async function reverseLoyalty(c: PoolClient, ctx: PosCtx, sale: any): Promise<void> {
+  const loy = { tenantId: ctx.tenantId, actor: ctx.actor, userId: ctx.userId, userLabel: ctx.userLabel, settings: ctx.settings };
+  if (sale.coupon_id) {
+    await c.query(`DELETE FROM coupon_redemptions WHERE tenant_id=$1 AND sale_id=$2`, [ctx.tenantId, sale.id]);
+    await c.query(`UPDATE coupons SET used_count = greatest(used_count - 1, 0) WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, sale.coupon_id]);
+  }
+  if (!sale.customer_id) return;
+  const cust = await row<any>(c, `SELECT points FROM customers WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, sale.customer_id]);
+  const earned = Number(sale.points_earned || 0);
+  if (earned > 0) {
+    const take = Math.min(earned, Number(cust?.points || 0));
+    if (take > 0) await movePoints(c, loy, sale.customer_id, { kind: 'reverse', points: -take, saleId: sale.id, note: `إلغاء ${sale.code}` });
+  }
+  const spent = Number(sale.points_spent || 0);
+  if (spent > 0) await movePoints(c, loy, sale.customer_id, { kind: 'reverse', points: spent, saleId: sale.id, note: `إلغاء ${sale.code}` });
 }
 
 async function restock(c: PoolClient, ctx: PosCtx, doc: { id: string; code: string }, v: any, qty: number, serials: string[], note: string) {
@@ -326,6 +396,16 @@ export async function returnSale(c: PoolClient, ctx: PosCtx, input: ReturnIn): P
   const out = await row<any>(c, `UPDATE sales SET status='completed', completed_at=now(), lines_count=$3, qty_total=$4, subtotal=$5, tax_total=$6, total=$7, paid_total=$8, credit_total=$9, cost_total=$10
      WHERE tenant_id=$1 AND id=$2 RETURNING *`, [ctx.tenantId, ret!.id, input.lines.length, qtyTotal, subtotal, taxTotal, total, refunded, credit, q4(cost)]);
   await c.query(`UPDATE sales SET returned_total = returned_total + $3 WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, orig.id, total]);
+  // points follow the goods: what came back stops counting towards what was earned
+  if (orig.customer_id && Number(orig.points_earned || 0) > 0 && num(orig.total) > 0) {
+    const share = Math.floor((Number(orig.points_earned) * total) / num(orig.total));
+    const cust = await row<any>(c, `SELECT points FROM customers WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, orig.customer_id]);
+    const take = Math.min(share, Number(cust?.points || 0));
+    if (take > 0) {
+      await movePoints(c, { tenantId: ctx.tenantId, actor: ctx.actor, userId: ctx.userId, userLabel: ctx.userLabel, settings: ctx.settings },
+        orig.customer_id, { kind: 'reverse', points: -take, saleId: ret!.id, note: `مرتجع ${orig.code}` });
+    }
+  }
   if (orig.customer_id) await c.query(`UPDATE customers SET total_spent = greatest(total_spent - $3, 0) WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, orig.customer_id, total]);
   if (ctx.shiftId) await c.query(`UPDATE shifts SET sales_total = sales_total - $3 WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, ctx.shiftId, total]);
   await auditIn(c, { tenantId: ctx.tenantId, actor: ctx.actor, action: 'sale.returned', branchId: ctx.branchId, target: { type: 'sale', id: ret!.id, label: code }, after: { original: orig.code, total, lines: input.lines.length } });

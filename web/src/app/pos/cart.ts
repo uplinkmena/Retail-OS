@@ -22,6 +22,15 @@ export type CartTotals = {
   lines: { line: CartLine; gross: number; discount: number; tax: number; total: number }[];
   qty: number; count: number;
   subtotal: number; discount_total: number; tax_total: number; total: number;
+  invoice_discount: number;
+};
+
+/** What the shop itself took off this basket: a tier, a coupon, points. The server works it out; the till shows it. */
+export type Allowance = {
+  total: number; text: string;
+  tier: { name: string; pct: number; amount: number } | null;
+  coupon: { code: string; amount: number } | null;
+  points: { points: number; amount: number } | null;
 };
 
 /** Prices the basket exactly as the till's server does: line discounts, then the invoice discount spread by value. */
@@ -50,6 +59,7 @@ export function priceCart(lines: CartLine[], invoice: { amount: number; pct: num
   const total = m2(base.reduce((n, b) => n + b.total, 0));
   return {
     lines: base,
+    invoice_discount: inv,
     qty: q3(lines.reduce((n, l) => n + l.qty, 0)),
     count: lines.length,
     subtotal: m2(base.reduce((n, b) => n + b.total - b.tax, 0)),
@@ -73,9 +83,17 @@ export function useCart(tax: () => TaxCfg) {
     parkLabel: '' as string,
     note: '' as string,
     authorization: null as { token: string; by: string; actions: string[] } | null,
+    offer: { coupon_code: '' as string, redeem_points: 0, allowance: null as Allowance | null },
   });
 
-  const totals = computed(() => priceCart(state.lines, state.discount, tax()));
+  // The cashier's own discount first — that is the one their limit governs — then the shop's allowance on top,
+  // exactly the order the server uses, so the screen and the receipt never disagree.
+  const manual = computed(() => priceCart(state.lines, state.discount, tax()));
+  const totals = computed(() => {
+    const a = state.offer.allowance?.total ?? 0;
+    if (a <= 0) return manual.value;
+    return priceCart(state.lines, { amount: m2(manual.value.invoice_discount + a), pct: null }, tax());
+  });
   const paid = computed(() => m2(state.payments.reduce((n, p) => n + (Number(p.amount) || 0), 0)));
   const remaining = computed(() => m2(totals.value.total - paid.value));
   const change = computed(() => m2(Math.max(0, paid.value - totals.value.total)));
@@ -113,6 +131,11 @@ export function useCart(tax: () => TaxCfg) {
     state.lines = []; state.selected = -1; state.customer = null;
     state.discount = { amount: 0, pct: null, reason: '' };
     state.payments = []; state.saleId = null; state.parkLabel = ''; state.note = ''; state.authorization = null;
+    state.offer = { coupon_code: '', redeem_points: 0, allowance: null };
+  }
+  /** Drop the coupon and the points — used when the customer changes, because both hang off that person. */
+  function clearOffer() {
+    state.offer = { coupon_code: '', redeem_points: 0, allowance: null };
   }
   /** One payment of everything still owed — what the F-keys and the big buttons do. */
   function payAll(method: PaymentRow['method']) {
@@ -129,6 +152,8 @@ export function useCart(tax: () => TaxCfg) {
       discount_reason: state.discount.reason || null,
       note: state.note || null,
       authorization: state.authorization?.token ?? null,
+      coupon_code: state.offer.coupon_code || null,
+      redeem_points: state.offer.redeem_points || null,
       lines: state.lines.map((l) => ({
         variant_id: l.variant_id, qty: l.qty,
         unit_price: l.unit_price !== l.list_price ? l.unit_price : null,
@@ -139,5 +164,5 @@ export function useCart(tax: () => TaxCfg) {
       payments: state.payments.filter((p) => Number(p.amount) > 0).map((p) => ({ method: p.method, amount: Number(p.amount), reference: p.reference || null })),
     };
   }
-  return { state, totals, paid, remaining, change, add, remove, setQty, clear, payAll, payload };
+  return { state, totals, manual, paid, remaining, change, add, remove, setQty, clear, clearOffer, payAll, payload };
 }

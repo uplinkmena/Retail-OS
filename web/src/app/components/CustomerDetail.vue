@@ -69,6 +69,37 @@
           </div>
         </section>
 
+        <section v-if="loyaltyOn" class="panel">
+          <div class="panel-head">
+            <h2>{{ $t('النقط والمكافآت') }}</h2>
+            <div class="row sm-gap">
+              <UiButton v-if="canReward" size="sm" variant="ghost" icon="star" @click="openGift('points')">{{ $t('اديله نقط') }}</UiButton>
+              <UiButton v-if="canReward && hasModule('promotions')" size="sm" variant="ghost" icon="tag" @click="openGift('coupon')">{{ $t('اديله كوبون') }}</UiButton>
+              <UiButton v-if="hasModule('referrals') && !loy?.customer.referral_code && can('referral.manage')" size="sm" variant="ghost" icon="link" @click="makeReferral">{{ $t('اعمله كود دعوة') }}</UiButton>
+            </div>
+          </div>
+          <div class="panel-body stack">
+            <div class="grid auto-4">
+              <UiStat :label="$t('رصيد النقط')" :value="fmtNum(loy?.customer.points || 0)" :hint="$t('قيمتها {0}', [fmtMoney(loy?.value || 0, currency)])" />
+              <UiStat :label="$t('المستوى')" :value="loy?.customer.tier_name || $t('لسه')" />
+              <UiStat :label="$t('نقط العمر')" :value="fmtNum(loy?.customer.lifetime_points || 0)" :hint="$t('كل اللي كسبه من يوم ما بدأ')" />
+              <UiStat v-if="hasModule('referrals')" :label="$t('كود الدعوة')" :value="loy?.customer.referral_code || '—'" :hint="$t('اللي يشتري بيه أول مرة، الاتنين بياخدوا نقط')" />
+            </div>
+          </div>
+          <div class="panel-body flush">
+            <p v-if="!loy?.entries?.length" class="cu-none caption t-3">{{ $t('مفيش حركة نقط لسه.') }}</p>
+            <div v-for="e in loy?.entries || []" :key="e.id" class="p-row">
+              <span class="grow">
+                <strong class="sm">{{ POINT_KINDS[e.kind] || e.kind }}</strong>
+                <span v-if="e.note" class="caption t-3"> — {{ e.note }}</span><br>
+                <span class="caption t-3">{{ fmtRel(e.at) }}<template v-if="e.actor_label"> · {{ e.actor_label }}</template><template v-if="e.expires_on"> · {{ $t('تنتهي {0}', [fmtDate(e.expires_on)]) }}</template></span>
+              </span>
+              <span class="num pm" :class="Number(e.points) > 0 ? 't-ok' : 't-bad'">{{ Number(e.points) > 0 ? '+' : '−' }}{{ fmtNum(Math.abs(Number(e.points))) }}</span>
+              <span class="caption t-3 num">{{ fmtNum(e.balance_after) }}</span>
+            </div>
+          </div>
+        </section>
+
         <section class="panel">
           <div class="panel-head"><h2>{{ $t('آخر المشتريات') }}</h2><span class="caption t-3">{{ $t('{0} فاتورة', [d.sales?.length || 0]) }}</span></div>
           <div class="panel-body flush">
@@ -115,6 +146,29 @@
     </div>
 
     <SendWhatsApp :open="waOpen" :events="waEvents" :customer-id="customerId" @close="waOpen = false" @sent="loadMessages" />
+
+    <!-- a gift somebody in the shop decided to give: points, or a coupon made for this person alone -->
+    <UiModal :open="!!giftKind" :title="giftKind === 'coupon' ? $t('كوبون هدية') : $t('نقط هدية')" size="sm" @close="giftKind = null">
+      <div class="stack">
+        <template v-if="giftKind === 'points'">
+          <UiField :label="$t('عدد النقط')" :hint="$t('اكتب رقم بالسالب لو بتصحح غلط.')" v-slot="x"><UiInput :id="x.id" v-model.number="gift.points" type="number" step="1" autofocus /></UiField>
+        </template>
+        <template v-else>
+          <div class="form-grid">
+            <UiField :label="$t('نوع الخصم')" v-slot="x"><UiSelect :id="x.id" v-model="gift.kind" :options="giftKindOptions" /></UiField>
+            <UiField :label="gift.kind === 'percent' ? $t('النسبة %') : $t('المبلغ')" v-slot="x"><UiInput :id="x.id" v-model.number="gift.value" type="number" min="1" /></UiField>
+            <UiField :label="$t('أقل فاتورة')" :hint="$t('0 يعني على أي فاتورة.')" v-slot="x"><UiInput :id="x.id" v-model.number="gift.min_order" type="number" min="0" /></UiField>
+            <UiField :label="$t('صالح كام يوم')" v-slot="x"><UiInput :id="x.id" v-model.number="gift.days" type="number" min="1" max="365" /></UiField>
+          </div>
+        </template>
+        <UiField :label="$t('السبب')" required :hint="$t('هيتكتب في السجل، والعميل هيشوفه في الرسالة.')" v-slot="x"><UiInput :id="x.id" v-model="gift.reason" :placeholder="$t('مثال: اعتذار عن تأخير')" /></UiField>
+        <label v-if="canWa" class="perm" :class="{ on: gift.notify }"><input type="checkbox" v-model="gift.notify" /><span>{{ $t('ابعتله واتساب بالهدية') }}</span></label>
+      </div>
+      <template #footer>
+        <UiButton variant="primary" :loading="busy" :disabled="gift.reason.trim().length < 2" @click="sendGift">{{ $t('ابعت الهدية') }}</UiButton>
+        <UiButton variant="ghost" @click="giftKind = null">{{ $t('إلغاء') }}</UiButton>
+      </template>
+    </UiModal>
 
     <UiModal :open="payOpen" :title="$t('تحصيل من العميل')" size="sm" @close="payOpen = false">
       <div class="stack">
@@ -165,6 +219,10 @@ const neg = (v: any) => '−' + fmtMoney(v, currency.value);
 const WA_STATUS: Record<string, string> = { queued: t('مستنية'), sending: t('بتتبعت'), sent: t('اتبعتت'), delivered: t('وصلت'), read: t('اتقرت'), failed: t('فشلت'), cancelled: t('اتلغت') };
 const WA_TONE: Record<string, any> = { queued: 'warning', sending: 'info', sent: 'primary', delivered: 'success', read: 'success', failed: 'danger', cancelled: 'neutral' };
 
+const POINT_KINDS: Record<string, string> = {
+  earn: t('كسب من فاتورة'), redeem: t('استبدال'), reward: t('هدية'), referral: t('دعوة صاحب'),
+  expire: t('انتهت صلاحيتها'), adjust: t('تسوية'), reverse: t('رجوع بعد مرتجع'),
+};
 const LEDGER_KINDS: Record<string, string> = { sale: t('فاتورة آجل'), payment: t('تحصيل'), refund: t('رد مبلغ'), adjustment: t('تسوية'), opening: t('رصيد افتتاحي') };
 const METHODS: Record<string, string> = { cash: t('كاش'), card: t('كارت'), wallet: t('محفظة'), transfer: t('تحويل') };
 const methodOptions = Object.entries(METHODS).map(([value, label]) => ({ value, label }));
@@ -177,6 +235,47 @@ async function load() {
   try { d.value = await api.get(`/api/v1/customers/${props.customerId}`); }
   catch (e) { toast.error(errText(e)); } finally { loading.value = false; }
   if (canWa.value) await loadMessages();
+  if (loyaltyOn.value) await loadPoints();
+}
+
+// ---- points, gifts and the invite code
+const loy = ref<any>(null);
+const loyaltyOn = computed(() => hasModule('loyalty') && can('customer.view'));
+const canReward = computed(() => can('rewards.send'));
+async function loadPoints() {
+  try { loy.value = await api.get(`/api/v1/customers/${props.customerId}/points` + qs({ limit: 10 })); }
+  catch { loy.value = null; }
+}
+const giftKind = ref<'points' | 'coupon' | null>(null);
+const gift = reactive({ points: 50, kind: 'percent', value: 10, min_order: 0, days: 30, reason: '', notify: true });
+const giftKindOptions = [{ value: 'percent', label: t('نسبة %') }, { value: 'amount', label: t('مبلغ') }];
+function openGift(kind: 'points' | 'coupon') {
+  Object.assign(gift, { points: 50, kind: 'percent', value: 10, min_order: 0, days: 30, reason: '', notify: true });
+  giftKind.value = kind;
+}
+async function sendGift() {
+  busy.value = true;
+  try {
+    if (giftKind.value === 'points') {
+      const r = await api.post(`/api/v1/customers/${props.customerId}/points`, { points: Number(gift.points), reason: gift.reason.trim(), notify: gift.notify });
+      toast.success(t('رصيده بقى {0} نقطة', [r.balance]));
+    } else {
+      const r = await api.post(`/api/v1/customers/${props.customerId}/coupon`, {
+        kind: gift.kind, value: Number(gift.value), min_order: Number(gift.min_order) || 0,
+        days: Number(gift.days) || 30, reason: gift.reason.trim(), notify: gift.notify,
+      });
+      toast.success(t('كوبون {0} اتعمل', [r.code]));
+    }
+    giftKind.value = null;
+    await loadPoints(); if (canWa.value) await loadMessages();
+  } catch (e) { toast.error(errText(e)); } finally { busy.value = false; }
+}
+async function makeReferral() {
+  try {
+    const r = await api.post(`/api/v1/customers/${props.customerId}/referral-code`, {});
+    toast.success(t('كود الدعوة: {0}', [r.code]));
+    await loadPoints();
+  } catch (e) { toast.error(errText(e)); }
 }
 
 // ---- whatsapp

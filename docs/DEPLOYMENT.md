@@ -26,7 +26,7 @@ Pulls, keeps the running image as `uplink-retail-os:previous`, rebuilds, redeplo
 Rollback: `docker tag uplink-retail-os:previous uplink-retail-os:latest && bash deploy/portainer.sh update`.
 
 ## Checks
-- Type-check + tests: `docker run --rm --env-file .env -v $PWD:/app -v retail-dev-api-nm:/app/node_modules -w /app node:22-alpine sh -c "npm install && npx tsc --noEmit && npx tsx --test tests/*.test.ts"`
+- Type-check + tests: `docker run --rm --env-file .env -v $PWD:/app -v retail-dev-api-nm:/app/node_modules -w /app node:22-alpine sh -c "npm install && npx tsc --noEmit && npx tsx --test --test-concurrency=1 tests/*.test.ts"`
 - Web build: `cd web && docker run --rm -v $PWD:/web -v retail-dev-web-nm:/web/node_modules -w /web node:22-alpine sh -c "npm install && npx vite build"`
 - API end-to-end (throwaway instance on `retail_os_test`, never the live DB): `deploy/qa/api-smoke.sh`. It logs in many times, so flush the throwaway Redis first (`docker exec retail-qa-redis redis-cli FLUSHALL`) or the login rate limiter will fail the run.
 - Screenshots of all three looks (seeds products, photos and stock): `deploy/qa/shots.js` (zenika/alpine-chrome:with-puppeteer, run with `-e NODE_PATH=/usr/src/app/node_modules` and a world-writable output directory)
@@ -35,4 +35,5 @@ Rollback: `docker tag uplink-retail-os:previous uplink-retail-os:latest && bash 
   `docker run -d --name retail-qa-wa --network retail-qa -v $PWD/deploy/qa:/qa:ro node:22-alpine node /qa/wa-stub.js 3000`
   then pass its URL as the 4th argument to `api-smoke.sh` (and as `WA_STUB` to `shots.js`).
 - After a deploy, prove the WhatsApp path against the **real** UPLINK WA without sending anything: link a throwaway store with a junk `sk_test_` key and `base_url=http://uplink-otp:3000`. The answer must be «UPLINK WA رفض المفتاح» (it reached `/v1/account` and was refused), not a generic failure — that is what catches a wrong API prefix, which no stub can catch on its own.
+- The test files each migrate the throwaway database, so they must run one at a time (`--test-concurrency=1`); in parallel they race on `CREATE TYPE` and most of them fail for that reason alone.
 - A rebuilt image needs a new container: `docker restart retail-qa` keeps the old image and silently tests stale code — always `docker rm -f retail-qa` and `docker run` again.

@@ -307,6 +307,98 @@ export const EVENTS: EventDef[] = [
 *الفرق: {{difference}} {{currency}}*`,
   },
   {
+    key: 'tier_up',
+    ar: 'ترقية مستوى',
+    en: 'Tier upgrade',
+    desc: 'أول ما العميل يوصل مستوى أعلى في برنامج النقط.',
+    descEn: 'As soon as a customer reaches a higher loyalty tier.',
+    audience: 'customer', since: 7,
+    vars: [V.store, V.customer,
+      { key: 'tier', ar: 'اسم المستوى الجديد', en: 'The new tier', sample: 'ذهبي' },
+      { key: 'benefit', ar: 'مزايا المستوى', en: 'What the tier gives', sample: 'خصم 5٪ على كل مشترياتك' },
+      { key: 'points', ar: 'رصيد النقط', en: 'Points balance', sample: '5,200' }],
+    body: `مبروك يا {{customer}} 🎉
+بقيت *{{tier}}* في *{{store}}*.
+{{benefit}}
+رصيدك: {{points}} نقطة`,
+  },
+  {
+    key: 'reward_granted',
+    ar: 'مكافأة أو هدية',
+    en: 'Reward granted',
+    desc: 'لما تدي عميل نقط أو كوبون من صفحة العميل أو من المكافآت.',
+    descEn: 'When you give a customer points or a coupon by hand.',
+    audience: 'customer', since: 7, urgent: true,
+    vars: [V.store, V.customer,
+      { key: 'gift', ar: 'الهدية', en: 'The gift', sample: '200 نقطة' },
+      { key: 'code', ar: 'كود الكوبون (فاضي لو نقط)', en: 'Coupon code (empty for points)', sample: 'SHUKRAN' },
+      { key: 'reason', ar: 'السبب اللي كتبته', en: 'The reason you wrote', sample: 'شكرًا على تعاملك معانا' },
+      { key: 'expires', ar: 'ينتهي في (فاضي لو مفتوح)', en: 'Expires on (empty when open)', sample: '30 سبتمبر 2026' }],
+    body: `{{customer}}، من *{{store}}* ليك 🎁
+*{{gift}}*
+الكود: *{{code}}*
+{{reason}}
+ينتهي: {{expires}}`,
+  },
+  {
+    key: 'referral_reward',
+    ar: 'مكافأة إحالة',
+    en: 'Referral reward',
+    desc: 'لما صاحب العميل يشتري أول مرة بالكود بتاعه.',
+    descEn: 'When someone a customer invited makes their first purchase.',
+    audience: 'customer', since: 7,
+    vars: [V.store, V.customer,
+      { key: 'friend', ar: 'اسم اللي اشترى', en: 'Who bought', sample: 'أحمد' },
+      { key: 'points', ar: 'النقط اللي اتضافت', en: 'Points added', sample: '200' },
+      { key: 'balance', ar: 'رصيد النقط', en: 'Points balance', sample: '1,400' }],
+    body: `{{customer}}، {{friend}} اشترى بالكود بتاعك من *{{store}}* 🌟
+ضفنالك *{{points}} نقطة* — رصيدك بقى {{balance}}.`,
+  },
+  {
+    key: 'review_request',
+    ar: 'اطلب تقييم',
+    en: 'Ask for a rating',
+    desc: 'بعد ما الطلب يتسلّم، بتطلب من العميل تقييم.',
+    descEn: 'After an order is handed over, asks the customer to rate it.',
+    audience: 'customer', since: 7, off: true, manual: true,
+    vars: [V.store, V.customer, V.code,
+      { key: 'link', ar: 'لينك التقييم', en: 'The rating link', sample: 'https://retail.uplink/s/market/orders/…' }],
+    body: `{{customer}}، إيه رأيك في طلبك *{{code}}* من *{{store}}*؟
+قيّمنا من هنا — بيفرق معانا:
+{{link}}`,
+  },
+  {
+    key: 'back_in_stock',
+    ar: 'الصنف رجع',
+    en: 'Back in stock',
+    desc: 'لما صنف كان ناقص يتوفر وعميل كان طالب يتبلّغ.',
+    descEn: 'When something a customer asked about is available again.',
+    audience: 'customer', since: 7, urgent: true,
+    vars: [V.store, V.customer, V.store_phone,
+      { key: 'item', ar: 'اسم الصنف', en: 'The item', sample: 'زيت عافية ٨٠٠ مل' },
+      { key: 'price', ar: 'السعر', en: 'The price', sample: '92.50' },
+      { key: 'currency', ar: 'العملة', en: 'Currency', sample: 'ج.م' }],
+    body: `{{customer}}، *{{item}}* رجع تاني في *{{store}}* ✅
+السعر: {{price}} {{currency}}
+احجزه بسرعة — كلمنا على {{store_phone}}`,
+  },
+  {
+    key: 'request_answered',
+    ar: 'رد على طلب العميل',
+    en: 'Request answered',
+    desc: 'لما ترد على اقتراح أو شكوى من مركز طلبات العملاء.',
+    descEn: 'When you answer a suggestion or a complaint.',
+    audience: 'customer', since: 7, urgent: true,
+    vars: [V.store, V.customer,
+      { key: 'subject', ar: 'عنوان الطلب', en: 'The subject', sample: 'عايز عسل مانوكا' },
+      { key: 'reply', ar: 'ردك', en: 'Your reply', sample: 'وصلنا النوع ده، متاح من بكرة.' }],
+    body: `{{customer}}، رد على «{{subject}}»:
+
+{{reply}}
+
+{{store}}`,
+  },
+  {
     key: 'test',
     ar: 'رسالة تجربة',
     en: 'Test message',

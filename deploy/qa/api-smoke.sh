@@ -535,6 +535,105 @@ req s GET /api/v1/shop/qa-market/orders; chk '.total == 0' "and his own list is 
 req s POST /api/v1/shop/qa-market/logout; expect "he signs out" 200
 req s GET /api/v1/shop/qa-market/me; expect "and the door closes behind him" 401
 
+echo "== loyalty: the shop sets its own rules"
+req m PUT /api/v1/modules/loyalty '{"enabled":true}'; expect "points are switched on" 200
+req m PUT /api/v1/modules/promotions '{"enabled":true}'; expect "coupons are switched on" 200
+req m PUT /api/v1/modules/referrals '{"enabled":true}'; expect "invites are switched on" 200
+req m PUT /api/v1/modules/reviews '{"enabled":true}'; expect "reviews are switched on" 200
+req m PUT /api/v1/modules/customer_requests '{"enabled":true}'; expect "the request centre is switched on" 200
+req m PUT /api/v1/modules/back_in_stock '{"enabled":true}'; expect "the waiting list is switched on" 200
+LOY='{"enabled":true,"earn_per_currency":1,"point_value":0.1,"min_redeem":50,"max_redeem_pct":50,"expiry_months":12,"tiers":[{"key":"bronze","name":"برونزي","min_points":0,"earn_multiplier":1,"discount_pct":0},{"key":"silver","name":"فضي","min_points":100,"earn_multiplier":1,"discount_pct":5}],"referral":{"enabled":true,"referrer_points":200,"referee_points":100,"min_first_order":50}}'
+req c PUT /api/v1/settings/loyalty "$LOY"; expect "a cashier cannot rewrite the programme" 403
+req m PUT /api/v1/settings/loyalty "$LOY"; expect "the owner sets how points are earned and spent" 200
+req m PUT /api/v1/settings/loyalty '{"enabled":true,"earn_per_currency":1,"point_value":0.1,"min_redeem":50,"max_redeem_pct":50,"expiry_months":12,"tiers":[{"key":"bronze","name":"برونزي","min_points":0,"earn_multiplier":1,"discount_pct":0},{"key":"bronze","name":"مكرر","min_points":5,"earn_multiplier":1,"discount_pct":0}],"referral":{"enabled":true,"referrer_points":1,"referee_points":1,"min_first_order":0}}'; expect "two tiers cannot share one code" 400
+req m GET /api/v1/loyalty; expect "the programme's own page" 200
+chk '.settings.enabled == true and (.tiers|length) == 2' "with its rules and its tiers"
+
+echo "== loyalty: a sale pays points, and points pay for a sale"
+req m POST /api/v1/customers '{"name":"هدى الوفية","phone":"01033221100","tags":[],"credit_limit":0,"status":"active"}'; expect "a customer worth knowing" 201; LOYC=$(j .id)
+req m POST /api/v1/pos/sales "{\"register_id\":\"$REG1\",\"customer_id\":\"$LOYC\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":20}],\"payments\":[{\"method\":\"cash\",\"amount\":200}]}"; expect "she buys" 201; LSALE=$(j .id)
+req m GET /api/v1/customers/$LOYC/points; expect "her points page" 200
+chk '(.customer.points|tonumber) == 200' "the invoice paid her points"
+chk '.customer.tier_name == "فضي"' "and moved her up a tier"
+chk '[.entries[]|select(.kind=="earn")]|length == 1' "written once in a ledger"
+req m POST /api/v1/pos/price "{\"register_id\":\"$REG1\",\"customer_id\":\"$LOYC\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":10}]}"; expect "the till asks what this basket really costs" 200
+chk '.allowance.tier.pct == 5 and (.allowance.total|tonumber) == 5' "her tier comes off without anyone deciding it"
+req m POST /api/v1/pos/price "{\"register_id\":\"$REG1\",\"customer_id\":\"$LOYC\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":10}],\"redeem_points\":20}"; expect "below the minimum redemption" 400
+req m POST /api/v1/pos/price "{\"register_id\":\"$REG1\",\"customer_id\":\"$LOYC\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":10}],\"redeem_points\":9999}"; expect "more points than she owns" 409
+req m POST /api/v1/pos/price "{\"register_id\":\"$REG1\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":10}],\"redeem_points\":100}"; expect "points with nobody to take them from" 400
+req m POST /api/v1/pos/sales "{\"register_id\":\"$REG1\",\"customer_id\":\"$LOYC\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":10}],\"redeem_points\":100,\"payments\":[{\"method\":\"cash\",\"amount\":100}]}"; expect "she pays partly with points" 201; RSALE=$(j .id)
+chk '(.total|tonumber) == 85' "the tier and the points both came off the same basket"
+req m GET /api/v1/customers/$LOYC/points; chk '(.customer.points|tonumber) == 185' "spent points leave, earned points arrive"
+chk '[.entries[]|select(.kind=="redeem")]|length == 1' "and the spending is a line anyone can read"
+req m POST /api/v1/pos/sales/$RSALE/void "{\"register_id\":\"$REG1\",\"reason\":\"QA: طلعت غلط\"}"; expect "the invoice is voided" 200
+req m GET /api/v1/customers/$LOYC/points; chk '(.customer.points|tonumber) == 200' "which gives her points back exactly"
+
+echo "== loyalty: coupons are a promise with a ceiling and a date"
+req m POST /api/v1/coupons '{"code":"QA WELCOME","kind":"percent","value":10,"channels":["pos"]}'; expect "a code with a space in it" 400
+req c POST /api/v1/coupons '{"code":"CASHIER","kind":"percent","value":90,"channels":["pos"]}'; expect "a cashier cannot mint coupons" 403
+req m POST /api/v1/coupons '{"code":"QAWELCOME","name":"ترحيب","kind":"percent","value":10,"max_discount":8,"min_order":50,"usage_limit":2,"per_customer_limit":1,"channels":["pos","online"],"status":"active"}'; expect "the shop makes a coupon" 201; CPN=$(j .id)
+req m POST /api/v1/coupons '{"code":"qawelcome","kind":"amount","value":5,"channels":["pos"]}'; expect "the same code twice, in any case" 409
+req m POST /api/v1/coupons/check "{\"code\":\"QAWELCOME\",\"goods\":30}"; expect "under the coupon's minimum" 400
+req m POST /api/v1/coupons/check "{\"code\":\"NOPE\",\"goods\":300}"; expect "a code nobody made" 404
+req m POST /api/v1/coupons/check "{\"code\":\"QAWELCOME\",\"goods\":300}"; expect "a basket that clears it" 200
+chk '(.discount|tonumber) == 8' "the ceiling holds the percentage down"
+req m POST /api/v1/pos/sales "{\"register_id\":\"$REG1\",\"customer_id\":\"$LOYC\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":10}],\"coupon_code\":\"QAWELCOME\",\"payments\":[{\"method\":\"cash\",\"amount\":100}]}"; expect "she uses it at the till" 201
+chk '(.total|tonumber) == 87' "on top of the tier she already had"
+req m POST /api/v1/pos/sales "{\"register_id\":\"$REG1\",\"customer_id\":\"$LOYC\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":10}],\"coupon_code\":\"QAWELCOME\",\"payments\":[{\"method\":\"cash\",\"amount\":100}]}"; expect "the same person cannot use it twice" 409
+req m GET /api/v1/coupons/$CPN; chk '(.coupon.used_count|tonumber) == 1' "and every use is counted"
+chk '(.uses|length) == 1 and .uses[0].sale_code != null' "with the invoice it was used on"
+
+echo "== loyalty: gifts, invites and the customer's own voice"
+req c POST /api/v1/customers/$LOYC/points '{"points":50,"reason":"QA اعتذار","notify":false}'; expect "a cashier cannot hand out points" 403
+req m POST /api/v1/customers/$LOYC/points '{"points":50,"reason":"QA اعتذار عن تأخير","notify":false}'; expect "a manager can" 201
+chk '(.balance|tonumber) >= 250' "and the balance moves"
+req m POST /api/v1/customers/$LOYC/points '{"points":0,"reason":"QA لا شيء"}'; expect "a gift of nothing is refused" 400
+req m POST /api/v1/customers/$LOYC/coupon '{"kind":"percent","value":15,"days":30,"reason":"QA هدية","notify":false}'; expect "a coupon made for one person" 201; GIFTCODE=$(j .code)
+req s POST /api/v1/shop/qa-market/login/start '{"phone":"01055443322"}'; expect "the other customer signs in again" 200; PEND3=$(j .pending_id)
+req s POST /api/v1/shop/qa-market/login/verify "{\"pending_id\":\"$PEND3\",\"code\":\"123456\"}"; expect "and is back on his phone" 200
+req k POST /api/v1/pos/sales "{\"register_id\":\"$REG1\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":1}],\"payments\":[{\"method\":\"cash\",\"amount\":10}]}"; expect "a customer is not staff" 401
+req k GET /api/v1/shop/qa-market/loyalty; expect "she reads her own points" 200
+chk '.enabled == true and (.points|tonumber) >= 0' "balance, tier and what it is worth"
+req k GET /api/v1/shop/qa-market/referral; expect "and gets her own invite code" 200; INVITE=$(j .code)
+chk '(.code|length) >= 5' "a code worth sending"
+req k POST /api/v1/shop/qa-market/referral/use "{\"code\":\"$INVITE\"}"; expect "she cannot invite herself" 400
+req s POST /api/v1/shop/qa-market/referral/use "{\"code\":\"$INVITE\"}"; expect "but he can use hers" 200
+req s POST /api/v1/shop/qa-market/referral/use "{\"code\":\"$INVITE\"}"; expect "once" 400
+req m GET /api/v1/customers/$SHOPPER/points; chk '(.customer.points|tonumber) == 0' "and nobody is paid before a real purchase"
+
+echo "== loyalty: reviews are read before they are shown"
+req s POST /api/v1/shop/qa-market/reviews "{\"subject\":\"order\",\"order_id\":\"$ORD\",\"rating\":5}"; expect "he cannot rate an order that was hers" 404
+req k POST /api/v1/shop/qa-market/reviews "{\"subject\":\"order\",\"order_id\":\"$ORD\",\"rating\":5,\"comment\":\"وصل بسرعة\"}"; expect "she rates her own" 201
+chk '.status == "pending"' "and it waits for somebody to read it"
+req k POST /api/v1/shop/qa-market/reviews "{\"subject\":\"order\",\"order_id\":\"$ORD\",\"rating\":1}"; expect "one order, one rating" 409
+req k POST /api/v1/shop/qa-market/reviews '{"subject":"store","rating":9}'; expect "a rating out of range" 400
+req x GET /api/v1/shop/qa-market/reviews; chk '.count == 0' "nothing is public yet"
+req m GET "/api/v1/reviews?status=pending"; expect "the shop sees what is waiting" 200; REV=$(j '.items[0].id')
+req m POST /api/v1/reviews/$REV/moderate '{"status":"published"}'; expect "and publishes it" 200
+req m POST /api/v1/reviews/$REV/reply '{"reply":"شكرًا يا فندم 🌹"}'; expect "with a word back" 200
+req x GET /api/v1/shop/qa-market/reviews; expect "now everyone can read it" 200
+chk '.count == 1 and (.average|tonumber) == 5 and .items[0].reply != null' "the score, the words and the shop's answer"
+chk '(.items[0].customer_name|test(" ")|not)' "a first name is enough"
+
+echo "== loyalty: asking the shop for something, and waiting for it"
+req k POST /api/v1/shop/qa-market/requests '{"kind":"product","subject":"عايزة عصير مانجا","body":"لو أمكن"}'; expect "she asks for something" 201; RQ=$(j .id)
+req k GET /api/v1/shop/qa-market/requests; chk '(.items|length) == 1' "and can see what she asked"
+req m GET "/api/v1/customer-requests?status=new"; expect "the shop has a list of it" 200
+chk '[.items[]|select(.id == "'"$RQ"'")]|length == 1' "with her request on it"
+req m POST /api/v1/customer-requests/$RQ/reply '{"reply":"هنجيبه الأسبوع الجاي","status":"answered"}'; expect "somebody answers her" 200
+req k GET /api/v1/shop/qa-market/requests; chk '.items[0].reply != null and .items[0].status == "answered"' "and she reads the answer"
+req k POST /api/v1/shop/qa-market/stock-alerts "{\"variant_id\":\"$TV\"}"; expect "she asks to be told when something is back" 201
+req k GET /api/v1/shop/qa-market/stock-alerts; chk '(.items|length) == 1' "and it is on her list"
+req k POST /api/v1/shop/qa-market/stock-alerts "{\"variant_id\":\"$TV\"}"; expect "asking twice adds nothing" 201
+req k GET /api/v1/shop/qa-market/stock-alerts; chk '(.items|length) == 1' "still one line"
+ALERT=$(j '.items[0].id')
+req m GET /api/v1/stock-alerts; expect "the shop sees who is waiting" 200
+req s DELETE /api/v1/shop/qa-market/stock-alerts/$ALERT; expect "nobody can take somebody else's off the list" 404
+req k DELETE /api/v1/shop/qa-market/stock-alerts/$ALERT; expect "but she can take her own off" 200
+req m PUT /api/v1/modules/loyalty '{"enabled":false}'; expect "the programme can be switched off" 200
+req m GET /api/v1/loyalty; expect "and then its page is gone" 403
+req m PUT /api/v1/modules/loyalty '{"enabled":true}'; expect "and back on" 200
+
 echo "== platform controls"
 req p POST /api/v1/platform/tenants/$MKT/status '{"status":"suspended","reason":"QA suspend test"}'; expect "platform suspends store" 200
 req m GET /api/v1/me; expect "suspended store staff blocked" 403

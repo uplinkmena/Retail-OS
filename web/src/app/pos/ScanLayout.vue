@@ -70,13 +70,15 @@
         <span><span class="t-3">{{ $t('السطور') }}</span><span class="num">{{ totals.count }}</span></span>
         <span><span class="t-3">{{ $t('المجموع') }}</span><span class="num">{{ fmtDec(totals.subtotal + totals.tax_total + totals.discount_total) }}</span></span>
         <span v-if="boot.tax.enabled"><span class="t-3">{{ $t('الضريبة') }}</span><span class="num">{{ fmtDec(totals.tax_total) }}</span></span>
-        <span v-if="totals.discount_total"><span class="t-3">{{ $t('الخصم') }}</span><span class="num t-ok">−{{ fmtDec(totals.discount_total) }}</span></span>
+        <span v-if="ownDiscount"><span class="t-3">{{ $t('الخصم') }}</span><span class="num t-ok">−{{ fmtDec(ownDiscount) }}</span></span>
+        <span v-if="allowance"><span class="t-3">{{ allowance.text }}</span><span class="num t-ok">−{{ fmtDec(allowance.total) }}</span></span>
       </div>
 
       <div class="pay-keys">
         <button v-for="k in methods" :key="k.method" type="button" class="pay-key" :class="{ on: active === k.method }" @click="$emit('pay', k.method)">
           <span>{{ k.label }}</span><kbd class="pos-kbd">{{ k.key }}</kbd>
         </button>
+        <button type="button" class="pay-key" @click="$emit('offer')"><span>{{ $t('عروض') }}</span><kbd class="pos-kbd">F3</kbd></button>
         <button type="button" class="pay-key" @click="$emit('discount')"><span>{{ $t('خصم') }}</span><kbd class="pos-kbd">F6</kbd></button>
         <button type="button" class="pay-key" @click="$emit('park')"><span>{{ $t('تعليق') }}</span><kbd class="pos-kbd">F7</kbd></button>
       </div>
@@ -108,7 +110,10 @@ import { UiButton, UiIcon, UiEmpty, fmtMoney, fmtNum, fmtDec, currencyLabel } fr
 import { t } from '../../i18n';
 
 const props = defineProps<{ cart: any; totals: any; paid: number; remaining: number; change: number; boot: any; currency: string; results: any[]; searching: boolean; categories: any[]; busy: boolean; lastAdded: any }>();
-const emit = defineEmits(['scan', 'search', 'add', 'select', 'qty', 'remove', 'pay', 'amount', 'customer', 'discount', 'park', 'complete', 'clear']);
+const emit = defineEmits(['scan', 'search', 'add', 'select', 'qty', 'remove', 'pay', 'amount', 'customer', 'discount', 'offer', 'park', 'complete', 'clear']);
+// the allowance is already folded into discount_total, so the cashier's own discount is what is left of it
+const allowance = computed(() => props.cart.offer?.allowance || null);
+const ownDiscount = computed(() => Math.round((props.totals.discount_total - (allowance.value?.total || 0)) * 100) / 100);
 const code = ref(''); const box = ref<HTMLInputElement | null>(null);
 const methods = [
   { method: 'cash', label: t('كاش'), key: 'F8' }, { method: 'card', label: t('كارت'), key: 'F9' },

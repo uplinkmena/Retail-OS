@@ -53,6 +53,24 @@
         </div>
       </section>
 
+      <!-- rating only makes sense once it is really in their hands -->
+      <section v-if="o.status === 'completed' && shop?.reviews" class="panel">
+        <div class="panel-head"><h2>{{ rated ? $t('شكرًا على رأيك') : $t('الطلب عجبك؟') }}</h2></div>
+        <div class="panel-body stack sm-gap">
+          <div class="sh-stars" role="radiogroup" :aria-label="$t('التقييم')">
+            <button v-for="n in 5" :key="n" type="button" class="sh-star" :class="{ on: n <= rating }" role="radio" :aria-checked="n === rating"
+                    :aria-label="$t('{0} من 5', [n])" :disabled="rated" @click="rating = n">
+              <UiIcon name="star" :size="28" />
+            </button>
+          </div>
+          <p v-if="rated && comment" class="sm t-2">{{ comment }}</p>
+          <template v-if="!rated">
+            <UiTextarea v-model="comment" :rows="2" :placeholder="$t('عايز تقول حاجة؟ (اختياري)')" />
+            <UiButton variant="primary" :disabled="!rating" :loading="busy === 'review'" @click="sendReview">{{ $t('ابعت التقييم') }}</UiButton>
+          </template>
+        </div>
+      </section>
+
       <div class="row">
         <UiButton variant="outline" icon="refresh" :loading="busy === 'reorder'" @click="reorder">{{ $t('اطلب نفس الطلب تاني') }}</UiButton>
         <UiButton v-if="canCancel" variant="ghost" icon="close" :loading="busy === 'cancel'" @click="cancel">{{ $t('إلغاء الطلب') }}</UiButton>
@@ -64,7 +82,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { UiAlert, UiBadge, UiButton, UiSkeleton, confirm, fmtDate, fmtMoney, fmtNum, fmtTime, toast } from '../../ui';
+import { UiAlert, UiBadge, UiButton, UiIcon, UiSkeleton, UiTextarea, confirm, fmtDate, fmtMoney, fmtNum, fmtTime, toast } from '../../ui';
 import { api, errText } from '../../api';
 import { add, clearCart, shop, slug } from '../store';
 import { STATUS, STEPS, TONE } from '../status';
@@ -88,9 +106,27 @@ function addressText(a: any) {
   return [a.street, a.building ? t('عمارة {0}', [a.building]) : null, a.floor ? t('الدور {0}', [a.floor]) : null, a.flat ? t('شقة {0}', [a.flat]) : null, a.landmark].filter(Boolean).join('، ');
 }
 
+/* ---------- rating ---------- */
+const rating = ref(0); const comment = ref(''); const rated = ref(false);
+/** A rating already given is shown back, not asked for again. */
+function loadReview() {
+  const r = d.value?.review;
+  rated.value = !!r;
+  rating.value = r?.rating ?? 0;
+  comment.value = r?.comment || '';
+}
+async function sendReview() {
+  busy.value = 'review';
+  try {
+    const r = await api.post(`/api/v1/shop/${slug.value}/reviews`, { subject: 'order', order_id: route.params.id, rating: rating.value, comment: comment.value.trim() || null });
+    rated.value = true;
+    toast.success(r.message);
+  } catch (e) { toast.error(errText(e)); } finally { busy.value = ''; }
+}
+
 async function load() {
   loading.value = true;
-  try { d.value = await api.get(`/api/v1/shop/${slug.value}/orders/${route.params.id}`); }
+  try { d.value = await api.get(`/api/v1/shop/${slug.value}/orders/${route.params.id}`); loadReview(); }
   catch (e) { toast.error(errText(e)); } finally { loading.value = false; }
 }
 async function arrived() {
@@ -116,3 +152,9 @@ async function reorder() {
 }
 load();
 </script>
+<style>
+.sh-stars{display:flex;gap:6px}
+.sh-star{color:var(--line-strong);padding:2px}
+.sh-star.on{color:var(--warn)}
+.sh-star:disabled{cursor:default}
+</style>
