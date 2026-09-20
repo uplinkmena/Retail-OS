@@ -1,0 +1,140 @@
+<template>
+  <div class="pos-body touch-l">
+    <main>
+      <div class="touch-top">
+        <label class="touch-search" for="pos-scan">
+          <UiIcon name="search" :size="20" />
+          <input id="pos-scan" data-pos-scan type="text" v-model="q" :placeholder="$t('ابحث أو امسح')" autocomplete="off" @keydown.enter.prevent="fire" />
+        </label>
+      </div>
+
+      <div class="touch-pills">
+        <button type="button" class="touch-pill" :class="{ on: !cat }" @click="pick(null)">{{ $t('الكل') }}</button>
+        <button v-for="c in categories" :key="c.id" type="button" class="touch-pill" :class="{ on: cat === c.id }" @click="pick(c.id)">{{ c.name }}</button>
+      </div>
+
+      <div v-if="!results.length" class="touch-hint">
+        <UiEmpty icon="box" :title="q ? $t('مفيش نتيجة') : $t('اختار قسم')" :text="$t('دوس على القسم فوق، أو ابحث بالاسم.')" />
+      </div>
+      <div v-else class="touch-cards">
+        <button v-for="p in results" :key="p.variant_id" type="button" class="touch-card" @click="$emit('add', p, 1)">
+          <ProductThumb :src="p.image_url" :name="p.name" size="lg" />
+          <span class="touch-price num">{{ fmtDec(p.price) }}</span>
+          <span class="touch-card-body">
+            <strong class="truncate">{{ p.name }}</strong>
+            <span class="caption t-3">{{ p.track_inventory ? $t('متاح {0}', [fmtNum(p.available, 3)]) : p.unit_label }}</span>
+          </span>
+          <span class="touch-add" aria-hidden="true"><UiIcon name="plus" :size="22" /></span>
+        </button>
+      </div>
+    </main>
+
+    <aside class="pos-pay touch-pay">
+      <div class="row between">
+        <strong class="touch-title">{{ $t('السلة') }}</strong>
+        <span class="touch-count num">{{ totals.count }}</span>
+        <div class="grow"></div>
+        <UiButton size="sm" @click="$emit('customer')">{{ cart.customer?.name || $t('عميل عابر') }}</UiButton>
+      </div>
+
+      <div class="touch-lines">
+        <UiEmpty v-if="!cart.lines.length" icon="cart" :title="$t('السلة فاضية')" :text="$t('دوس على الصنف عشان يتضاف.')" />
+        <div v-for="(b, i) in totals.lines" :key="b.line.variant_id + i" class="touch-line">
+          <span class="grow stack" style="gap:2px;min-width:0">
+            <strong class="truncate">{{ b.line.name }}</strong>
+            <span class="caption t-3"><span class="num">{{ fmtDec(b.line.unit_price) }}</span> {{ $t('للواحدة') }}</span>
+          </span>
+          <span class="touch-steps">
+            <button type="button" :aria-label="$t('إنقاص الكمية')" @click="$emit('qty', { i, qty: b.line.qty - 1 })">−</button>
+            <span class="num touch-qty">{{ fmtNum(b.line.qty, 3) }}</span>
+            <button type="button" :aria-label="$t('زيادة الكمية')" @click="$emit('qty', { i, qty: b.line.qty + 1 })">+</button>
+          </span>
+          <span class="num touch-line-total">{{ fmtDec(b.total) }}</span>
+        </div>
+      </div>
+
+      <div class="touch-total">
+        <span class="row between">
+          <span>{{ $t('الإجمالي') }}</span>
+          <span class="touch-total-num"><span class="num">{{ fmtDec(totals.total) }}</span> <span class="touch-cur">{{ currencyLabel(currency) }}</span></span>
+        </span>
+        <span v-if="totals.discount_total" class="caption touch-saved">{{ $t('وفّر {0}', [fmtMoney(totals.discount_total, currency)]) }}</span>
+      </div>
+
+      <div class="touch-methods">
+        <button v-for="m in methods" :key="m.method" type="button" class="touch-method" :class="{ on: active === m.method }" @click="$emit('pay', m.method)">{{ m.label }}</button>
+      </div>
+
+      <div v-if="cart.payments.length" class="pay-rows">
+        <label v-for="(p, i) in cart.payments" :key="i" class="pay-row">
+          <span class="caption t-3">{{ methodLabel(p.method) }}</span>
+          <input class="ui-control num" type="number" min="0" step="0.25" :value="p.amount" @input="$emit('amount', { i, amount: Number(($event.target as HTMLInputElement).value) })" />
+        </label>
+        <div class="pay-change">
+          <span class="caption t-3">{{ remaining > 0 ? $t('الناقص') : $t('الباقي للعميل') }}</span>
+          <strong class="num" :class="remaining > 0 ? 't-bad' : 't-ok'">{{ fmtDec(remaining > 0 ? remaining : change) }}</strong>
+        </div>
+      </div>
+
+      <button type="button" class="touch-pay-btn" :disabled="!cart.lines.length || busy" @click="$emit('complete')">{{ $t('ادفع الآن') }}</button>
+      <div class="grid-more">
+        <UiButton size="sm" :disabled="!cart.lines.length" @click="$emit('park')">{{ $t('تعليق') }}</UiButton>
+        <UiButton size="sm" :disabled="!cart.lines.length" @click="$emit('discount')">{{ $t('خصم') }}</UiButton>
+        <UiButton size="sm" variant="ghost" :disabled="!cart.lines.length" @click="$emit('clear')">{{ $t('إلغاء') }}</UiButton>
+      </div>
+    </aside>
+  </div>
+</template>
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import ProductThumb from '../components/ProductThumb.vue';
+import { UiButton, UiIcon, UiEmpty, fmtMoney, fmtNum, fmtDec, currencyLabel } from '../../ui';
+import { t } from '../../i18n';
+
+const props = defineProps<{ cart: any; totals: any; paid: number; remaining: number; change: number; boot: any; currency: string; results: any[]; searching: boolean; categories: any[]; busy: boolean; lastAdded: any }>();
+const emit = defineEmits(['scan', 'search', 'add', 'select', 'qty', 'remove', 'pay', 'amount', 'customer', 'discount', 'park', 'complete', 'clear']);
+const q = ref(''); const cat = ref<string | null>(null);
+const methods = [
+  { method: 'cash', label: t('كاش') }, { method: 'card', label: t('كارت') },
+  { method: 'wallet', label: t('محفظة') }, { method: 'credit', label: t('آجل') },
+];
+const active = computed(() => props.cart.payments[0]?.method);
+const methodLabel = (m: string) => methods.find((x) => x.method === m)?.label || m;
+function fire() { emit('scan', q.value); q.value = ''; }
+function pick(id: string | null) { cat.value = id; emit('search', '', id); }
+watch(() => props.categories, (v) => { if (v.length && !props.results.length) emit('search', '', null); }, { immediate: true });
+</script>
+<style>
+.touch-l main{gap:16px;padding:18px 20px}
+.touch-search{height:56px;display:flex;align-items:center;gap:12px;padding:0 18px;background:var(--tile);border:1px solid var(--line);border-radius:var(--r-3);color:var(--ink-3)}
+.touch-search input{flex:1;min-width:0;border:0;outline:none;background:transparent;color:var(--ink);font-size:17px;font-family:inherit}
+.touch-pills{display:flex;gap:10px;flex-wrap:wrap}
+.touch-pill{height:50px;padding:0 22px;border:1.5px solid var(--line);border-radius:var(--r-3);background:var(--tile);color:var(--ink);font-size:16px;font-weight:700}
+.touch-pill.on{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
+.touch-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px}
+.touch-card{position:relative;display:flex;flex-direction:column;background:var(--tile);border:1px solid var(--line);border-radius:22px;overflow:hidden;text-align:start;color:var(--ink)}
+.touch-card .pthumb.lg{border-radius:0}
+.touch-price{position:absolute;top:12px;inset-inline-start:12px;background:var(--warn);color:#2E2008;border-radius:12px;padding:5px 12px;font-size:20px;font-weight:800;transform:rotate(-3deg)}
+.touch-card-body{display:flex;flex-direction:column;gap:2px;padding:12px 16px 14px;min-width:0}
+.touch-add{position:absolute;inset-inline-end:14px;bottom:14px;width:46px;height:46px;border-radius:50%;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center}
+.touch-hint{padding:40px 0}
+.touch-pay{width:420px;gap:12px}
+.touch-title{font-size:24px;font-family:var(--display)}
+.touch-count{width:30px;height:30px;border-radius:50%;background:var(--warn);color:#2E2008;display:grid;place-items:center;font-weight:800;font-size:14px}
+.touch-lines{flex:1;min-height:100px;overflow:auto;display:flex;flex-direction:column}
+.touch-line{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
+.touch-steps{display:flex;align-items:center;gap:6px}
+.touch-steps button{width:44px;height:44px;border-radius:50%;border:1.5px solid var(--line-strong);background:var(--tile);color:var(--ink);font-size:20px}
+.touch-qty{min-width:44px;text-align:center;font-size:16px;font-weight:800}
+.touch-line-total{width:70px;text-align:start;font-size:16px;font-weight:800}
+.touch-total{border-radius:20px;background:var(--brand);color:var(--brand-ink);padding:16px 20px;display:flex;flex-direction:column;gap:4px;font-size:16px;font-weight:700}
+.touch-total-num{display:flex;align-items:baseline;gap:6px;font-size:40px;font-family:var(--display);line-height:1}
+.touch-cur{font-size:15px;font-family:var(--font)}
+.touch-saved{opacity:.85}
+.touch-methods{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.touch-method{height:48px;border:1.5px solid var(--line);border-radius:var(--r-2);background:var(--tile);color:var(--ink);font-size:14px;font-weight:700}
+.touch-method.on{border-color:var(--brand);background:var(--brand-soft);color:var(--brand-text)}
+.touch-pay-btn{height:68px;border:0;border-radius:20px;background:var(--warn);color:#2E2008;font-size:26px;font-family:var(--display);font-weight:700}
+.touch-pay-btn:disabled{opacity:.5}
+@media (max-width:1100px){.touch-pay{width:360px}}
+</style>

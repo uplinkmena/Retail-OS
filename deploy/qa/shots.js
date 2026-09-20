@@ -60,6 +60,7 @@ async function seed() {
       n++;
       const code = gtin('622' + String(s.slug.length).padStart(2, '0') + String(n).padStart(7, '0'));
       const p = await api(o, 'POST', '/api/v1/products', { name, base_unit_id: piece, category_id: meta.categories[n % meta.categories.length].id, variants: [{ price, cost: Math.round(price * 0.78 * 100) / 100, barcodes: [code] }] });
+      p.barcode = code;
       if (color) {
         const r = await fetch(`${BASE}/api/v1/products/${p.id}/images`, { method: 'POST', headers: { 'Content-Type': 'image/png', Origin: BASE, Cookie: o.c }, body: png(color, [255, 255, 255]) });
         if (!r.ok) throw new Error('image upload ' + r.status);
@@ -67,8 +68,32 @@ async function seed() {
       made.push(p);
     }
     await seedStock(o, s, made, piece);
+    s.till = await seedTill(o, s, made);
   }
   return stores;
+}
+
+/** A register, an open drawer, a customer and a few real sales — so the till screens have something to show. */
+async function seedTill(o, s, products) {
+  const boot = await api(o, 'GET', '/api/v1/pos/boot').catch(() => null);
+  if (!boot) return null;
+  const branches = await api(o, 'GET', '/api/v1/branches');
+  const branch = branches.branches[0];
+  const reg = await api(o, 'POST', '/api/v1/registers', { branch_id: branch.id, warehouse_id: branch.warehouses?.[0]?.id || null, code: 'K1', name: 'كاشير ١', layout: 'auto', status: 'active' });
+  const cust = await api(o, 'POST', '/api/v1/customers', { name: 'أحمد مصطفى', phone: '01012345678', credit_limit: 500, tags: ['دائم'], status: 'active' }).catch(() => null);
+  await api(o, 'POST', '/api/v1/pos/shifts', { register_id: reg.id, opening_float: 500 }).catch(() => undefined);
+  const line = (p, qty) => ({ variant_id: p.variants[0].id, qty });
+  const sales = [];
+  for (const [take, pay, withCustomer] of [[[[0, 2], [2, 1]], 'cash', false], [[[1, 3]], 'card', true], [[[3, 1], [0, 1]], 'cash', false]]) {
+    const lines = take.map(([i, qty]) => line(products[i % products.length], qty));
+    const priced = await api(o, 'POST', '/api/v1/pos/price', { lines });
+    const sale = await api(o, 'POST', '/api/v1/pos/sales', {
+      register_id: reg.id, lines, customer_id: withCustomer && cust ? cust.id : null,
+      payments: [{ method: pay, amount: pay === 'cash' ? Math.ceil(priced.total / 50) * 50 : priced.total }],
+    }).catch(() => null);
+    if (sale) sales.push(sale);
+  }
+  return { register: reg.id, sale: sales[0]?.id || null, barcodes: products.map((p) => p.barcode).filter(Boolean) };
 }
 
 /** Real stock behind the screens: goods received, a shortage, lots with dates, a transfer on the way and an open count. */
@@ -113,7 +138,15 @@ async function ownerJar(slug) { const o = {}; await api(o, 'POST', '/api/v1/auth
   async function open(ctx, path, w, dark) {
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(`pageerror ${path} :: ${e.message}`));
-    page.on('console', (m) => { if (m.type() === 'error' && !/ERR_NAME_NOT_RESOLVED/.test(m.text())) errors.push(`console ${path} :: ${m.text().slice(0, 200)}`); });
+    // an Error logged to the console prints as "JSHandle@error"; unwrap it so the message is actually useful
+    page.on('console', async (m) => {
+      if (m.type() !== 'error') return;
+      let text = m.text();
+      if (/JSHandle@/.test(text)) {
+        try { text = (await Promise.all(m.args().map((a) => a.evaluate((v) => (v && v.stack) || String(v)).catch(() => '?')))).join(' | '); } catch { /* the page may be gone already */ }
+      }
+      if (!/ERR_NAME_NOT_RESOLVED/.test(text)) errors.push(`console ${path} :: ${text.replace(/\s+/g, ' ').slice(0, 300)}`);
+    });
     if (dark !== undefined) await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }]);
     await page.setViewport({ width: w, height: w < 500 ? 844 : 900, deviceScaleFactor: path.includes('print') ? 2 : 1 });
     await page.goto(BASE + path, { waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => undefined);
@@ -157,6 +190,27 @@ async function ownerJar(slug) { const o = {}; await api(o, 'POST', '/api/v1/auth
       ...(s.warehouses ? [['/stock/transfers', 'transfers']] : []), ...(s.expiry ? [['/stock/expiry', 'expiry']] : [])];
     for (const [p, n] of pages) await shot(ctx, p, 1440, `${s.look}_${n}`);
     for (const [p, n] of [['/', 'home'], ['/products', 'products'], ['/stock', 'stock']]) await shot(ctx, p, 390, `${s.look}_${n}`);
+
+    // the till: fill a real basket through the screen itself, then capture it
+    if (s.till) {
+      const till = await open(ctx, '/pos', 1440);
+      await till.waitForSelector('[data-pos-scan]', { timeout: 15000 }).catch(() => undefined);
+      for (const code of (s.till.barcodes || []).slice(0, 3)) {
+        await till.type('[data-pos-scan]', code, { delay: 5 }).catch(() => undefined);
+        await till.keyboard.press('Enter');
+        await new Promise((r) => setTimeout(r, 700));
+      }
+      await till.evaluate(() => document.getAnimations().forEach((a) => { try { a.finish(); } catch {} }));
+      const wide = await till.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      if (wide > 1) errors.push(`overflow-x ${s.look}_pos @1440: ${wide}px`);
+      const filled = await till.evaluate(() => document.querySelectorAll('.scan-row:not(.head), .grid-line, .touch-line').length);
+      if (!filled) errors.push(`${s.look}_pos: the basket stayed empty after three scans`);
+      await till.screenshot({ path: `${OUT}/${s.look}_pos-1440.png` });
+      await till.close();
+      await shot(ctx, '/pos', 390, `${s.look}_pos`);
+      if (s.till.sale) await shot(ctx, `/receipt/${s.till.sale}`, 900, `${s.look}_receipt`);
+    }
+    for (const [p, n] of [['/sales', 'sales'], ['/shifts', 'shifts'], ['/customers', 'customers'], ['/settings/pos', 'settings_pos']]) await shot(ctx, p, 1440, `${s.look}_${n}`);
     // a product page and the label print sheet (the print sheet is also decoded by a barcode reader afterwards)
     const o = await ownerJar(s.slug);
     const list = await api(o, 'GET', '/api/v1/products?limit=3');

@@ -1,0 +1,143 @@
+import { reactive, computed } from 'vue';
+
+/**
+ * The basket on the cashier's screen. The same arithmetic the server does on submit, so the number on the
+ * screen and the number on the receipt are the same one — the server still decides, and its answer wins.
+ */
+
+export type CartLine = {
+  variant_id: string; product_id: string; name: string;
+  unit_label: string | null; allows_decimal: boolean;
+  qty: number; unit_price: number; list_price: number;
+  discount_amount: number; discount_pct: number | null;
+  tax_rate: number;
+  serials: string[]; serial_kind: 'none' | 'serial' | 'imei'; track_expiry: boolean;
+  thumb: string | null; available: number; note: string | null;
+};
+export type TaxCfg = { enabled: boolean; rate: number; inclusive: boolean };
+export const m2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+export const q3 = (n: number) => Math.round(n * 1000) / 1000;
+
+export type CartTotals = {
+  lines: { line: CartLine; gross: number; discount: number; tax: number; total: number }[];
+  qty: number; count: number;
+  subtotal: number; discount_total: number; tax_total: number; total: number;
+};
+
+/** Prices the basket exactly as the till's server does: line discounts, then the invoice discount spread by value. */
+export function priceCart(lines: CartLine[], invoice: { amount: number; pct: number | null }, tax: TaxCfg): CartTotals {
+  const base = lines.map((l) => {
+    const gross = m2(l.unit_price * l.qty);
+    let discount = m2(Math.max(0, l.discount_amount || 0));
+    if (l.discount_pct) discount = m2(Math.max(discount, (gross * Math.min(100, Math.max(0, l.discount_pct))) / 100));
+    return { line: l, gross, discount: Math.min(discount, gross), tax: 0, total: m2(gross - Math.min(discount, gross)) };
+  });
+  const afterLines = m2(base.reduce((n, b) => n + b.total, 0));
+  let inv = m2(Math.max(0, invoice.amount || 0));
+  if (invoice.pct) inv = m2(Math.max(inv, (afterLines * Math.min(100, Math.max(0, invoice.pct))) / 100));
+  if (inv > afterLines) inv = afterLines;
+
+  let spread = 0;
+  base.forEach((b, i) => {
+    const share = i === base.length - 1 ? m2(inv - spread) : m2((inv * b.total) / (afterLines || 1));
+    spread = m2(spread + share);
+    b.discount = m2(b.discount + share);
+    b.total = m2(b.total - share);
+    const rate = tax.enabled ? b.line.tax_rate : 0;
+    if (tax.inclusive) b.tax = m2(b.total - b.total / (1 + rate / 100));
+    else { b.tax = m2((b.total * rate) / 100); b.total = m2(b.total + b.tax); }
+  });
+  const total = m2(base.reduce((n, b) => n + b.total, 0));
+  return {
+    lines: base,
+    qty: q3(lines.reduce((n, l) => n + l.qty, 0)),
+    count: lines.length,
+    subtotal: m2(base.reduce((n, b) => n + b.total - b.tax, 0)),
+    discount_total: m2(base.reduce((n, b) => n + b.discount, 0)),
+    tax_total: m2(base.reduce((n, b) => n + b.tax, 0)),
+    total,
+  };
+}
+
+export type PaymentRow = { method: 'cash' | 'card' | 'wallet' | 'transfer' | 'credit'; amount: number; reference: string | null };
+
+/** One basket, its customer, its discount and its payments — everything the till screen holds between customers. */
+export function useCart(tax: () => TaxCfg) {
+  const state = reactive({
+    lines: [] as CartLine[],
+    selected: -1,
+    customer: null as any,
+    discount: { amount: 0, pct: null as number | null, reason: '' },
+    payments: [] as PaymentRow[],
+    saleId: null as string | null,     // set while a parked basket is being finished
+    parkLabel: '' as string,
+    note: '' as string,
+    authorization: null as { token: string; by: string; actions: string[] } | null,
+  });
+
+  const totals = computed(() => priceCart(state.lines, state.discount, tax()));
+  const paid = computed(() => m2(state.payments.reduce((n, p) => n + (Number(p.amount) || 0), 0)));
+  const remaining = computed(() => m2(totals.value.total - paid.value));
+  const change = computed(() => m2(Math.max(0, paid.value - totals.value.total)));
+
+  function add(item: any, qty = 1) {
+    const i = state.lines.findIndex((l) => l.variant_id === item.variant_id && l.serial_kind === 'none' && !l.discount_amount);
+    if (i >= 0 && item.match !== 'scale') {
+      state.lines[i].qty = q3(state.lines[i].qty + qty);
+      state.selected = i;
+      return state.lines[i];
+    }
+    const line: CartLine = {
+      variant_id: item.variant_id, product_id: item.product_id, name: item.name,
+      unit_label: item.unit_label ?? null, allows_decimal: !!item.allows_decimal,
+      qty: q3(qty), unit_price: Number(item.unit_price ?? item.price ?? 0), list_price: Number(item.unit_price ?? item.price ?? 0),
+      discount_amount: 0, discount_pct: null, tax_rate: Number(item.tax_rate ?? 0),
+      serials: [], serial_kind: item.serial_kind || 'none', track_expiry: !!item.track_expiry,
+      thumb: item.thumb ?? null, available: Number(item.available ?? 0), note: null,
+    };
+    state.lines.push(line);
+    state.selected = state.lines.length - 1;
+    return line;
+  }
+  function remove(i: number) {
+    state.lines.splice(i, 1);
+    state.selected = Math.min(state.selected, state.lines.length - 1);
+  }
+  function setQty(i: number, qty: number) {
+    const l = state.lines[i];
+    if (!l) return;
+    const next = l.allows_decimal ? q3(qty) : Math.round(qty);
+    if (next <= 0) remove(i); else l.qty = next;
+  }
+  function clear() {
+    state.lines = []; state.selected = -1; state.customer = null;
+    state.discount = { amount: 0, pct: null, reason: '' };
+    state.payments = []; state.saleId = null; state.parkLabel = ''; state.note = ''; state.authorization = null;
+  }
+  /** One payment of everything still owed — what the F-keys and the big buttons do. */
+  function payAll(method: PaymentRow['method']) {
+    const left = remaining.value;
+    state.payments = [{ method, amount: left > 0 ? left : totals.value.total, reference: null }];
+  }
+  function payload(registerId: string) {
+    return {
+      register_id: registerId,
+      sale_id: state.saleId,
+      customer_id: state.customer?.id ?? null,
+      discount_amount: state.discount.amount || null,
+      discount_pct: state.discount.pct || null,
+      discount_reason: state.discount.reason || null,
+      note: state.note || null,
+      authorization: state.authorization?.token ?? null,
+      lines: state.lines.map((l) => ({
+        variant_id: l.variant_id, qty: l.qty,
+        unit_price: l.unit_price !== l.list_price ? l.unit_price : null,
+        discount_amount: l.discount_amount || null,
+        serials: l.serials.length ? l.serials : undefined,
+        note: l.note,
+      })),
+      payments: state.payments.filter((p) => Number(p.amount) > 0).map((p) => ({ method: p.method, amount: Number(p.amount), reference: p.reference || null })),
+    };
+  }
+  return { state, totals, paid, remaining, change, add, remove, setQty, clear, payAll, payload };
+}

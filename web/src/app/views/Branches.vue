@@ -36,6 +36,41 @@
       </article>
     </div>
 
+    <article v-if="hasModule('pos')" class="panel">
+      <div class="panel-head">
+        <h2>{{ $t('نقاط البيع') }}</h2>
+        <UiButton v-if="can('branch.manage')" size="sm" icon="plus" @click="openReg(null)">{{ $t('نقطة بيع') }}</UiButton>
+      </div>
+      <div class="panel-body stack sm-gap">
+        <p v-if="!registers.length" class="caption t-3">{{ $t('كل جهاز كاشير بيبقى نقطة بيع لوحده، عشان الدرج والورديات ما يتلخبطوش.') }}</p>
+        <div v-for="r in registers" :key="r.id" class="wh">
+          <UiIcon name="cash" :size="16" />
+          <span class="grow">{{ r.name }} <span class="caption t-3 mono ltr">{{ r.code }}</span><br><span class="caption t-3">{{ r.branch_name }}<template v-if="r.warehouse_name"> · {{ r.warehouse_name }}</template></span></span>
+          <UiBadge v-if="r.open_shifts" tone="warning">{{ $t('وردية مفتوحة') }}</UiBadge>
+          <UiBadge v-else-if="r.status !== 'active'" tone="neutral">{{ $t('موقوفة') }}</UiBadge>
+          <span class="caption t-3">{{ LAYOUTS[r.layout] }}</span>
+          <button v-if="can('branch.manage')" type="button" class="link-btn caption" @click="openReg(r)">{{ $t('تعديل') }}</button>
+        </div>
+      </div>
+    </article>
+
+    <UiModal :open="rOpen" :title="rEdit ? $t('تعديل نقطة البيع') : $t('نقطة بيع جديدة')" @close="rOpen = false">
+      <div class="stack">
+        <UiField :label="$t('الاسم')" required v-slot="x"><UiInput :id="x.id" v-model="rf.name" :placeholder="$t('مثال: كاشير ١')" /></UiField>
+        <UiField :label="$t('الكود')" required v-slot="x"><UiInput :id="x.id" v-model="rf.code" mono /></UiField>
+        <UiField :label="$t('الفرع')" required v-slot="x"><UiSelect :id="x.id" v-model="rf.branch_id" :options="(data?.branches || []).map((b: any) => ({ value: b.id, label: b.name }))" /></UiField>
+        <UiField :label="$t('يبيع من مخزن')" :hint="$t('سيبه فاضي عشان ياخد المخزن الأساسي بتاع الفرع')" v-slot="x">
+          <UiSelect :id="x.id" v-model="rf.warehouse_id" :options="[{ value: '', label: $t('المخزن الأساسي للفرع') }, ...warehouseOptions]" />
+        </UiField>
+        <UiField :label="$t('شكل الشاشة')" :hint="$t('«حسب شكل المتجر» بيختار الشكل المناسب لوحده')" v-slot="x">
+          <UiSelect :id="x.id" v-model="rf.layout" :options="Object.entries(LAYOUTS).map(([value, label]) => ({ value, label }))" />
+        </UiField>
+        <UiSwitch v-model="rf.active" :label="$t('نقطة البيع شغالة')" />
+        <UiAlert v-if="rErr" tone="danger">{{ rErr }}</UiAlert>
+      </div>
+      <template #footer><UiButton variant="primary" :loading="busy" :disabled="!rf.name || !rf.code || !rf.branch_id" @click="saveReg">{{ $t('حفظ') }}</UiButton><UiButton variant="ghost" @click="rOpen = false">{{ $t('إلغاء') }}</UiButton></template>
+    </UiModal>
+
     <UiDrawer :open="bDrawer" :title="bEdit ? $t('تعديل الفرع') : $t('فرع جديد')" @close="bDrawer = false">
       <form class="stack" @submit.prevent="saveBranch" novalidate>
         <div class="form-grid">
@@ -71,7 +106,7 @@
   </div>
 </template>
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import PageHeader from '../../shell/PageHeader.vue';
 import { UiButton, UiBadge, UiStatus, UiIcon, UiDrawer, UiModal, UiField, UiInput, UiTextarea, UiSelect, UiSwitch, UiAlert, UiSkeleton, UiError, toast, confirm } from '../../ui';
@@ -82,7 +117,34 @@ import { t } from '../../i18n';
 const route = useRoute();
 const KIND: Record<string, string> = { store: t('مخزن فرع'), central: t('مخزن مركزي'), transit: t('بضاعة في الطريق'), damaged: t('تالف ومرتجعات') };
 const data = ref<any>(null); const loading = ref(true); const error = ref<any>(null); const busy = ref(false);
-async function load() { error.value = null; try { data.value = await api.get('/api/v1/branches'); } catch (e) { error.value = e; } finally { loading.value = false; } }
+async function load() {
+  error.value = null;
+  try {
+    data.value = await api.get('/api/v1/branches');
+    if (hasModule('pos') && can('branch.view')) registers.value = await api.get('/api/v1/registers');
+  } catch (e) { error.value = e; } finally { loading.value = false; }
+}
+
+/* ---------- registers (one per till) ---------- */
+const LAYOUTS: Record<string, string> = { auto: t('حسب شكل المتجر'), scan: t('مسح وكيبورد'), grid: t('شبكة صور'), touch: t('لمس') };
+const registers = ref<any[]>([]); const rOpen = ref(false); const rEdit = ref<any>(null); const rErr = ref('');
+const rf = reactive({ name: '', code: '', branch_id: '', warehouse_id: '', layout: 'auto', active: true });
+const warehouseOptions = computed(() => (data.value?.branches || []).flatMap((b: any) => (b.warehouses || []).map((w: any) => ({ value: w.id, label: `${w.name} — ${b.name}` }))).concat((data.value?.central_warehouses || []).map((w: any) => ({ value: w.id, label: w.name }))));
+function openReg(r: any) {
+  rEdit.value = r; rErr.value = '';
+  Object.assign(rf, r
+    ? { name: r.name, code: r.code, branch_id: r.branch_id, warehouse_id: r.warehouse_id || '', layout: r.layout, active: r.status === 'active' }
+    : { name: '', code: `K${registers.value.length + 1}`, branch_id: data.value?.branches?.[0]?.id || '', warehouse_id: '', layout: 'auto', active: true });
+  rOpen.value = true;
+}
+async function saveReg() {
+  busy.value = true; rErr.value = '';
+  const body = { name: rf.name, code: rf.code, branch_id: rf.branch_id, warehouse_id: rf.warehouse_id || null, layout: rf.layout, status: rf.active ? 'active' : 'inactive' };
+  try {
+    if (rEdit.value) await api.put(`/api/v1/registers/${rEdit.value.id}`, body); else await api.post('/api/v1/registers', body);
+    rOpen.value = false; await load(); toast.success(t('تم الحفظ'));
+  } catch (e) { rErr.value = errText(e); } finally { busy.value = false; }
+}
 
 const bDrawer = ref(false); const bEdit = ref<any>(null); const bErr = ref('');
 const bf = reactive({ name: '', code: '', city: '', phone: '', address: '' });

@@ -154,6 +154,34 @@
       </template>
     </div>
 
+    <!-- pos -->
+    <div v-else-if="tab === 'pos'" class="stack lg settle">
+      <UiSkeleton v-if="!posf" :lines="6" />
+      <template v-else>
+        <section class="panel">
+          <div class="panel-head"><h2>{{ $t('شكل شاشة الكاشير') }}</h2></div>
+          <div class="panel-body stack">
+            <UiField :label="$t('الشكل')" :hint="$t('«حسب شكل المتجر» بيختار: الوردية = مسح وكيبورد، الرف = شبكة صور، السوق = لمس. وكل نقطة بيع تقدر تخالف ده من صفحة الفروع.')" v-slot="x">
+              <UiSelect :id="x.id" v-model="posf.layout" :options="[{ value: 'auto', label: $t('حسب شكل المتجر') }, { value: 'scan', label: $t('مسح وكيبورد') }, { value: 'grid', label: $t('شبكة صور') }, { value: 'touch', label: $t('لمس') }]" />
+            </UiField>
+            <UiField :label="$t('سطر تحت الإيصال')" :hint="$t('بيتطبع في آخر كل إيصال. مثال: «الاستبدال خلال ١٤ يوم بالفاتورة».')" v-slot="x"><UiInput :id="x.id" v-model="posf.receipt_footer" /></UiField>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>{{ $t('الصلاحيات وقت البيع') }}</h2></div>
+          <div class="panel-body stack">
+            <UiField :label="$t('أقصى خصم للكاشير (%)')" :hint="$t('فوق النسبة دي لازم مدير يدخل اسمه وكلمة مروره على الشاشة. صفر = أي خصم محتاج موافقة.')" v-slot="x">
+              <UiInput :id="x.id" v-model.number="posf.max_discount_pct" type="number" min="0" max="100" />
+            </UiField>
+            <UiSwitch v-model="posf.price_override" :label="$t('السماح بتغيير السعر وقت البيع')" :hint="$t('بيفضل محتاج صلاحية «تغيير السعر وقت البيع» أو موافقة مدير.')" />
+            <UiSwitch v-model="posf.require_shift" :label="$t('لازم وردية مفتوحة قبل البيع')" :hint="$t('سيبه مفتوح عشان الدرج يتحاسب صح آخر اليوم.')" />
+            <UiField :label="$t('الفاتورة المعلّقة تفضل كام ساعة')" v-slot="x"><UiInput :id="x.id" v-model.number="posf.park_hours" type="number" min="1" max="168" /></UiField>
+          </div>
+        </section>
+        <div class="row" v-if="can('settings.manage')"><UiButton variant="primary" :loading="busy" @click="savePos">{{ $t('حفظ') }}</UiButton></div>
+      </template>
+    </div>
+
     <!-- tax -->
     <section v-else-if="tab === 'tax'" class="panel settle">
       <div class="panel-head"><h2>{{ $t('الضريبة') }}</h2></div>
@@ -180,7 +208,7 @@ import { applyTheme, LOOK_DEFAULTS, theme } from '../../theme';
 import { t, L, locale } from '../../i18n';
 
 const route = useRoute(); const router = useRouter();
-const tabs = computed(() => [{ key: 'branding', label: t('الشكل والهوية') }, { key: 'profile', label: t('بيانات المتجر') }, { key: 'localization', label: t('العملة واللغة') }, { key: 'tax', label: t('الضريبة') }, { key: 'catalog', label: t('الكتالوج والباركود') }, ...(hasModule('inventory') ? [{ key: 'inventory', label: t('المخزون') }] : [])]);
+const tabs = computed(() => [{ key: 'branding', label: t('الشكل والهوية') }, { key: 'profile', label: t('بيانات المتجر') }, { key: 'localization', label: t('العملة واللغة') }, { key: 'tax', label: t('الضريبة') }, { key: 'catalog', label: t('الكتالوج والباركود') }, ...(hasModule('inventory') ? [{ key: 'inventory', label: t('المخزون') }] : []), ...(hasModule('pos') ? [{ key: 'pos', label: t('الكاشير') }] : [])]);
 const tab = ref((route.params.section as string) || 'branding');
 watch(tab, (v) => router.replace(`/settings/${v}`));
 const s = ref<any>(null); const loading = ref(true); const error = ref<any>(null); const busy = ref(false); const uploading = ref(false);
@@ -226,6 +254,21 @@ const cf = ref<any>(null); const scaleTest = ref(''); const scaleResult = ref<an
 const scaleOk = computed(() => !!cf.value && cf.value.scale.prefixes.length > 0 && cf.value.scale.prefixes.every((p: string) => /^\d+$/.test(p) && p.length + Number(cf.value.scale.plu_length) + Number(cf.value.scale.value_length) + 1 === 13));
 const slug = (v: string, i: number) => (v.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '') || `field_${i + 1}`).slice(0, 30);
 watch(tab, async (v) => { if (v === 'catalog' && !cf.value) { const m = await api.get('/api/v1/catalog/meta'); cf.value = { share_global: m.settings.share_global, scale: { ...m.settings.scale }, product_fields: (m.settings.product_fields || []).map((x: any) => ({ ...x, options: x.options || [], key_locked: true })) }; } }, { immediate: true });
+// ---- till settings
+const posf = ref<any>(null);
+watch(tab, async (v) => { if (v === 'pos' && !posf.value) posf.value = { ...(await api.get('/api/v1/pos/boot')).settings }; }, { immediate: true });
+async function savePos() {
+  busy.value = true;
+  try {
+    posf.value = await api.put('/api/v1/pos/settings', {
+      max_discount_pct: Number(posf.value.max_discount_pct) || 0, price_override: !!posf.value.price_override,
+      require_shift: !!posf.value.require_shift, park_hours: Number(posf.value.park_hours) || 24,
+      receipt_footer: posf.value.receipt_footer || null, layout: posf.value.layout,
+    });
+    toast.success(t('تم الحفظ'));
+  } catch (e) { toast.error(errText(e)); } finally { busy.value = false; }
+}
+
 // ---- inventory settings
 const inv = ref<any>(null);
 watch(tab, async (v) => { if (v === 'inventory' && !inv.value) inv.value = { ...(await api.get('/api/v1/inventory/meta')).settings }; }, { immediate: true });

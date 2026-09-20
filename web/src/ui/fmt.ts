@@ -5,6 +5,8 @@ export function fmtDate(s?: string | null, withTime = false) {
   return new Date(s).toLocaleDateString(dateLocale(), withTime ? { year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' } : { year: 'numeric', month: 'short', day: 'numeric' });
 }
 export function fmtTime(s?: string | null) { return s ? new Date(s).toLocaleTimeString(dateLocale(), { hour: '2-digit', minute: '2-digit' }) : '—'; }
+/** Money without its currency: always two decimals, because a price tag never reads 163.5. */
+export function fmtDec(n: number | string | null | undefined) { return Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 export function fmtNum(n: number | string | null | undefined, digits = 0) { return Number(n || 0).toLocaleString('en-US', { maximumFractionDigits: digits, minimumFractionDigits: 0 }); }
 const CUR_AR: Record<string, string> = { EGP: 'ج.م', SAR: 'ر.س', AED: 'د.إ', KWD: 'د.ك', QAR: 'ر.ق', BHD: 'د.ب', OMR: 'ر.ع', JOD: 'د.أ', USD: '$', EUR: '€' };
 /** Currency as people read it on a price tag: "ج.م" in Arabic, the ISO code in English. */

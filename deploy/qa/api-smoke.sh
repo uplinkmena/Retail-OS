@@ -252,6 +252,89 @@ req e GET "/api/v1/inventory/serials?status=scrapped"; chk '[.items[]|select(.se
 req e GET /api/v1/inventory/stock/$MV; chk '[.levels[]|select(.on_hand|tonumber==1)]|length == 1' "one phone left"
 req m GET "/api/v1/inventory/serials?q=356938035643809"; chk '(.items|length) == 0' "another store never sees these IMEIs"
 
+echo "== till: registers and the drawer"
+req m GET /api/v1/branches; BR=$(j '.branches[0].id')
+req m POST /api/v1/registers "{\"branch_id\":\"$BR\",\"warehouse_id\":\"$WH1\",\"code\":\"K1\",\"name\":\"كاشير ١\"}"; expect "create register" 201; REG1=$(j .id)
+req m POST /api/v1/registers "{\"branch_id\":\"$BR\",\"warehouse_id\":\"$WH1\",\"code\":\"K2\",\"name\":\"كاشير ٢\"}"; expect "create a second register" 201; REG2=$(j .id)
+req m POST /api/v1/registers "{\"branch_id\":\"$BR\",\"code\":\"k1\",\"name\":\"مكرر\"}"; expect "duplicate register code rejected" 409
+req m GET /api/v1/pos/boot; expect "till boots" 200; chk '.registers|length >= 2' "the till sees its registers"
+chk '.layout == "scan"' "the supermarket look opens the scan-first till"
+req m POST /api/v1/products "{\"name\":\"شيبسي كبير\",\"base_unit_id\":\"$PIECE\",\"variants\":[{\"price\":10,\"cost\":6,\"barcodes\":[\"6221031001234\"]}]}"; expect "create a till test product" 201; TV=$(j '.variants[0].id')
+req m POST /api/v1/inventory/adjustments "{\"warehouse_id\":\"$WH1\",\"kind\":\"receive\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":100,\"unit_cost\":6}]}"; expect "stock it up" 201
+req m POST /api/v1/pos/sales "{\"register_id\":\"$REG1\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":1}],\"payments\":[{\"method\":\"cash\",\"amount\":10}]}"; expect "no drawer open, no selling" 409
+req m POST /api/v1/pos/shifts "{\"register_id\":\"$REG1\",\"opening_float\":500}"; expect "open a shift" 201; SH1=$(j .id)
+req m POST /api/v1/pos/shifts "{\"register_id\":\"$REG1\",\"opening_float\":100}"; expect "one open shift per register" 409
+
+echo "== till: selling"
+req m GET "/api/v1/pos/scan?code=6221031001234&register_id=$REG1"; expect "scan a barcode" 200
+chk '.unit_price == 10 and .qty == 1' "the scan carries the price and the quantity"
+chk '.available == 100' "and what is left on the shelf"
+req m GET "/api/v1/pos/scan?code=6221031009999&register_id=$REG1"; expect "an unknown barcode says so" 404
+req m POST /api/v1/pos/price "{\"lines\":[{\"variant_id\":\"$TV\",\"qty\":3}],\"discount_pct\":10}"; expect "price preview" 200
+chk '.total == 27 and .discount_total == 3' "the preview is the same arithmetic the sale uses"
+req m POST /api/v1/pos/sales "{\"register_id\":\"$REG1\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":3}],\"payments\":[{\"method\":\"cash\",\"amount\":50}]}"; expect "sell three for 30, paid with 50" 201
+chk '.total == 30 and .change_given == 20' "change is worked out for the cashier"; INV1=$(j .id); INVCODE=$(j .code)
+req m GET /api/v1/inventory/stock/$TV; chk '[.levels[]|select(.on_hand|tonumber == 97)]|length == 1' "the shelf went down by three"
+req m GET "/api/v1/inventory/moves?variant_id=$TV&reason=sale"; chk '(.items|length) == 1 and (.items[0].qty|tonumber) == -3' "the sale is in the stock ledger"
+req m POST /api/v1/pos/sales "{\"register_id\":\"$REG1\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":1}],\"payments\":[{\"method\":\"cash\",\"amount\":5}]}"; expect "short payment refused" 400
+req m POST /api/v1/pos/sales "{\"register_id\":\"$REG1\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":999}],\"payments\":[{\"method\":\"cash\",\"amount\":9990}]}"; expect "selling more than the shelf holds refused" 409
+
+echo "== till: discounts need a manager past the limit"
+req m PUT /api/v1/pos/settings '{"max_discount_pct":10,"price_override":true,"require_shift":true,"park_hours":24,"receipt_footer":"الاستبدال خلال ١٤ يوم بالفاتورة","layout":"auto"}'; expect "set the discount limit to 10%" 200
+req c POST /api/v1/pos/shifts "{\"register_id\":\"$REG2\",\"opening_float\":200}"; expect "cashier opens their own drawer" 201; SH2=$(j .id)
+req c POST /api/v1/pos/sales "{\"register_id\":\"$REG2\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":2}],\"discount_pct\":5,\"payments\":[{\"method\":\"cash\",\"amount\":19}]}"; expect "cashier may discount inside the limit" 201
+req c POST /api/v1/pos/sales "{\"register_id\":\"$REG2\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":2}],\"discount_pct\":40,\"payments\":[{\"method\":\"cash\",\"amount\":12}]}"; expect "cashier cannot discount past the limit" 403
+req c POST /api/v1/pos/authorize '{"username":"owner","password":"wrong","actions":["pos.discount_override"]}'; expect "a wrong manager password authorises nothing" 401
+req c POST /api/v1/pos/authorize '{"username":"owner","password":"Owner-Pass-2026","actions":["pos.discount_override"]}'; expect "the manager types their password" 200; AUTH=$(j .token)
+req c POST /api/v1/pos/sales "{\"register_id\":\"$REG2\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":2}],\"discount_pct\":40,\"authorization\":\"$AUTH\",\"payments\":[{\"method\":\"cash\",\"amount\":12}]}"; expect "with the manager standing there, it goes through" 201
+chk '.total == 12' "40% off two tens is twelve"
+req c POST /api/v1/pos/sales "{\"register_id\":\"$REG2\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":1,\"unit_price\":1}],\"payments\":[{\"method\":\"cash\",\"amount\":1}]}"; expect "a cashier cannot type over a price" 403
+
+echo "== till: parking, customers and the credit book"
+req c POST /api/v1/pos/park "{\"register_id\":\"$REG2\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":4}],\"label\":\"الست أم محمد\"}"; expect "park a basket" 201; PARK=$(j .id)
+req c GET /api/v1/pos/boot; chk '[.parked[]|select(.park_label == "الست أم محمد")]|length == 1' "the parked basket is waiting"
+req c GET /api/v1/pos/parked/$PARK; chk '.lines|length == 1' "it can be opened again"
+req m GET /api/v1/inventory/stock/$TV; chk '[.levels[]|select((.on_hand|tonumber) == 93)]|length == 1' "parking moved no stock"
+req c POST /api/v1/pos/sales "{\"register_id\":\"$REG2\",\"sale_id\":\"$PARK\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":4}],\"payments\":[{\"method\":\"cash\",\"amount\":40}]}"; expect "finish the parked basket" 201
+req m POST /api/v1/customers '{"name":"الحاج سيد","phone":"01000000077","credit_limit":300,"tags":[],"status":"active"}'; expect "create a customer" 201; CUST=$(j .id)
+req m POST /api/v1/customers '{"name":"مكرر","phone":"01000000077","credit_limit":0,"tags":[],"status":"active"}'; expect "one phone, one customer" 409
+req c POST /api/v1/pos/sales "{\"register_id\":\"$REG2\",\"customer_id\":\"$CUST\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":5}],\"payments\":[{\"method\":\"credit\",\"amount\":50}]}"; expect "a cashier cannot sell on credit" 403
+req m POST /api/v1/pos/sales "{\"register_id\":\"$REG1\",\"customer_id\":\"$CUST\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":5}],\"payments\":[{\"method\":\"cash\",\"amount\":20},{\"method\":\"credit\",\"amount\":30}]}"; expect "half cash, half on the account" 201
+chk '.credit_total == 30' "thirty went on his account"
+req m GET /api/v1/customers/$CUST; chk '.customer.balance == "30.00"' "his balance says so"
+chk '[.ledger[]|select(.kind == "sale")]|length == 1' "and the credit book has the entry"
+req m POST /api/v1/pos/sales "{\"register_id\":\"$REG1\",\"customer_id\":\"$CUST\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":40}],\"payments\":[{\"method\":\"credit\",\"amount\":400}]}"; expect "the credit limit holds" 409
+req m POST /api/v1/customers/$CUST/payments '{"amount":30,"method":"cash","note":"سدد"}'; expect "collect what he owes" 201
+chk '.balance == 0' "the account is clear"
+req m POST /api/v1/customers/$CUST/payments '{"amount":10,"method":"cash"}'; expect "cannot collect more than is owed" 400
+
+echo "== till: returns and voids"
+req m GET "/api/v1/pos/sales/lookup?code=$INVCODE"; expect "find the sale to return against" 200; RLINE=$(j '.lines[0].id')
+req c POST /api/v1/pos/returns "{\"register_id\":\"$REG2\",\"original_sale_id\":\"$INV1\",\"lines\":[{\"line_id\":\"$RLINE\",\"qty\":1}],\"refunds\":[{\"method\":\"cash\",\"amount\":10}]}"; expect "a cashier cannot take returns" 403
+req m POST /api/v1/pos/returns "{\"register_id\":\"$REG1\",\"original_sale_id\":\"$INV1\",\"lines\":[{\"line_id\":\"$RLINE\",\"qty\":1}],\"refunds\":[{\"method\":\"cash\",\"amount\":10}]}"; expect "take one back" 201
+chk '.code | test("^RET-")' "it gets its own return number"
+req m POST /api/v1/pos/returns "{\"register_id\":\"$REG1\",\"original_sale_id\":\"$INV1\",\"lines\":[{\"line_id\":\"$RLINE\",\"qty\":1}],\"refunds\":[{\"method\":\"cash\",\"amount\":99}]}"; expect "the refund has to match what came back" 400
+req m POST /api/v1/pos/sales/$INV1/void "{\"register_id\":\"$REG1\",\"reason\":\"محاولة إلغاء بعد مرتجع\"}"; expect "a sale with a return on it cannot be voided" 409
+req m POST /api/v1/pos/sales "{\"register_id\":\"$REG1\",\"lines\":[{\"variant_id\":\"$TV\",\"qty\":2}],\"payments\":[{\"method\":\"cash\",\"amount\":20}]}"; expect "another sale to cancel" 201; INV2=$(j .id)
+req c POST /api/v1/pos/sales/$INV2/void "{\"register_id\":\"$REG2\",\"reason\":\"اتسجلت بالغلط\"}"; expect "a cashier cannot void" 403
+req m POST /api/v1/pos/sales/$INV2/void "{\"register_id\":\"$REG1\",\"reason\":\"اتسجلت بالغلط\"}"; expect "the owner voids it" 200
+req m GET /api/v1/sales/$INV2; chk '.sale.status == "voided"' "and it reads as cancelled"
+req m GET /api/v1/pos/sales/$INV1/receipt; expect "the receipt data" 200
+chk '.store.name != null and (.lines|length) >= 1 and .footer == "الاستبدال خلال ١٤ يوم بالفاتورة"' "the receipt carries the store, the lines and the footer line"
+
+echo "== till: closing the drawer"
+req m GET /api/v1/pos/shifts/$SH1; expect "the shift so far" 200
+chk '.totals.expected_cash != null' "the drawer says what it should hold"
+req m POST /api/v1/pos/shifts/$SH1/movements '{"kind":"expense","amount":25,"reason":"مياه للفرع"}'; expect "take money out for an expense" 201
+req m POST /api/v1/pos/shifts/$SH1/movements '{"kind":"out","amount":999999,"reason":"محاولة"}'; expect "cannot take out more than the drawer holds" 409
+req m GET /api/v1/pos/shifts/$SH1; EXPECTED=$(j .totals.expected_cash)
+req m POST /api/v1/pos/shifts/$SH1/close "{\"counted_cash\":$EXPECTED}"; expect "count the drawer and close" 200
+chk '(.variance|tonumber) == 0' "counted what was expected, so no difference"
+req m POST /api/v1/pos/shifts/$SH1/close "{\"counted_cash\":10}"; expect "a closed drawer stays closed" 409
+req c GET /api/v1/pos/shifts/$SH1; expect "a cashier cannot read someone else's drawer" 403
+req m GET "/api/v1/sales?limit=5"; expect "the sales list" 200; chk '.total >= 5' "every invoice is listed"
+req s GET /api/v1/pos/boot; expect "the barber's till boots as well" 200; chk '(.registers|length) == 0' "but it has no register set up yet"
+
 echo "== platform controls"
 req p POST /api/v1/platform/tenants/$MKT/status '{"status":"suspended","reason":"QA suspend test"}'; expect "platform suspends store" 200
 req m GET /api/v1/me; expect "suspended store staff blocked" 403

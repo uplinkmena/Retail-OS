@@ -34,8 +34,23 @@ export async function overviewRoutes(app: FastifyInstance) {
         { key: 'modules', done: !!store.settings?.modules_reviewed, to: '/modules', perm: 'modules.manage' },
       ].filter((x) => !x.perm || can(req, x.perm as any));
       const tpl = templateByCode(t.template);
+      // what the shop did today, in the store's own timezone — the first thing an owner opens the app for
+      const today = t.modules.has('pos') && (can(req, 'report.view') || can(req, 'pos.sell'))
+        ? await row<any>(c, `
+            SELECT coalesce(sum(total) FILTER (WHERE kind='sale'), 0) AS sales,
+                   count(*) FILTER (WHERE kind='sale') AS invoices,
+                   coalesce(sum(total) FILTER (WHERE kind='return'), 0) AS returns,
+                   coalesce(sum(credit_total) FILTER (WHERE kind='sale'), 0) AS credit
+                   ${can(req, 'product.cost') ? `, coalesce(sum(total - tax_total - cost_total) FILTER (WHERE kind='sale'), 0) AS profit` : ''}
+              FROM sales
+             WHERE tenant_id=$1 AND status='completed'
+               AND completed_at >= date_trunc('day', now() AT TIME ZONE $2) AT TIME ZONE $2`, [t.id, t.timezone || 'Africa/Cairo'])
+        : null;
+      const openShifts = t.modules.has('cash_register') && can(req, 'cash.view_all')
+        ? (await row<any>(c, `SELECT count(*)::int AS n FROM shifts WHERE tenant_id=$1 AND status='open'`, [t.id]))!.n : null;
       return {
         store: { name: store.name, template: t.template, template_name: tpl?.ar, look: lookByKey(store.branding?.look).ar },
+        today: today ? { ...today, invoices: Number(today.invoices), open_shifts: openShifts } : null,
         setup,
         counts: { ...counts, modules_enabled: enabled.length, modules_ready: enabled.filter((m) => m.since <= BUILT_MILESTONE).length },
         upcoming: Array.from(upcoming.entries()).sort((a, b) => a[0] - b[0]).map(([milestone, modules]) => ({ milestone, modules })),

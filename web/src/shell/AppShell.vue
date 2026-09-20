@@ -63,6 +63,12 @@ const groups = computed(() => [
     { to: '/catalog', label: t('التصنيفات والوحدات'), icon: 'layers', perm: 'product.view' },
     { to: '/labels', label: t('الملصقات والأسعار'), icon: 'barcode', perm: 'product.view', mod: 'labels' },
   ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
+  { label: t('البيع'), items: [
+    { to: '/pos', label: t('الكاشير'), icon: 'cash', perm: 'pos.sell', mod: 'pos' },
+    { to: '/sales', label: t('الفواتير'), icon: 'receipt', perm: 'pos.reprint', mod: 'pos' },
+    { to: '/shifts', label: t('الورديات والخزنة'), icon: 'wallet', perm: 'cash.shift', mod: 'cash_register' },
+    { to: '/customers', label: t('العملاء'), icon: 'users', perm: 'customer.view', mod: 'crm' },
+  ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
   { label: t('المخزون'), items: [
     { to: '/stock', label: t('الأرصدة'), icon: 'box', perm: 'inventory.view', mod: 'inventory' },
     { to: '/stock/adjustments', label: t('التسويات'), icon: 'layers', perm: 'inventory.view', mod: 'inventory' },
@@ -92,6 +98,7 @@ const commands = computed(() => [
   { label: t('انتقال'), items: groups.value.flatMap((g) => g.items).map((i) => ({ id: i.to, label: i.label, icon: i.icon, action: () => router.push(i.to) })) },
   { label: t('إجراءات'), items: [
     ...(can('product.manage') ? [{ id: 'new-product', label: t('إضافة صنف'), icon: 'plus', action: () => router.push('/products/new') }] : []),
+    ...(can('pos.sell') && hasModule('pos') ? [{ id: 'sell', label: t('افتح الكاشير'), icon: 'cash', action: () => router.push('/pos') }] : []),
     ...(can('inventory.adjust') && hasModule('inventory') ? [{ id: 'receive', label: t('استلام بضاعة'), icon: 'download', action: () => router.push({ path: '/stock/adjustments/new', query: { kind: 'receive' } }) }] : []),
     ...(can('inventory.count') && hasModule('inventory') ? [{ id: 'new-count', label: t('جرد جديد'), icon: 'clock', action: () => router.push('/stock/counts') }] : []),
     ...(can('user.manage') ? [{ id: 'new-staff', label: t('إضافة موظف'), icon: 'plus', action: () => router.push({ path: '/staff', query: { new: '1' } }) }] : []),

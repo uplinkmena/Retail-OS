@@ -25,6 +25,14 @@
       </div>
     </section>
 
+    <div v-if="data?.today" class="grid auto-4">
+      <UiStat :label="$t('مبيعات النهاردة')" :value="fmtMoney(data.today.sales, currency)" :hint="$t('{0} فاتورة', [data.today.invoices])" :loading="loading" to="/sales" tone="primary" />
+      <UiStat v-if="data.today.profit !== undefined" :label="$t('مجمل ربح النهاردة')" :value="fmtMoney(data.today.profit, currency)" :hint="$t('بعد تكلفة البضاعة والضريبة')" :loading="loading" />
+      <UiStat v-if="Number(data.today.returns) > 0" :label="$t('مرتجعات النهاردة')" :value="fmtMoney(data.today.returns, currency)" :loading="loading" tone="warning" />
+      <UiStat v-if="Number(data.today.credit) > 0" :label="$t('اتباع آجل النهاردة')" :value="fmtMoney(data.today.credit, currency)" :loading="loading" to="/customers" />
+      <UiStat v-if="data.today.open_shifts !== null && data.today.open_shifts > 0" :label="$t('ورديات مفتوحة')" :value="data.today.open_shifts" :loading="loading" to="/shifts" tone="warning" />
+    </div>
+
     <div class="grid auto-4">
       <UiStat :label="$t('الفروع')" :value="data?.counts.branches" :loading="loading" to="/branches" />
       <UiStat :label="$t('المخازن')" :value="data?.counts.warehouses" :loading="loading" to="/branches" />
@@ -58,11 +66,14 @@
 </template>
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
-import { UiStat, UiSkeleton, UiIcon, UiButton, UiError, fmtRel } from '../../ui';
+import { UiStat, UiSkeleton, UiIcon, UiButton, UiError, fmtRel, fmtMoney } from '../../ui';
 import { api } from '../../api';
 import { me, can } from '../session';
+
 import { t } from '../../i18n';
 import { actionLabel } from '../labels';
+
+const currency = computed(() => me.value?.tenant.currency || 'EGP');
 
 const data = ref<any>(null); const loading = ref(true); const error = ref<any>(null);
 const setup = computed<any[]>(() => data.value?.setup || []);

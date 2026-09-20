@@ -1,4 +1,4 @@
-import { t } from '../i18n';
+import { t, locale } from '../i18n';
 
 /** Human labels for audit actions (the raw key is shown when a new action has no label yet). */
 const ACTIONS: Record<string, string> = {
@@ -64,6 +64,23 @@ const ACTIONS: Record<string, string> = {
   'stock.reservation_released': 'فك حجز',
   'stock.reorder_set': 'تعديل حد الطلب',
   'inventory.settings_updated': 'تعديل إعدادات المخزون',
+  'sale.completed': 'فاتورة بيع',
+  'sale.voided': 'إلغاء فاتورة',
+  'sale.returned': 'مرتجع',
+  'sale.park_dropped': 'حذف فاتورة معلّقة',
+  'shift.opened': 'فتح وردية',
+  'shift.closed': 'تقفيل وردية',
+  'cash.movement': 'حركة خزنة',
+  'pos.authorized': 'موافقة مدير على الكاشير',
+  'pos.authorize_failed': 'محاولة موافقة فاشلة',
+  'pos.settings_updated': 'تعديل إعدادات الكاشير',
+  'register.created': 'إضافة نقطة بيع',
+  'register.updated': 'تعديل نقطة بيع',
+  'customer.created': 'إضافة عميل',
+  'customer.updated': 'تعديل عميل',
+  'customer.payment': 'تحصيل من عميل',
+  'customer.balance_adjusted': 'تسوية حساب عميل',
+  'customer.exported': 'تصدير العملاء',
 };
 export function actionLabel(a: string) { return ACTIONS[a] ? t(ACTIONS[a]) : a; }
 export const ACTION_OPTIONS = Object.entries(ACTIONS).map(([value, label]) => ({ value, label: t(label) }));
@@ -73,7 +90,10 @@ const REASONS: Record<string, string> = {
 };
 export function reasonLabel(r?: string | null) { return r ? (REASONS[r] ? t(REASONS[r]) : r) : ''; }
 
-export const LOOK_NAMES: Record<string, string> = { wardiya: t('الوردية'), raff: t('الرف'), souq: t('السوق') };
+/** The looks are product names, so English transliterates them — «الوردية» the look is not «الوردية» the shift. */
+export const LOOK_NAMES: Record<string, string> = locale.value === 'en'
+  ? { wardiya: 'Wardiya', raff: 'Raff', souq: 'Souq' }
+  : { wardiya: 'الوردية', raff: 'الرف', souq: 'السوق' };
 
 /* ---------- inventory (M3) ---------- */
 /** Why a quantity moved — the word the ledger and every document show. */
@@ -96,12 +116,22 @@ export const ADJUST_KIND_LIST: { value: string; label: string; hint: string; dir
 ];
 export const ADJUST_KINDS: Record<string, string> = Object.fromEntries(ADJUST_KIND_LIST.map((k) => [k.value, k.label]));
 export const SERIAL_STATUS: Record<string, string> = {
-  in_stock: t('في المخزن'), reserved: t('محجوز'), in_transit: t('في الطريق'), sold: t('مباع'), returned: t('مرتجع'), scrapped: t('خارج الخدمة'),
+  in_stock: t('في المخزن'), reserved: t('محجوز'), in_transit: t('في الطريق'), sold: t('مباع'), returned: t('راجع'), scrapped: t('خارج الخدمة'),
 };
 export const DOC_STATUS: Record<string, string> = {
   draft: t('مسودة'), pending: t('مستني موافقة'), posted: t('مسجّل'), rejected: t('مرفوض'), cancelled: t('ملغي'),
   sent: t('في الطريق'), received: t('وصل'), open: t('مفتوح'),
+  completed: t('مكتملة'), parked: t('معلّقة'), voided: t('ملغية'), closed: t('مقفولة'),
 };
 export const DOC_TONE: Record<string, string> = {
   draft: 'neutral', pending: 'warning', posted: 'success', rejected: 'danger', cancelled: 'neutral', sent: 'warning', received: 'success', open: 'primary',
+  completed: 'success', parked: 'warning', voided: 'danger', closed: 'neutral',
+};
+
+/** Payment methods, as the receipt and the reports name them. */
+export const PAY_METHODS: Record<string, string> = {
+  cash: t('كاش'), card: t('كارت'), wallet: t('محفظة'), transfer: t('تحويل'), credit: t('آجل'),
+};
+export const CASH_MOVES: Record<string, string> = {
+  in: t('دخول فلوس'), out: t('خروج فلوس'), expense: t('مصروف'), drop: t('توريد للخزنة'),
 };

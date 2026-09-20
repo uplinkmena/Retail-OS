@@ -1,0 +1,142 @@
+<template>
+  <div class="pos-body scan">
+    <main class="scan-main">
+      <label class="scan-bar" :for="'pos-scan'">
+        <UiIcon name="barcode" :size="24" />
+        <input id="pos-scan" ref="box" data-pos-scan type="text" v-model="code" :placeholder="$t('امسح الباركود أو اكتب اسم الصنف أو كوده')" autocomplete="off" @keydown.enter.prevent="fire" />
+        <kbd class="pos-kbd">F2</kbd>
+      </label>
+
+      <p v-if="lastAdded" class="scan-added"><UiIcon name="check" :size="16" />{{ $t('اتضاف: {0}', [lastAdded.name]) }}</p>
+
+      <div v-if="results.length" class="scan-hits">
+        <button v-for="r in results.slice(0, 6)" :key="r.variant_id" type="button" class="scan-hit" @click="$emit('add', r, 1)">
+          <span class="grow">{{ r.name }}<span v-if="r.variant_name" class="t-2"> — {{ r.variant_name }}</span></span>
+          <span class="caption t-3">{{ $t('متاح {0}', [fmtNum(r.available, 3)]) }}</span>
+          <span class="num">{{ fmtMoney(r.price, currency) }}</span>
+        </button>
+      </div>
+
+      <div class="scan-table" role="table">
+        <div class="scan-row head" role="row">
+          <span>#</span><span>{{ $t('الصنف') }}</span><span>{{ $t('الكمية') }}</span><span>{{ $t('سعر الوحدة') }}</span><span>{{ $t('الإجمالي') }}</span><span></span>
+        </div>
+        <div v-if="!cart.lines.length" class="scan-empty">
+          <UiEmpty icon="cart" :title="$t('السلة فاضية')" :text="$t('امسح أول صنف، أو اكتب اسمه في الخانة فوق.')" />
+        </div>
+        <div v-for="(b, i) in totals.lines" :key="b.line.variant_id + i" class="scan-row" :class="{ on: cart.selected === i }" role="row" @click="$emit('select', i)">
+          <span class="num t-3 sm">{{ i + 1 }}</span>
+          <span class="scan-name">
+            <ProductThumb :src="b.line.thumb" :name="b.line.name" size="sm" />
+            <span class="stack" style="gap:0;min-width:0">
+              <strong class="sm truncate">{{ b.line.name }}</strong>
+              <span class="caption t-3">
+                <template v-if="b.line.serials.length"><span class="mono ltr">{{ b.line.serials.join('، ') }}</span></template>
+                <template v-else-if="b.discount">{{ $t('خصم {0}', [fmtMoney(b.discount, currency)]) }}</template>
+                <template v-else>{{ b.line.unit_label }}</template>
+              </span>
+            </span>
+          </span>
+          <span v-if="cart.selected === i" class="scan-qty">
+            <button type="button" :aria-label="$t('إنقاص الكمية')" @click.stop="$emit('qty', { i, qty: b.line.qty - 1 })">−</button>
+            <input class="num" type="number" min="0" :step="b.line.allows_decimal ? '0.001' : '1'" :value="b.line.qty" @click.stop @change="$emit('qty', { i, qty: Number(($event.target as HTMLInputElement).value) })" />
+            <button type="button" :aria-label="$t('زيادة الكمية')" @click.stop="$emit('qty', { i, qty: b.line.qty + 1 })">+</button>
+          </span>
+          <span v-else class="sm"><span class="num">{{ fmtNum(b.line.qty, 3) }}</span> <span class="caption t-3">{{ b.line.unit_label }}</span></span>
+          <span class="num t-2">{{ fmtDec(b.line.unit_price) }}</span>
+          <span class="num scan-total">{{ fmtDec(b.total) }}</span>
+          <button type="button" class="scan-x" :aria-label="$t('حذف السطر')" @click.stop="$emit('remove', i)"><UiIcon name="close" :size="14" /></button>
+        </div>
+      </div>
+    </main>
+
+    <aside class="pos-pay">
+      <button type="button" class="pay-customer" @click="$emit('customer')">
+        <span class="pay-avatar">{{ (cart.customer?.name || '؟').charAt(0) }}</span>
+        <span class="grow stack" style="gap:1px;text-align:start">
+          <strong class="sm">{{ cart.customer?.name || $t('عميل عابر') }}</strong>
+          <span class="caption t-3 mono ltr">{{ cart.customer?.phone || '—' }}</span>
+        </span>
+        <span v-if="Number(cart.customer?.balance) > 0" class="caption t-bad">{{ fmtMoney(cart.customer.balance, currency) }}</span>
+        <kbd class="pos-kbd">F4</kbd>
+      </button>
+
+      <div class="pay-due">
+        <span class="caption t-3">{{ $t('المطلوب') }}</span>
+        <span class="pay-amount"><span class="num">{{ fmtDec(totals.total) }}</span> <span class="pay-cur">{{ currencyLabel(currency) }}</span></span>
+      </div>
+
+      <div class="pay-sum">
+        <span><span class="t-3">{{ $t('السطور') }}</span><span class="num">{{ totals.count }}</span></span>
+        <span><span class="t-3">{{ $t('المجموع') }}</span><span class="num">{{ fmtDec(totals.subtotal + totals.tax_total + totals.discount_total) }}</span></span>
+        <span v-if="boot.tax.enabled"><span class="t-3">{{ $t('الضريبة') }}</span><span class="num">{{ fmtDec(totals.tax_total) }}</span></span>
+        <span v-if="totals.discount_total"><span class="t-3">{{ $t('الخصم') }}</span><span class="num t-ok">−{{ fmtDec(totals.discount_total) }}</span></span>
+      </div>
+
+      <div class="pay-keys">
+        <button v-for="k in methods" :key="k.method" type="button" class="pay-key" :class="{ on: active === k.method }" @click="$emit('pay', k.method)">
+          <span>{{ k.label }}</span><kbd class="pos-kbd">{{ k.key }}</kbd>
+        </button>
+        <button type="button" class="pay-key" @click="$emit('discount')"><span>{{ $t('خصم') }}</span><kbd class="pos-kbd">F6</kbd></button>
+        <button type="button" class="pay-key" @click="$emit('park')"><span>{{ $t('تعليق') }}</span><kbd class="pos-kbd">F7</kbd></button>
+      </div>
+
+      <div v-if="cart.payments.length" class="pay-rows">
+        <label v-for="(p, i) in cart.payments" :key="i" class="pay-row">
+          <span class="caption t-3">{{ methodLabel(p.method) }}</span>
+          <input class="ui-control num" type="number" min="0" step="0.25" :value="p.amount" @input="$emit('amount', { i, amount: Number(($event.target as HTMLInputElement).value) })" />
+        </label>
+      </div>
+
+      <div class="pay-change">
+        <span class="caption t-3">{{ remaining > 0 ? $t('الناقص') : $t('الباقي للعميل') }}</span>
+        <strong class="num" :class="remaining > 0 ? 't-bad' : 't-ok'">{{ fmtDec(remaining > 0 ? remaining : change) }}</strong>
+      </div>
+
+      <div class="grow"></div>
+      <UiButton variant="primary" block :loading="busy" :disabled="!cart.lines.length" @click="$emit('complete')">
+        {{ $t('إنهاء البيع') }} <kbd class="pos-kbd">Enter</kbd>
+      </UiButton>
+      <UiButton variant="ghost" block :disabled="!cart.lines.length" @click="$emit('clear')">{{ $t('إلغاء الفاتورة') }}</UiButton>
+    </aside>
+  </div>
+</template>
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import ProductThumb from '../components/ProductThumb.vue';
+import { UiButton, UiIcon, UiEmpty, fmtMoney, fmtNum, fmtDec, currencyLabel } from '../../ui';
+import { t } from '../../i18n';
+
+const props = defineProps<{ cart: any; totals: any; paid: number; remaining: number; change: number; boot: any; currency: string; results: any[]; searching: boolean; categories: any[]; busy: boolean; lastAdded: any }>();
+const emit = defineEmits(['scan', 'search', 'add', 'select', 'qty', 'remove', 'pay', 'amount', 'customer', 'discount', 'park', 'complete', 'clear']);
+const code = ref(''); const box = ref<HTMLInputElement | null>(null);
+const methods = [
+  { method: 'cash', label: t('كاش'), key: 'F8' }, { method: 'card', label: t('كارت'), key: 'F9' },
+  { method: 'wallet', label: t('محفظة'), key: 'F10' }, { method: 'credit', label: t('آجل'), key: 'F11' },
+];
+const active = computed(() => props.cart.payments[0]?.method);
+const methodLabel = (m: string) => methods.find((x) => x.method === m)?.label || m;
+function fire() { emit('scan', code.value); code.value = ''; }
+</script>
+<style>
+.pos-pay{width:440px;flex:none;display:flex;flex-direction:column;gap:14px;padding:16px;background:var(--tile);border-inline-start:1px solid var(--line)}
+.scan-bar{height:60px;flex:none;display:flex;align-items:center;gap:12px;padding:0 16px;background:var(--tile);border:2px solid var(--brand);border-radius:var(--r-2);color:var(--brand-text)}
+.scan-bar input{flex:1;min-width:0;border:0;outline:none;background:transparent;color:var(--ink);font-size:17px;font-family:inherit}
+.scan-added{display:flex;align-items:center;gap:8px;color:var(--ok);font-size:var(--fs-sm)}
+.scan-hits{display:flex;flex-direction:column;gap:4px;padding:8px;background:var(--tile);border:1px solid var(--line);border-radius:var(--r-2)}
+.scan-hit{display:flex;align-items:center;gap:12px;padding:8px 10px;border-radius:var(--r-1);color:var(--ink);text-align:start}
+.scan-hit:hover{background:var(--tile-2)}
+.scan-table{display:flex;flex-direction:column}
+.scan-row{display:grid;grid-template-columns:36px minmax(0,1fr) 150px 110px 110px 28px;align-items:center;gap:10px;min-height:56px;padding:0 10px;border-radius:var(--r-2);border-bottom:1px solid var(--line);cursor:pointer}
+.scan-row.head{min-height:34px;font-size:var(--fs-caption);color:var(--ink-3);border-radius:0;cursor:default}
+.scan-row.on{background:var(--brand-soft);border-bottom-color:transparent}
+.scan-name{display:flex;align-items:center;gap:10px;min-width:0}
+.scan-total{font-size:15px;font-weight:700}
+.scan-qty{display:flex;align-items:center;gap:6px}
+.scan-qty button{width:30px;height:30px;border:1px solid var(--line-strong);border-radius:var(--r-1);background:var(--tile);color:var(--ink);font-size:16px}
+.scan-qty input{width:64px;height:30px;text-align:center;border:1.5px solid var(--brand);border-radius:var(--r-1);background:var(--ground);color:var(--ink)}
+.scan-x{color:var(--ink-3)}
+.scan-x:hover{color:var(--bad)}
+.scan-empty{padding:32px 0}
+@media (max-width:1100px){.pos-pay{width:360px}.scan-row{grid-template-columns:28px minmax(0,1fr) 120px 90px 90px 24px}}
+</style>
