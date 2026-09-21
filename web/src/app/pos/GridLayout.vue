@@ -68,7 +68,10 @@
       <div class="grid-totals">
         <div class="row between sm"><span class="t-3">{{ $t('المجموع') }}</span><span class="num">{{ fmtDec(totals.subtotal + totals.tax_total + totals.discount_total) }}</span></div>
         <div v-if="ownDiscount" class="row between sm t-ok"><span>{{ $t('الخصم') }}</span><span class="num">−{{ fmtDec(ownDiscount) }}</span></div>
+        <div v-for="p in promos" :key="p.id" class="row between sm t-ok"><span>{{ p.text }}</span><span class="num">−{{ fmtDec(p.amount) }}</span></div>
         <div v-if="allowance" class="row between sm t-ok"><span>{{ allowance.text }}</span><span class="num">−{{ fmtDec(allowance.total) }}</span></div>
+        <div v-if="priceList" class="row between sm"><span class="t-3">{{ $t('قائمة الأسعار') }}</span><span>{{ priceList.name }}</span></div>
+        <div v-if="cart.pricing" class="row between sm t-3"><span>{{ $t('بيراجع العروض…') }}</span></div>
         <div v-if="boot.tax.enabled" class="row between sm"><span class="t-3">{{ $t('الضريبة') }}</span><span class="num">{{ fmtDec(totals.tax_total) }}</span></div>
         <div class="row between grid-grand"><strong>{{ $t('الإجمالي') }}</strong><strong class="num">{{ fmtDec(totals.total) }}</strong></div>
       </div>
@@ -108,9 +111,14 @@ import { t } from '../../i18n';
 
 const props = defineProps<{ cart: any; totals: any; paid: number; remaining: number; change: number; boot: any; currency: string; results: any[]; searching: boolean; categories: any[]; busy: boolean; lastAdded: any }>();
 const emit = defineEmits(['scan', 'search', 'add', 'select', 'qty', 'remove', 'pay', 'amount', 'customer', 'discount', 'offer', 'park', 'complete', 'clear']);
-// the allowance is already folded into discount_total, so the cashier's own discount is what is left of it
+// what the shop's own rules took — an automatic offer, a tier, a coupon, points — is already folded into
+// discount_total, so the cashier's own discount is whatever is left of it
 const allowance = computed(() => props.cart.offer?.allowance || null);
-const ownDiscount = computed(() => Math.round((props.totals.discount_total - (allowance.value?.total || 0)) * 100) / 100);
+const quote = computed(() => props.cart.quote || null);
+const promos = computed<any[]>(() => quote.value?.promotions || []);
+const priceList = computed(() => quote.value?.price_list || null);
+const shopCut = computed(() => (allowance.value?.total || 0) + (quote.value?.promotions_total || 0));
+const ownDiscount = computed(() => Math.round((props.totals.discount_total - shopCut.value) * 100) / 100);
 const q = ref(''); const cat = ref<string | null>(null);
 const methods = [
   { method: 'cash', label: t('كاش') }, { method: 'card', label: t('كارت') },

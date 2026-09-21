@@ -58,7 +58,7 @@
           <span>{{ $t('الإجمالي') }}</span>
           <span class="touch-total-num"><span class="num">{{ fmtDec(totals.total) }}</span> <span class="touch-cur">{{ currencyLabel(currency) }}</span></span>
         </span>
-        <span v-if="totals.discount_total" class="caption touch-saved">{{ $t('وفّر {0}', [fmtMoney(totals.discount_total, currency)]) }}<template v-if="allowance"> · {{ allowance.text }}</template></span>
+        <span v-if="totals.discount_total" class="caption touch-saved">{{ $t('وفّر {0}', [fmtMoney(totals.discount_total, currency)]) }}<template v-for="p in promos" :key="p.id"> · {{ p.text }}</template><template v-if="allowance"> · {{ allowance.text }}</template></span>
       </div>
 
       <div class="touch-methods">
@@ -94,9 +94,14 @@ import { t } from '../../i18n';
 
 const props = defineProps<{ cart: any; totals: any; paid: number; remaining: number; change: number; boot: any; currency: string; results: any[]; searching: boolean; categories: any[]; busy: boolean; lastAdded: any }>();
 const emit = defineEmits(['scan', 'search', 'add', 'select', 'qty', 'remove', 'pay', 'amount', 'customer', 'discount', 'offer', 'park', 'complete', 'clear']);
-// the allowance is already folded into discount_total, so the cashier's own discount is what is left of it
+// what the shop's own rules took — an automatic offer, a tier, a coupon, points — is already folded into
+// discount_total, so the cashier's own discount is whatever is left of it
 const allowance = computed(() => props.cart.offer?.allowance || null);
-const ownDiscount = computed(() => Math.round((props.totals.discount_total - (allowance.value?.total || 0)) * 100) / 100);
+const quote = computed(() => props.cart.quote || null);
+const promos = computed<any[]>(() => quote.value?.promotions || []);
+const priceList = computed(() => quote.value?.price_list || null);
+const shopCut = computed(() => (allowance.value?.total || 0) + (quote.value?.promotions_total || 0));
+const ownDiscount = computed(() => Math.round((props.totals.discount_total - shopCut.value) * 100) / 100);
 const q = ref(''); const cat = ref<string | null>(null);
 const methods = [
   { method: 'cash', label: t('كاش') }, { method: 'card', label: t('كارت') },

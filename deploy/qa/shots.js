@@ -1,4 +1,4 @@
-// Visual QA (M1–M7) against a THROWAWAY instance: seeds three stores (one per look) through the API, then screenshots
+// Visual QA (M1–M8) against a THROWAWAY instance: seeds three stores (one per look) through the API, then screenshots
 // the platform console and each store's back office at desktop and phone widths, collecting console errors and overflow.
 // docker run --rm --network retail-qa -e BASE=http://retail-qa:3000 -e QA_EMAIL=… -e QA_PASSWORD=… \
 //   -v $PWD/deploy/qa:/qa:ro -v $PWD/qa-shots:/out --entrypoint node zenika/alpine-chrome:with-puppeteer /qa/shots.js
@@ -96,6 +96,7 @@ async function seed() {
     s.till = await seedTill(o, s, made);
     s.orders = await seedOrders(o, s, made);
     s.loyalty = await seedFeedback(o, s, made);
+    s.supply = await seedSupply(o, s, made);
   }
   return stores;
 }
@@ -274,6 +275,108 @@ async function seedOrders(o, s, products) {
 }
 
 /** Real stock behind the screens: goods received, a shortage, lots with dates, a transfer on the way and an open count. */
+/**
+ * The other side of the counter: suppliers with a balance that adds up, purchase orders in every state the
+ * board can show, a wholesale list with a shop on it, a rep's round, and offers that come off a basket on
+ * their own. Seeded last, so the offers are live by the time the till screenshots are taken.
+ */
+async function seedSupply(o, s, products) {
+  const meta = await api(o, 'GET', '/api/v1/inventory/meta').catch(() => null);
+  if (!meta || !meta.warehouses.length) return null;
+  for (const m of ['suppliers', 'purchasing', 'wholesale', 'representatives']) {
+    await api(o, 'PUT', `/api/v1/modules/${m}`, { enabled: true }).catch(() => undefined);
+  }
+  if (!(await api(o, 'GET', '/api/v1/suppliers').catch(() => null))) return null;
+  const wh = meta.warehouses[0].id;
+  const branches = await api(o, 'GET', '/api/v1/branches');
+  const branch = branches.branches[0];
+  const cost = (p, f = 0.74) => Math.round(Number(p.variants[0].price) * f * 100) / 100;
+
+  const nile = await api(o, 'POST', '/api/v1/suppliers', {
+    name: 'شركة النيل للتوزيع', phone: '01099001122', contact_name: 'محمود عبد الله', address: 'المنطقة الصناعية، العبور',
+    terms: 'credit', credit_days: 30, credit_limit: 50000, lead_time_days: 2, min_order: 2000, tags: ['جملة'], status: 'active',
+  });
+  await api(o, 'POST', `/api/v1/suppliers/${nile.id}/reps`, { name: 'محمود المندوب', phone: '01099001133', title: 'مندوب مبيعات', is_primary: true });
+  await api(o, 'POST', `/api/v1/suppliers/${nile.id}/reps`, { name: 'سامي حسن', phone: '01099001144', title: 'محاسب' });
+  await api(o, 'POST', `/api/v1/suppliers/${nile.id}/entries`, { kind: 'opening', amount: 1200, note: 'رصيد أول المدة' });
+  const local = await api(o, 'POST', '/api/v1/suppliers', {
+    name: 'مورد البلد', phone: '01055667788', contact_name: 'عم رجب', terms: 'cash', credit_days: 0, lead_time_days: 1, min_order: 0, tags: [], status: 'active',
+  });
+
+  // what we normally take from each of them, so "order what is missing" has an answer
+  await api(o, 'PUT', `/api/v1/suppliers/${nile.id}/items`, {
+    items: products.slice(0, 3).map((p, i) => ({ variant_id: p.variants[0].id, supplier_sku: `NL-${100 + i}`, cost: cost(p), pack_size: 12, lead_time_days: 2, is_preferred: true })),
+  });
+  await api(o, 'PUT', `/api/v1/suppliers/${local.id}/items`, {
+    items: products.slice(3, 5).map((p, i) => ({ variant_id: p.variants[0].id, supplier_sku: `BL-${i + 1}`, cost: cost(p, 0.8), pack_size: 1, is_preferred: true })),
+  });
+
+  const poLines = (from, to, qty) => products.slice(from, to).map((p, i) => ({ variant_id: p.variants[0].id, qty: qty[i] ?? 10, unit_cost: cost(p) }));
+  const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+
+  // one still being written
+  const draft = await api(o, 'POST', '/api/v1/purchase-orders', {
+    supplier_id: local.id, warehouse_id: wh, expected_on: day(5), note: 'الكمية الأسبوعية', lines: poLines(3, 5, [20, 12]),
+  });
+  // one waiting for the supplier to answer — the link the supplier opens is the one screenshotted
+  const waiting = await api(o, 'POST', '/api/v1/purchase-orders', {
+    supplier_id: nile.id, warehouse_id: wh, expected_on: day(2), note: 'محتاجينها الصبح', lines: poLines(0, 3, [60, 40, 24]),
+  });
+  const sent = await api(o, 'POST', `/api/v1/purchase-orders/${waiting.order.id}/send`, {});
+  // and one they answered, that then turned up short
+  const arriving = await api(o, 'POST', '/api/v1/purchase-orders', {
+    supplier_id: nile.id, warehouse_id: wh, expected_on: day(-1), note: 'طلب الأسبوع اللي فات', lines: poLines(0, 2, [30, 24]),
+  });
+  const link2 = await api(o, 'POST', `/api/v1/purchase-orders/${arriving.order.id}/send`, {});
+  const token2 = String(link2.link).split('/po/')[1];
+  const lines2 = (await api(o, 'GET', `/api/v1/purchase-orders/${arriving.order.id}`)).lines;
+  await fetch(`${BASE}/api/v1/po/${token2}/respond`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json', Origin: BASE },
+    body: JSON.stringify({ action: 'amend', by: 'محمود', note: 'الأرز ناقص عندي، هبعت اللي موجود', lines: lines2.map((l, i) => ({ id: l.id, qty_confirmed: i === 1 ? Math.floor(Number(l.qty) / 2) : Number(l.qty) })) }),
+  });
+  const ready = (await api(o, 'GET', `/api/v1/purchase-orders/${arriving.order.id}`)).lines;
+  await api(o, 'POST', `/api/v1/purchase-orders/${arriving.order.id}/receive`, {
+    reference: 'INV-88214', note: 'استلام جزئي', bill: true,
+    lines: [{ line_id: ready[0].id, qty: Math.floor(Number(ready[0].qty) * 0.6), unit_cost: Number(ready[0].unit_cost) }],
+  });
+  await api(o, 'POST', `/api/v1/suppliers/${nile.id}/payments`, { amount: 900, method: 'transfer', reference: 'TRF-4471', note: 'دفعة على الحساب' }).catch(() => undefined);
+
+  // wholesale: a list with a quantity step, and a shop that buys at it
+  const list = await api(o, 'POST', '/api/v1/price-lists', { code: 'GOMLA', name: 'أسعار الجملة', kind: 'wholesale', discount_pct: 8, min_order: 500, note: 'للمحلات اللي بتاخد بالكرتونة', status: 'active' });
+  await api(o, 'PUT', `/api/v1/price-lists/${list.id}/items`, {
+    items: products.slice(0, 4).flatMap((p) => [
+      { variant_id: p.variants[0].id, min_qty: 1, price: Math.round(Number(p.variants[0].price) * 0.88 * 100) / 100 },
+      { variant_id: p.variants[0].id, min_qty: 12, price: Math.round(Number(p.variants[0].price) * 0.82 * 100) / 100 },
+    ]),
+  });
+  const shop = await api(o, 'POST', '/api/v1/customers', {
+    name: 'محل النور للجملة', phone: '01066554433', address: 'شارع السوق', tags: ['جملة'], credit_limit: 5000, status: 'active',
+    kind: 'wholesale', price_list_id: list.id,
+  }).catch(() => null);
+
+  // the rep's round: the shop above belongs to whoever is signed in, and the day has something in it
+  const me = await api(o, 'GET', '/api/v1/me').catch(() => null);
+  if (shop && me?.user?.id && (await api(o, 'GET', '/api/v1/rep/day').catch(() => null))) {
+    await api(o, 'POST', '/api/v1/reps/assign', { rep_id: me.user.id, customer_ids: [shop.id] }).catch(() => undefined);
+    await api(o, 'POST', '/api/v1/rep/visits', { customer_id: shop.id, outcome: 'no_order', note: 'قال يعدّي تاني أسبوع' }).catch(() => undefined);
+    await api(o, 'POST', '/api/v1/rep/orders', {
+      customer_id: shop.id, branch_id: branch.id, type: 'pickup', payment_method: 'credit', note: 'يستلمها بنفسه',
+      lines: products.slice(0, 2).map((p) => ({ variant_id: p.variants[0].id, qty: 12 })),
+    }).catch(() => undefined);
+  }
+
+  // offers the shop wrote once: one off a single item (so the till shows it), one buy-and-get, one bundle, one on hold
+  const cats = await api(o, 'GET', '/api/v1/catalog/meta');
+  const cat = cats.categories[0]?.id;
+  const mk = (body) => api(o, 'POST', '/api/v1/promotions', body).catch(() => undefined);
+  await mk({ code: 'AFTTAH', name: 'خصم الافتتاح', kind: 'percent', value: 10, scope: 'variant', scope_ids: [products[0].variants[0].id], channels: ['pos', 'online'], priority: 10, status: 'active' });
+  await mk({ code: 'ETNENWWAHED', name: 'اشترِ ٢ خُد ١', kind: 'buy_x_get_y', buy_qty: 2, get_qty: 1, scope: 'variant', scope_ids: [products[2].variants[0].id], channels: ['pos'], priority: 20, status: 'active' });
+  if (cat) await mk({ code: 'TALATA', name: '٣ بسعر خاص', kind: 'bundle', bundle_qty: 3, bundle_price: Math.round(Number(products[0].variants[0].price) * 2.5), scope: 'category', scope_ids: [cat], channels: ['pos', 'online'], priority: 30, min_amount: 200, status: 'active' });
+  await mk({ code: 'ELGOMAA', name: 'عرض الجمعة', kind: 'percent', value: 15, scope: 'all', days: [5], time_from: '16:00', time_to: '23:00', channels: ['pos'], priority: 40, status: 'paused' });
+
+  return { draft: draft.order.id, sent: waiting.order.id, arriving: arriving.order.id, portal: String(sent.link).split('/po/')[1], supplier: nile.id, list: list.id };
+}
+
 async function seedStock(o, s, products, piece) {
   const meta = await api(o, 'GET', '/api/v1/inventory/meta');
   const wh = meta.warehouses[0].id;
@@ -391,6 +494,16 @@ async function ownerJar(slug) { const o = {}; await api(o, 'POST', '/api/v1/auth
     for (const [p, n] of [['/sales', 'sales'], ['/shifts', 'shifts'], ['/customers', 'customers'], ['/settings/pos', 'settings_pos'], ['/whatsapp', 'whatsapp'], ['/whatsapp/messages', 'wa_messages'],
       ['/orders', 'orders'], ['/orders/new', 'order_new'], ['/delivery', 'delivery'], ['/driver', 'driver'],
       ['/loyalty', 'loyalty'], ['/coupons', 'coupons'], ['/feedback', 'feedback']]) await shot(ctx, p, 1440, `${s.look}_${n}`);
+    if (s.supply) {
+      for (const [p, n] of [['/suppliers', 'suppliers'], ['/purchases', 'purchases'], [`/purchases/${s.supply.arriving}`, 'purchase'], [`/purchases/${s.supply.draft}`, 'purchase_draft'],
+        ['/price-lists', 'price_lists'], ['/promotions', 'promotions'], ['/rep', 'rep']]) await shot(ctx, p, 1440, `${s.look}_${n}`);
+      for (const [p, n] of [['/suppliers', 'suppliers'], ['/purchases', 'purchases'], ['/rep', 'rep']]) await shot(ctx, p, 390, `${s.look}_${n}`);
+      // the supplier's own door, opened the way a supplier opens it: no account, no session, just the link
+      const pc3 = await browser.createBrowserContext();
+      await shot(pc3, `/po/${s.supply.portal}`, 390, `${s.look}_portal`);
+      await shot(pc3, `/po/${s.supply.portal}`, 1440, `${s.look}_portal`);
+      await pc3.close();
+    }
     for (const [p, n] of [['/whatsapp', 'whatsapp'], ['/orders', 'orders'], ['/driver', 'driver'], ['/loyalty', 'loyalty'], ['/feedback', 'feedback']]) await shot(ctx, p, 390, `${s.look}_${n}`);
     // the customer's own file, opened: the points, the ledger and the gift buttons live in the drawer
     const cu = await open(ctx, '/customers', 1440);
@@ -451,7 +564,8 @@ async function ownerJar(slug) { const o = {}; await api(o, 'POST', '/api/v1/auth
   await login(en, '/login?store=yasmin-market', async (pg) => { await pg.type('input[autocomplete=username]', 'owner'); await pg.type('input[type=password]', PW2); });
   const lp = await en.newPage(); await lp.goto(BASE + '/login', { waitUntil: 'domcontentloaded' }); await lp.evaluate(() => localStorage.setItem('ros.locale', 'en')); await lp.close();
   for (const [p, n] of [['/', 'en_home'], ['/products', 'en_products'], ['/products/new', 'en_product_new'], ['/modules', 'en_modules'], ['/whatsapp', 'en_whatsapp'], ['/whatsapp/messages', 'en_wa_messages'],
-    ['/loyalty', 'en_loyalty'], ['/coupons', 'en_coupons'], ['/feedback', 'en_feedback']]) await shot(en, p, 1440, n);
+    ['/loyalty', 'en_loyalty'], ['/coupons', 'en_coupons'], ['/feedback', 'en_feedback'],
+    ['/suppliers', 'en_suppliers'], ['/purchases', 'en_purchases'], ['/promotions', 'en_promotions'], ['/price-lists', 'en_price_lists']]) await shot(en, p, 1440, n);
   await shot(en, '/products', 390, 'en_products');
   await en.close();
   const pc2 = await browser.createBrowserContext();

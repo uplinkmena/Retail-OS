@@ -14,6 +14,7 @@ import { invSettings, num } from '../inventory/service';
 import { posLayout, posSettings, priceCart, registerWarehouse, taxConfig, m2 } from './service';
 import { PosCtx, completeSale, parkSale, returnSale, saleView, voidSale } from './sales';
 import { allowanceFor, allowanceText } from '../loyalty/coupons';
+import { buyerFor } from '../pricing/lists';
 import { loyaltySettings, pointsValue, tierByKey } from '../loyalty/service';
 import { addMovement, closeShift, openShift, shiftTotals } from './shifts';
 
@@ -83,7 +84,7 @@ async function posCtx(app: FastifyInstance, c: PoolClient, req: FastifyRequest, 
     tenantId: t.id, actor: actorOf(req), userId: s.id, userLabel: s.name,
     register: { id: reg.id, branch_id: reg.branch_id, name: reg.name }, branchId: reg.branch_id,
     warehouseId, shiftId: shift?.id ?? null,
-    settings: t.settings, pos, inv: invSettings(t.settings), modules: t.modules,
+    settings: t.settings, timezone: t.timezone, pos, inv: invSettings(t.settings), modules: t.modules,
     can: (perm: string) => s.permissions.has(perm), authorized,
   };
 }
@@ -294,16 +295,18 @@ export async function posRoutes(app: FastifyInstance) {
       register_id: z.string().uuid().nullish(),
     }).parse(req.body);
     return withTenant(t.id, async (c) => {
-      const base = await priceCart(c, { tenantId: t.id, tax: taxConfig(t.settings), canOverridePrice: can(req, 'pos.price_override'), modules: t.modules }, b);
       const reg = b.register_id ? await row<any>(c, `SELECT branch_id FROM registers WHERE tenant_id=$1 AND id=$2`, [t.id, b.register_id]) : null;
+      const buyer = await buyerFor(c, t.id, b.customer_id, t.modules);
+      const base = { tenantId: t.id, tax: taxConfig(t.settings), canOverridePrice: can(req, 'pos.price_override'), modules: t.modules,
+        buyer, branchId: reg?.branch_id ?? null, channel: 'pos' as const, timezone: t.timezone };
+      const first = await priceCart(c, base, b);
       const allowance = await allowanceFor(c, t.id, t.settings, {
-        goods: base.total, customerId: b.customer_id ?? null, branchId: reg?.branch_id ?? null, channel: 'pos',
+        goods: first.total, customerId: b.customer_id ?? null, branchId: reg?.branch_id ?? null, channel: 'pos',
         couponCode: b.coupon_code ?? null, redeemPoints: b.redeem_points ?? null,
       });
       const cart = allowance.total > 0
-        ? await priceCart(c, { tenantId: t.id, tax: taxConfig(t.settings), canOverridePrice: can(req, 'pos.price_override'), modules: t.modules },
-          { ...b, discount_amount: m2(base.invoice_discount + allowance.total), discount_pct: null })
-        : base;
+        ? await priceCart(c, base, { ...b, discount_amount: m2(first.invoice_discount + allowance.total), discount_pct: null })
+        : first;
       return {
         ...cart,
         lines: cart.lines.map(({ info, ...l }) => l),

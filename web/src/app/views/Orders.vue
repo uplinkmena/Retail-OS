@@ -191,7 +191,7 @@ const STATUS: Record<string, string> = {
   out_for_delivery: t('في الطريق'), completed: t('اتسلّم'), cancelled: t('اتلغى'),
 };
 const TONE: Record<string, any> = { placed: 'warning', confirmed: 'info', preparing: 'info', ready: 'primary', out_for_delivery: 'accent', completed: 'success', cancelled: 'neutral' };
-const CHANNELS: Record<string, string> = { online: t('من التطبيق'), phone: t('بالتليفون'), chat: t('من الشات'), pos: t('من الكاشير') };
+const CHANNELS: Record<string, string> = { online: t('من التطبيق'), phone: t('بالتليفون'), chat: t('من الشات'), pos: t('من الكاشير'), rep: t('من المندوب') };
 const ACTORS: Record<string, string> = { customer: t('العميل'), user: t('موظف'), system: t('النظام') };
 
 const f = useQueryState({ status: 'open', type: '', q: '', driver_id: '' });

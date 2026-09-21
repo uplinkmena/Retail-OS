@@ -12,6 +12,7 @@
 | DNS | AdGuard rewrite `retail.uplink → 192.168.1.100` (added by the owner in AdGuard) |
 | WhatsApp | UPLINK WA on the same `proxy` network: `WA_BASE_URL` (default `http://uplink-otp:3000`). Each store pastes its own `sk_live_…` key in the app; `SECRET_KEY` (optional, falls back to `JWT_SECRET`) encrypts it at rest. |
 | Customer app | `https://retail.uplink/s/<slug>` — one link per store, public. A store must have `online_store` on and its WhatsApp linked (the sign-in code comes from the store's own number). |
+| Supplier portal | `https://retail.uplink/po/<key>` — one link per purchase order, sent on the store's WhatsApp; it is built from `PUBLIC_URL`, so that must be the address suppliers can actually open. |
 | Platform owner | created on first start from `BOOTSTRAP_PLATFORM_*`; credentials handed over in `/root/retail-os-platform-owner.txt` (600) |
 
 ## Backups
@@ -36,4 +37,5 @@ Rollback: `docker tag uplink-retail-os:previous uplink-retail-os:latest && bash 
   then pass its URL as the 4th argument to `api-smoke.sh` (and as `WA_STUB` to `shots.js`).
 - After a deploy, prove the WhatsApp path against the **real** UPLINK WA without sending anything: link a throwaway store with a junk `sk_test_` key and `base_url=http://uplink-otp:3000`. The answer must be «UPLINK WA رفض المفتاح» (it reached `/v1/account` and was refused), not a generic failure — that is what catches a wrong API prefix, which no stub can catch on its own.
 - The test files each migrate the throwaway database, so they must run one at a time (`--test-concurrency=1`); in parallel they race on `CREATE TYPE` and most of them fail for that reason alone.
+- The throwaway instance: build `uplink-retail-os:qa` from the checkout, write a 600 env file outside the repo from `.env` with `DATABASE_URL` set to the `TEST_DATABASE_URL` value, `REDIS_URL=redis://retail-qa-redis:6379`, `PUBLIC_URL=http://retail-qa:3000`, `WA_BASE_URL=http://retail-qa-wa:3000` and throwaway `BOOTSTRAP_PLATFORM_*`, then `docker run -d --name retail-qa --network retail-qa --env-file <that file> -p 127.0.0.1:3900:3000 uplink-retail-os:qa`. Both QA scripts create stores with fixed links, so reset `retail_os_test` (drop and recreate the `public` schema — the unit tests refuse any other database name) before each full run. Remove the containers, the network and the env file afterwards.
 - A rebuilt image needs a new container: `docker restart retail-qa` keeps the old image and silently tests stale code — always `docker rm -f retail-qa` and `docker run` again.

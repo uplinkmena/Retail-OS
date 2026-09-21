@@ -4,7 +4,8 @@ import { row, rows } from '../../platform/db';
 import { errors } from '../../platform/errors';
 import { nextCounter } from '../catalog/service';
 import { num, q4 } from '../inventory/service';
-import { CartLineIn, PricedCart, m2, priceCart, taxConfig } from '../pos/service';
+import { CartLineIn, DELIVERY_SKU, PricedCart, m2, priceCart, taxConfig } from '../pos/service';
+import { Buyer } from '../pricing/lists';
 
 /**
  * What an order costs and where it is going.
@@ -96,7 +97,7 @@ export function deliveryFee(zone: Zone, goods: number): number {
  * appears on the receipt where the customer can read it, it survives a return, and the order's total and the
  * invoice's total are the same number by construction instead of by hope.
  */
-export const DELIVERY_SKU = '__delivery__';
+export { DELIVERY_SKU };
 
 export async function deliveryFeeVariant(c: PoolClient, tenantId: string): Promise<string> {
   const found = await row<any>(c, `SELECT v.id FROM product_variants v JOIN products p ON p.id=v.product_id AND p.tenant_id=v.tenant_id
@@ -115,14 +116,21 @@ export async function deliveryFeeVariant(c: PoolClient, tenantId: string): Promi
 
 export type PricedOrder = { cart: PricedCart; goods: number; delivery_fee: number; total: number; zone: Zone | null };
 
-export type OrderPriceCtx = { tenantId: string; settings: any; modules: Set<string> };
+export type OrderPriceCtx = {
+  tenantId: string; settings: any; modules: Set<string>; timezone: string;
+  /** Who is buying and where from, so a wholesale price or a branch offer lands on the right basket. */
+  buyer?: Buyer | null; branchId?: string | null;
+};
 
 /**
  * The whole bill: goods priced like any basket, plus the zone's fee. Refuses a basket the shop said is too
  * small to be worth a trip, because the customer should hear that here and not at the door.
  */
 export async function priceOrder(c: PoolClient, ctx: OrderPriceCtx, input: { lines: CartLineIn[]; type: 'delivery' | 'pickup'; zone_id?: string | null }): Promise<PricedOrder> {
-  const base = { tenantId: ctx.tenantId, tax: taxConfig(ctx.settings), canOverridePrice: false, modules: ctx.modules };
+  const base = {
+    tenantId: ctx.tenantId, tax: taxConfig(ctx.settings), canOverridePrice: false, modules: ctx.modules,
+    buyer: ctx.buyer ?? null, branchId: ctx.branchId ?? null, channel: 'online' as const, timezone: ctx.timezone,
+  };
   const goodsCart = await priceCart(c, base, { lines: input.lines });
   const goods = goodsCart.total;
   const cfg = orderSettings(ctx.settings);

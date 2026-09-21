@@ -68,7 +68,7 @@
               <div v-for="e in group.items" :key="e.key" class="p-row wa-ev">
                 <UiSwitch :model-value="e.enabled && e.module_on" :label="''" :disabled="!canTpl || !e.module_on" @update:model-value="(v: boolean) => toggle(e, v)" />
                 <span class="grow stack" style="gap:2px;min-width:0">
-                  <strong class="sm">{{ L(e) }}<UiBadge v-if="!e.module_on" tone="warning" class="wa-tag">{{ $t('الخاصية مقفولة') }}</UiBadge><UiBadge v-if="e.customised" tone="info" class="wa-tag">{{ $t('معدّل') }}</UiBadge><UiBadge v-if="e.manual && e.audience === 'customer'" tone="neutral" class="wa-tag">{{ $t('بإيدك') }}</UiBadge></strong>
+                  <strong class="sm">{{ L(e) }}<UiBadge v-if="!e.module_on" tone="warning" class="wa-tag">{{ $t('الخاصية مقفولة') }}</UiBadge><UiBadge v-if="e.customised" tone="info" class="wa-tag">{{ $t('معدّل') }}</UiBadge><UiBadge v-if="e.manual && e.audience !== 'owner'" tone="neutral" class="wa-tag">{{ $t('بإيدك') }}</UiBadge></strong>
                   <span class="caption t-3">{{ e.module_on ? L(e, 'desc') : $t('شغّل «{0}» من صفحة الخصائص عشان الرسالة دي تشتغل.', [L(e)]) }}</span>
                 </span>
                 <UiButton size="sm" variant="outline" icon="edit" @click="edit(e)">{{ canTpl ? $t('تعديل النص') : $t('عرض النص') }}</UiButton>
@@ -216,6 +216,7 @@ const tabs = computed(() => [
 const grouped = computed(() => [
   { key: 'customer', label: t('رسايل العميل'), items: events.value.filter((e) => e.audience === 'customer') },
   { key: 'owner', label: t('رسايل صاحب المحل'), items: events.value.filter((e) => e.audience === 'owner') },
+  { key: 'supplier', label: t('رسايل المورد'), items: events.value.filter((e) => e.audience === 'supplier') },
 ].filter((g) => g.items.length));
 
 async function load() {

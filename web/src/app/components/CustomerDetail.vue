@@ -25,6 +25,9 @@
           <UiField :label="$t('وسوم')" :hint="$t('افصل بينهم بفاصلة: جملة، مطعم، توصيل.')" v-slot="x"><UiInput :id="x.id" v-model="form.tags" /></UiField>
           <UiField v-if="canCredit" :label="$t('الحد الائتماني')" :hint="$t('أقصى مبلغ ياخده آجل. 0 يعني مفيش آجل خالص.')" v-slot="x"><UiInput :id="x.id" v-model="form.credit_limit" type="number" inputmode="decimal" /></UiField>
           <UiField :label="$t('الحالة')" :hint="$t('الموقوف مش هيقدر يشتري من الكاشير.')" v-slot="x"><UiSelect :id="x.id" v-model="form.status" :options="statusOptions" /></UiField>
+          <UiField v-if="hasModule('wholesale')" :label="$t('نوع العميل')" :hint="$t('الجملة بياخد سعر القائمة بتاعته على الكاشير وفي التطبيق.')" v-slot="x"><UiSelect :id="x.id" v-model="form.kind" :options="kindOptions" /></UiField>
+          <UiField v-if="hasModule('wholesale')" :label="$t('قائمة الأسعار')" v-slot="x"><UiSelect :id="x.id" v-model="form.price_list_id" :options="priceListOptions" /></UiField>
+          <UiField v-if="hasModule('representatives')" :label="$t('المندوب')" v-slot="x"><UiSelect :id="x.id" v-model="form.rep_id" :options="repOptions" /></UiField>
         </div>
         <UiField :label="$t('ملاحظة')" v-slot="x"><UiTextarea :id="x.id" v-model="form.note" :rows="2" /></UiField>
         <UiAlert v-if="formErr" tone="danger">{{ formErr }}</UiAlert>
@@ -290,7 +293,11 @@ async function loadMessages() {
 
 // ---- edit
 const editing = ref(false); const formErr = ref('');
-const form = reactive({ name: '', phone: '', email: '', address: '', note: '', tags: '', credit_limit: '' as string | number, status: 'active' });
+const form = reactive({ name: '', phone: '', email: '', address: '', note: '', tags: '', credit_limit: '' as string | number, status: 'active', kind: 'retail', price_list_id: '', rep_id: '' });
+const priceLists = ref<any[]>([]); const reps = ref<any[]>([]);
+const kindOptions = computed(() => [{ value: 'retail', label: t('تجزئة') }, { value: 'wholesale', label: t('جملة') }]);
+const priceListOptions = computed(() => [{ value: '', label: t('من غير قائمة') }, ...priceLists.value.map((l: any) => ({ value: l.id, label: l.name }))]);
+const repOptions = computed(() => [{ value: '', label: t('من غير مندوب') }, ...reps.value.map((r: any) => ({ value: r.id, label: r.name }))]);
 /** Tags are typed on one line and split on either comma. */
 function parseTags(s: string) { return s.split(/[,،]/).map((x) => x.trim()).filter(Boolean); }
 function openEdit() {
@@ -298,8 +305,19 @@ function openEdit() {
   Object.assign(form, {
     name: v.name, phone: v.phone || '', email: v.email || '', address: v.address || '', note: v.note || '',
     tags: (v.tags || []).join('، '), credit_limit: v.credit_limit ?? '', status: v.status,
+    kind: v.kind || 'retail', price_list_id: v.price_list_id || '', rep_id: v.rep_id || '',
   });
   editing.value = true;
+  loadCommercial();
+}
+/** The lists and the reps this customer could be put on — fetched only when somebody opens the form. */
+async function loadCommercial() {
+  if (hasModule('wholesale') && !priceLists.value.length) {
+    try { priceLists.value = (await api.get('/api/v1/price-lists')).items; } catch { priceLists.value = []; }
+  }
+  if (hasModule('representatives') && !reps.value.length) {
+    try { reps.value = (await api.get('/api/v1/reps')).items; } catch { reps.value = []; }
+  }
 }
 async function save() {
   if (!form.name.trim()) return;
@@ -310,6 +328,8 @@ async function save() {
   };
   // only send the limit when this user may set it, so a save never wipes it
   if (canCredit.value) body.credit_limit = Number(form.credit_limit) || 0;
+  if (hasModule('wholesale')) { body.kind = form.kind; body.price_list_id = form.price_list_id || null; }
+  if (hasModule('representatives')) body.rep_id = form.rep_id || null;
   try {
     await api.put(`/api/v1/customers/${props.customerId}`, body);
     toast.success(t('تم حفظ بيانات العميل'));

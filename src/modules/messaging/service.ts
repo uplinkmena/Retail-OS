@@ -210,7 +210,9 @@ export async function buildMessage(c: PoolClient, tenantId: string, input: Queue
   const def = eventDef(input.event);
   let body = input.body ?? null;
   if (!body) {
-    const tpl = await templateFor(c, tenantId, input.event);
+    let tpl = await templateFor(c, tenantId, input.event);
+    // a store that linked its number before this event existed has no row for it yet: seed what is missing, once
+    if (!tpl && def) { await ensureTemplates(c, tenantId); tpl = await templateFor(c, tenantId, input.event); }
     if (!tpl) return skip('no_template');
     if (!tpl.enabled && !input.force) return skip('template_off');
     body = render(tpl.body, { ...storeVars(s), ...(input.vars || {}) });

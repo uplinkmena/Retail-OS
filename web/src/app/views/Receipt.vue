@@ -44,6 +44,7 @@
       <div class="rc-totals">
         <div><span>{{ $t('المجموع') }}</span><span class="num">{{ fmtDec(Number(d.sale.subtotal) + Number(d.sale.discount_total)) }}</span></div>
         <div v-if="Number(d.sale.discount_total) > 0"><span>{{ $t('الخصم') }}</span><span class="num">−{{ fmtDec(d.sale.discount_total) }}</span></div>
+        <div v-for="(p, i) in d.promotions || []" :key="i" class="rc-sub"><span>{{ p.name }}</span><span class="num">−{{ fmtDec(p.amount) }}</span></div>
         <div v-if="Number(d.sale.tax_total) > 0"><span>{{ $t('الضريبة') }} <span v-if="d.store.tax.inclusive" class="rc-sub">({{ $t('شاملة') }})</span></span><span class="num">{{ fmtDec(d.sale.tax_total) }}</span></div>
         <div class="rc-grand"><span>{{ isReturn ? $t('المرتجع') : $t('الإجمالي') }}</span><span class="num">{{ fmtDec(d.sale.total) }} {{ currencyLabel(d.store.currency) }}</span></div>
         <div v-for="(p, i) in d.payments" :key="i"><span>{{ methodLabel(p.method) }}<span v-if="p.reference" class="rc-sub mono ltr"> {{ p.reference }}</span></span><span class="num">{{ fmtDec(p.amount) }}</span></div>

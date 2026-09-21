@@ -19,7 +19,7 @@
                 <span class="num">{{ fmtNum(l.qty, 2) }}</span>
                 <button type="button" :aria-label="$t('زيادة الكمية')" @click="setQty(l.variant_id, Number(l.qty) + 1)">+</button>
               </div>
-              <strong class="num">{{ fmtMoney(Number(l.qty) * Number(l.price), currency) }}</strong>
+              <strong class="num">{{ fmtMoney(lineGross(l), currency) }}</strong>
             </div>
           </div>
         </div>
@@ -58,7 +58,9 @@
         <div class="panel-body">
           <UiAlert v-if="priceErr" tone="warning">{{ priceErr }}</UiAlert>
           <dl v-else class="kv">
-            <dt>{{ $t('البضاعة') }}</dt><dd class="num">{{ fmtMoney(priced?.goods ?? goods, currency) }}</dd>
+            <dt>{{ $t('البضاعة') }}</dt><dd class="num">{{ fmtMoney(priced ? Number(priced.goods) + Number(priced.promotions_total || 0) : goods, currency) }}</dd>
+            <template v-for="p in priced?.promotions || []" :key="p.id"><dt class="t-ok">{{ p.text }}</dt><dd class="num t-ok">− {{ fmtMoney(p.amount, currency) }}</dd></template>
+            <template v-if="priced?.price_list"><dt>{{ $t('أسعارك') }}</dt><dd>{{ priced.price_list.name }}</dd></template>
             <template v-if="type === 'delivery'"><dt>{{ $t('التوصيل') }}</dt><dd class="num">{{ priced ? fmtMoney(priced.delivery_fee, currency) : '—' }}</dd></template>
             <dt>{{ $t('الإجمالي') }}</dt><dd class="num"><strong>{{ priced ? fmtMoney(priced.total, currency) : '—' }}</strong></dd>
           </dl>
@@ -119,6 +121,14 @@ async function loadMine() {
   try { const r = await api.get(`/api/v1/shop/${slug.value}/me`); addresses.value = r.addresses; addressId.value = r.addresses.find((a: any) => a.is_default)?.id || r.addresses[0]?.id || ''; }
   catch { addresses.value = []; }
 }
+/**
+ * A line at the price this customer actually pays — their wholesale price when they have one — before any
+ * offer; the offers are listed underneath on their own, so every piastre on the bill has a line saying why.
+ */
+function lineGross(l: any) {
+  const q = (priced.value?.lines || []).find((x: any) => x.variant_id === l.variant_id);
+  return q ? Number(q.unit_price) * Number(l.qty) : Number(l.qty) * Number(l.price);
+}
 async function reprice() {
   priceErr.value = ''; priced.value = null;
   if (!cart.lines.length) return;
@@ -126,7 +136,8 @@ async function reprice() {
   if (type.value === 'delivery' && !zone) return;
   try {
     priced.value = await api.post(`/api/v1/shop/${slug.value}/price`, {
-      type: type.value, zone_id: zone, lines: cart.lines.map((l) => ({ variant_id: l.variant_id, qty: Number(l.qty) })),
+      type: type.value, zone_id: zone, branch_id: type.value === 'pickup' ? branchId.value || null : null,
+      lines: cart.lines.map((l) => ({ variant_id: l.variant_id, qty: Number(l.qty) })),
     });
   } catch (e) { priceErr.value = errText(e); }
 }
@@ -156,7 +167,12 @@ async function place() {
     router.push(`/s/${slug.value}/orders/${r.order.id}`);
   } catch (e) { toast.error(errText(e)); } finally { busy.value = false; }
 }
-watch([type, addressId, () => cart.lines.length], reprice);
+// a quantity matters as much as a line does now: "buy two get one" is decided by it
+let repriceTimer: any;
+watch([type, addressId, branchId, () => cart.lines.map((l) => `${l.variant_id}:${l.qty}`).join('|')], () => {
+  clearTimeout(repriceTimer);
+  repriceTimer = setTimeout(reprice, 300);
+});
 loadMine().then(reprice);
 </script>
 <style>

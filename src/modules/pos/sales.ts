@@ -6,6 +6,8 @@ import { InvSettings, allocateFefo, applyMove, issueSerials, itemLabel, normaliz
 import { CartLineIn, PricedCart, PricedLine, PosSettings, discountPct, m2, nextSaleCode, priceCart, posSettings, taxConfig } from './service';
 import { onSaleCompleted, onSaleReturned } from '../messaging/hooks';
 import { Allowance, allowanceFor, useCoupon } from '../loyalty/coupons';
+import { Buyer, buyerFor } from '../pricing/lists';
+import { recordPromotions, releasePromotions } from '../pricing/promotions';
 import { loyaltySettings, movePoints, pointsFor, settleReferral, tierByKey } from '../loyalty/service';
 import { onReferralPaid, onTierChanged } from '../loyalty/hooks';
 
@@ -27,9 +29,12 @@ export type PosCtx = {
   warehouseId: string;
   shiftId: string | null;
   settings: any;                       // the store's settings blob
+  timezone: string;                    // the store's own clock, which an offer's hours are read in
   pos: PosSettings;
   inv: InvSettings;
   modules: Set<string>;
+  /** False when the prices were already agreed elsewhere (an order placed last night keeps last night's deal). */
+  offers?: boolean;
   can: (perm: string) => boolean;
   /** A manager who typed their password at the till to allow one thing. */
   authorized: { userId: string; label: string; actions: Set<string> } | null;
@@ -51,13 +56,17 @@ export type SaleIn = {
   redeem_points?: number | null;       // the customer spending what they earned
 };
 
-async function priced(c: PoolClient, ctx: PosCtx, input: { lines: CartLineIn[]; discount_amount?: number | null; discount_pct?: number | null }): Promise<PricedCart> {
-  return priceCart(c, { tenantId: ctx.tenantId, tax: taxConfig(ctx.settings), canOverridePrice: ctx.pos.price_override && allows(ctx, 'pos.price_override'), modules: ctx.modules }, input);
+async function priced(c: PoolClient, ctx: PosCtx, input: { lines: CartLineIn[]; discount_amount?: number | null; discount_pct?: number | null }, buyer?: Buyer | null): Promise<PricedCart> {
+  return priceCart(c, {
+    tenantId: ctx.tenantId, tax: taxConfig(ctx.settings), canOverridePrice: ctx.pos.price_override && allows(ctx, 'pos.price_override'), modules: ctx.modules,
+    buyer: buyer ?? null, branchId: ctx.branchId, channel: 'pos', timezone: ctx.timezone, offers: ctx.offers !== false,
+  }, input);
 }
 
 /** A discount past the store's limit needs someone who may override it — or a manager standing there. */
 function checkDiscount(ctx: PosCtx, cart: PricedCart) {
-  if (cart.discount_total <= 0) return;
+  // an automatic offer is the shop's own rule, not this cashier's decision, so it is not measured against them
+  if (m2(cart.discount_total - cart.promotions_total) <= 0) return;
   if (!allows(ctx, 'pos.discount')) throw errors.forbidden('Discounts are not allowed for this user', 'pos.discount');
   const pct = discountPct(cart);
   if (pct > ctx.pos.max_discount_pct && !allows(ctx, 'pos.discount_override')) {
@@ -127,7 +136,7 @@ async function chargeCredit(c: PoolClient, ctx: PosCtx, customerId: string, amou
 
 /** Saves a basket for later without touching stock or money. */
 export async function parkSale(c: PoolClient, ctx: PosCtx, input: { lines: CartLineIn[]; label?: string | null; customer_id?: string | null; note?: string | null; discount_amount?: number | null; discount_pct?: number | null; sale_id?: string | null }): Promise<any> {
-  const cart = await priced(c, ctx, input);
+  const cart = await priced(c, ctx, input, await buyerFor(c, ctx.tenantId, input.customer_id, ctx.modules));
   let id = input.sale_id || null;
   let code: string;
   if (id) {
@@ -165,7 +174,8 @@ async function writeLines(c: PoolClient, ctx: PosCtx, saleId: string, cart: Pric
 
 export async function completeSale(c: PoolClient, ctx: PosCtx, input: SaleIn): Promise<any> {
   // the cashier's own discount is judged first, on its own, so an offer can never hide one behind it
-  const manual = await priced(c, ctx, input);
+  const buyer = await buyerFor(c, ctx.tenantId, input.customer_id, ctx.modules);
+  const manual = await priced(c, ctx, input, buyer);
   checkDiscount(ctx, manual);
 
   const allowance: Allowance = await allowanceFor(c, ctx.tenantId, ctx.settings, {
@@ -173,7 +183,7 @@ export async function completeSale(c: PoolClient, ctx: PosCtx, input: SaleIn): P
     couponCode: input.coupon_code ?? null, redeemPoints: input.redeem_points ?? null,
   });
   const cart = allowance.total > 0
-    ? await priced(c, ctx, { ...input, discount_amount: m2(manual.invoice_discount + allowance.total), discount_pct: null })
+    ? await priced(c, ctx, { ...input, discount_amount: m2(manual.invoice_discount + allowance.total), discount_pct: null }, buyer)
     : manual;
   const money = settle(input.payments, cart.total);
   if (money.credit > 0 && !input.customer_id) throw errors.validation('A credit sale needs a customer', 'البيع الآجل لازم يكون على عميل');
@@ -211,12 +221,15 @@ export async function completeSale(c: PoolClient, ctx: PosCtx, input: SaleIn): P
     UPDATE sales SET status='completed', completed_at=now(), shift_id=$3, customer_id=$4, customer_label=$5, note=$6,
       lines_count=$7, qty_total=$8, subtotal=$9, discount_total=$10, discount_reason=$11, tax_total=$12, total=$13,
       paid_total=$14, change_given=$15, credit_total=$16, cost_total=$17, authorized_by=$18, order_id=$19,
-      points_spent=$20, coupon_id=$21, allowance_total=$22, park_label=NULL
+      points_spent=$20, coupon_id=$21, allowance_total=$22, promotions_total=$23, price_list_id=$24, park_label=NULL
      WHERE tenant_id=$1 AND id=$2 RETURNING *`,
     [ctx.tenantId, id, ctx.shiftId, input.customer_id ?? null, cust ? `${cust.name}${cust.phone ? ` · ${cust.phone}` : ''}` : null, input.note ?? null,
      cart.lines.length, cart.qty_total, cart.subtotal, cart.discount_total, input.discount_reason ?? null, cart.tax_total, cart.total,
      money.paid, money.change, money.credit, costTotal, ctx.authorized?.userId ?? null, input.order_id ?? null,
-     allowance.points?.points ?? 0, allowance.coupon?.coupon.id ?? null, allowance.total]);
+     allowance.points?.points ?? 0, allowance.coupon?.coupon.id ?? null, allowance.total, cart.promotions_total, buyer.list?.id ?? null]);
+  if (cart.promotions.length) {
+    await recordPromotions(c, ctx.tenantId, cart.promotions.map((p) => ({ promotion: { id: p.id }, amount: p.amount })), { customerId: input.customer_id ?? null, saleId: id! });
+  }
 
   if (input.customer_id) {
     await c.query(`UPDATE customers SET orders_count = orders_count + 1, total_spent = total_spent + $3, last_order_at = now() WHERE tenant_id=$1 AND id=$2`,
@@ -284,6 +297,7 @@ export async function voidSale(c: PoolClient, ctx: PosCtx, id: string, reason: s
   if (sale.customer_id) await c.query(`UPDATE customers SET orders_count = greatest(orders_count - 1, 0), total_spent = greatest(total_spent - $3, 0) WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, sale.customer_id, num(sale.total)]);
   if (sale.shift_id) await c.query(`UPDATE shifts SET sales_count = greatest(sales_count - 1, 0), sales_total = sales_total - $3 WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, sale.shift_id, num(sale.total)]);
   await reverseLoyalty(c, ctx, sale);
+  await releasePromotions(c, ctx.tenantId, { saleId: sale.id });
   const out = await row<any>(c, `UPDATE sales SET status='voided', voided_by=$3, voided_at=now(), void_reason=$4 WHERE tenant_id=$1 AND id=$2 RETURNING *`, [ctx.tenantId, id, ctx.userId, reason]);
   await auditIn(c, { tenantId: ctx.tenantId, actor: ctx.actor, action: 'sale.voided', branchId: sale.branch_id, target: { type: 'sale', id, label: sale.code }, after: { total: num(sale.total), reason } });
   return out;
@@ -435,6 +449,11 @@ export async function saleView(c: PoolClient, tenantId: string, id: string, opts
      WHERE l.tenant_id=$1 AND l.sale_id=$2 ORDER BY l.sort`, [tenantId, id]);
   const payments = await rows<any>(c, `SELECT method, amount, reference, at FROM sale_payments WHERE tenant_id=$1 AND sale_id=$2 ORDER BY at`, [tenantId, id]);
   const returns = await rows<any>(c, `SELECT id, code, total, completed_at FROM sales WHERE tenant_id=$1 AND original_sale_id=$2 AND status='completed' ORDER BY completed_at`, [tenantId, id]);
+  // the offers by name, so a receipt can say "buy two get one" and not just a number
+  const promotions = await rows<any>(c, `
+    SELECT pr.name, pr.code, r.amount FROM promotion_redemptions r
+      JOIN promotions pr ON pr.id=r.promotion_id AND pr.tenant_id=r.tenant_id
+     WHERE r.tenant_id=$1 AND r.sale_id=$2 ORDER BY r.id`, [tenantId, id]);
   if (!opts.cost) { delete sale.cost_total; }
-  return { sale, lines, payments, returns };
+  return { sale, lines, payments, returns, promotions };
 }

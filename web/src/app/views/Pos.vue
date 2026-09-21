@@ -411,6 +411,7 @@ async function applyOffer() {
   try {
     const r = await priceNow({ coupon_code: offerForm.code.trim() || null, redeem_points: offerForm.points || null });
     cart.state.offer = { coupon_code: offerForm.code.trim(), redeem_points: offerForm.points || 0, allowance: r.allowance.total > 0 ? r.allowance : null };
+    cart.state.quote = { key: cart.quoteKey(), ...r };
     offerCustomer.value = r.customer || offerCustomer.value;
     if (!r.allowance.total) toast.error(t('مفيش خصم اتطبق'));
     else { toast.success(r.allowance.text); offerOpen.value = false; }
@@ -418,19 +419,30 @@ async function applyOffer() {
 }
 function dropOffer() { offerForm.code = ''; offerForm.points = 0; cart.clearOffer(); offerOpen.value = false; }
 
-/** The basket moved under an applied offer: ask again, and say so plainly if it no longer stands. */
-let offerTimer: any;
-watch(() => [cart.state.lines.map((l) => `${l.variant_id}:${l.qty}:${l.unit_price}:${l.discount_amount}`).join('|'), cart.state.discount.amount, cart.state.discount.pct], () => {
-  if (!cart.state.offer.coupon_code && !cart.state.offer.redeem_points) return;
-  clearTimeout(offerTimer);
-  offerTimer = setTimeout(async () => {
-    if (!cart.state.lines.length) return cart.clearOffer();
+/**
+ * Whatever the shop's own rules take off this basket — an automatic offer, a wholesale price, a coupon, points
+ * — is worked out on the server and nowhere else. The till asks again every time the basket moves, and while
+ * it waits it shows plain arithmetic rather than a number it is not sure of.
+ */
+const priceOnServer = computed(() => hasModule('promotions') || hasModule('wholesale') || !!cart.state.customer);
+let quoteTimer: any;
+watch(cart.quoteKey, (key) => {
+  clearTimeout(quoteTimer);
+  const hadOffer = !!(cart.state.offer.coupon_code || cart.state.offer.redeem_points);
+  if (!cart.state.lines.length) { cart.state.quote = null; cart.state.pricing = false; if (hadOffer) cart.clearOffer(); return; }
+  if (!priceOnServer.value && !hadOffer) return;
+  cart.state.pricing = true;
+  quoteTimer = setTimeout(async () => {
     try {
       const r = await priceNow({ coupon_code: cart.state.offer.coupon_code || null, redeem_points: cart.state.offer.redeem_points || null });
-      cart.state.offer.allowance = r.allowance.total > 0 ? r.allowance : null;
-    } catch (e) { cart.clearOffer(); offerForm.code = ''; offerForm.points = 0; toast.error(t('العرض اتشال: {0}', [errText(e)])); }
+      cart.state.quote = { key, ...r };
+      cart.state.offer.allowance = r.allowance?.total > 0 ? r.allowance : null;
+    } catch (e) {
+      cart.state.quote = null;
+      if (hadOffer) { cart.clearOffer(); offerForm.code = ''; offerForm.points = 0; toast.error(t('العرض اتشال: {0}', [errText(e)])); }
+    } finally { cart.state.pricing = false; }
   }, 350);
-});
+}, { immediate: true });
 
 /* ---------- customer ---------- */
 const customerOpen = ref(false); const customerQ = ref(''); const customerHits = ref<any[]>([]);

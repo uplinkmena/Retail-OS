@@ -10,6 +10,7 @@ import { taxConfig } from '../pos/service';
 import { DELIVERY_SKU, orderSettings, orderView, priceOrder, zonesFor } from './service';
 import { OrderCtx, cancelOrder, markArrived, placeOrder } from './orders';
 import { shopperAuthRoutes, shopperGuard, shopper } from './customer-auth';
+import { buyerFor } from '../pricing/lists';
 import { shopLoyaltyRoutes, shopReviewRoutes } from '../loyalty/shop-routes';
 
 /**
@@ -133,17 +134,22 @@ export async function shopRoutes(app: FastifyInstance) {
   });
 
   /** What this basket really costs, worked out on the server before anyone commits to it. */
-  app.post('/:slug/price', async (req) => {
+  app.post('/:slug/price', { preHandler: shopperGuard(app, false) }, async (req) => {
     const t = shop(req);
     const b = z.object({
       type: z.enum(['delivery', 'pickup']),
       zone_id: z.string().uuid().nullish(),
+      branch_id: z.string().uuid().nullish(),
       lines: z.array(z.object({ variant_id: z.string().uuid(), qty: z.coerce.number().positive().max(1e4) })).min(1).max(100),
     }).parse(req.body);
-    const priced = await withTenant(t.id, (c) => priceOrder(c, { tenantId: t.id, settings: t.settings, modules: t.modules }, b));
+    const priced = await withTenant(t.id, async (c) => priceOrder(c, {
+      tenantId: t.id, settings: t.settings, modules: t.modules, timezone: t.timezone,
+      buyer: await buyerFor(c, t.id, (req as any).shopper?.id ?? null, t.modules), branchId: b.branch_id ?? null,
+    }, b));
     return {
       lines: priced.cart.lines.map((l) => ({ variant_id: l.variant_id, name: l.name, qty: l.qty, unit_price: l.unit_price, total: l.total })),
       subtotal: priced.cart.subtotal, tax_total: priced.cart.tax_total, goods: priced.goods,
+      promotions: priced.cart.promotions, promotions_total: priced.cart.promotions_total, price_list: priced.cart.price_list,
       delivery_fee: priced.delivery_fee, total: priced.total, zone: priced.zone ? { id: priced.zone.id, name: priced.zone.name } : null,
     };
   });
@@ -233,7 +239,7 @@ export async function shopRoutes(app: FastifyInstance) {
         tenantId: t.id,
         actor: { type: 'customer', id: s.id, label: s.name, ip: req.ip, ua: req.headers['user-agent'] as string, requestId: req.id as string },
         who: { type: 'customer', id: s.id, label: s.name },
-        userId: null, userLabel: s.name, settings: t.settings, modules: t.modules, inv: invSettings(t.settings),
+        userId: null, userLabel: s.name, settings: t.settings, timezone: t.timezone, modules: t.modules, inv: invSettings(t.settings),
         // a customer holds no staff permission: no credit sales, no overrides, ever
         can: () => false,
       };

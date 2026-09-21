@@ -72,12 +72,19 @@ const groups = computed(() => [
     { to: '/customers', label: t('العملاء'), icon: 'users', perm: 'customer.view', mod: 'crm' },
     { to: '/loyalty', label: t('النقط والمستويات'), icon: 'star', perm: 'loyalty.manage', mod: 'loyalty' },
     { to: '/coupons', label: t('الكوبونات'), icon: 'tag', perm: 'promotion.manage', mod: 'promotions' },
+    { to: '/promotions', label: t('العروض'), icon: 'percent', perm: 'promotion.manage', mod: 'promotions' },
     { to: '/feedback', label: t('صوت العميل'), icon: 'message', perm: 'customer.view', mod: 'reviews' },
   ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
   { label: t('الطلبات'), items: [
     { to: '/orders', label: t('الطلبات'), icon: 'cart', perm: 'order.view', mod: 'online_store' },
     { to: '/driver', label: t('رحلاتي'), icon: 'truck', perm: 'delivery.perform', mod: 'delivery' },
     { to: '/delivery', label: t('مناطق التوصيل'), icon: 'pin', perm: 'settings.view', mod: 'online_store' },
+  ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
+  { label: t('الشراء والجملة'), items: [
+    { to: '/suppliers', label: t('الموردون'), icon: 'building', perm: 'supplier.view', mod: 'suppliers' },
+    { to: '/purchases', label: t('طلبات الشراء'), icon: 'truck', perm: 'supplier.view', mod: 'purchasing' },
+    { to: '/price-lists', label: t('الجملة وقوائم الأسعار'), icon: 'tag', perm: 'product.view', mod: 'wholesale' },
+    { to: '/rep', label: t('يومي'), icon: 'pin', perm: 'customer.view', mod: 'representatives' },
   ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
   { label: t('التواصل'), items: [
     { to: '/whatsapp', label: t('الواتساب'), icon: 'whatsapp', perm: 'whatsapp.manage', mod: 'whatsapp' },

@@ -30,6 +30,7 @@ export const api = {
   get: <T = any>(url: string) => call<T>('GET', url),
   post: <T = any>(url: string, body?: any) => call<T>('POST', url, body ?? {}),
   put: <T = any>(url: string, body?: any) => call<T>('PUT', url, body ?? {}),
+  patch: <T = any>(url: string, body?: any) => call<T>('PATCH', url, body ?? {}),
   del: <T = any>(url: string) => call<T>('DELETE', url),
   upload: <T = any>(url: string, file: Blob, name?: string) => call<T>('POST', url, undefined, { data: file, type: file.type || 'application/octet-stream', name }),
 };

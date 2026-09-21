@@ -25,6 +25,22 @@ export type CartTotals = {
   invoice_discount: number;
 };
 
+/** An automatic offer the shop wrote once and the basket applied on its own. */
+export type PromoHit = { id: string; code: string; name: string; text: string; amount: number };
+
+/**
+ * The server's own answer for exactly this basket. The till never works out an offer or a wholesale price —
+ * it posts the basket and renders what comes back — so `key` records which basket the answer belongs to and
+ * the screen falls back to plain arithmetic the moment the basket moves under it.
+ */
+export type Quote = {
+  key: string;
+  lines: { variant_id: string; qty: number; unit_price: number; list_price: number; discount_amount: number; promo_discount: number; tax_amount: number; total: number; price_source: string }[];
+  subtotal: number; discount_total: number; tax_total: number; total: number; qty_total: number; invoice_discount: number;
+  promotions: PromoHit[]; promotions_total: number;
+  price_list: { id: string; code: string; name: string } | null;
+};
+
 /** What the shop itself took off this basket: a tier, a coupon, points. The server works it out; the till shows it. */
 export type Allowance = {
   total: number; text: string;
@@ -84,16 +100,31 @@ export function useCart(tax: () => TaxCfg) {
     note: '' as string,
     authorization: null as { token: string; by: string; actions: string[] } | null,
     offer: { coupon_code: '' as string, redeem_points: 0, allowance: null as Allowance | null },
+    quote: null as Quote | null,
+    pricing: false,
   });
+
+  /** Everything the server needs to price this basket; when it changes, any quote on screen is stale. */
+  function quoteKey() {
+    return JSON.stringify([
+      state.lines.map((l) => [l.variant_id, l.qty, l.unit_price, l.discount_amount, l.discount_pct]),
+      state.discount.amount, state.discount.pct,
+      state.customer?.id ?? null, state.offer.coupon_code, state.offer.redeem_points,
+    ]);
+  }
 
   // The cashier's own discount first — that is the one their limit governs — then the shop's allowance on top,
   // exactly the order the server uses, so the screen and the receipt never disagree.
   const manual = computed(() => priceCart(state.lines, state.discount, tax()));
-  const totals = computed(() => {
+  const fresh = computed(() => !!state.quote && state.quote.key === quoteKey());
+  const totals = computed<CartTotals>(() => {
+    if (fresh.value) return fromQuote(state.quote!, state.lines);
     const a = state.offer.allowance?.total ?? 0;
     if (a <= 0) return manual.value;
     return priceCart(state.lines, { amount: m2(manual.value.invoice_discount + a), pct: null }, tax());
   });
+  /** What the shop's own rules took off, as opposed to what this cashier chose. */
+  const shopDiscount = computed(() => m2((state.offer.allowance?.total ?? 0) + (fresh.value ? state.quote!.promotions_total : 0)));
   const paid = computed(() => m2(state.payments.reduce((n, p) => n + (Number(p.amount) || 0), 0)));
   const remaining = computed(() => m2(totals.value.total - paid.value));
   const change = computed(() => m2(Math.max(0, paid.value - totals.value.total)));
@@ -132,10 +163,12 @@ export function useCart(tax: () => TaxCfg) {
     state.discount = { amount: 0, pct: null, reason: '' };
     state.payments = []; state.saleId = null; state.parkLabel = ''; state.note = ''; state.authorization = null;
     state.offer = { coupon_code: '', redeem_points: 0, allowance: null };
+    state.quote = null; state.pricing = false;
   }
   /** Drop the coupon and the points — used when the customer changes, because both hang off that person. */
   function clearOffer() {
     state.offer = { coupon_code: '', redeem_points: 0, allowance: null };
+    state.quote = null;
   }
   /** One payment of everything still owed — what the F-keys and the big buttons do. */
   function payAll(method: PaymentRow['method']) {
@@ -164,5 +197,17 @@ export function useCart(tax: () => TaxCfg) {
       payments: state.payments.filter((p) => Number(p.amount) > 0).map((p) => ({ method: p.method, amount: Number(p.amount), reference: p.reference || null })),
     };
   }
-  return { state, totals, manual, paid, remaining, change, add, remove, setQty, clear, clearOffer, payAll, payload };
+  return { state, totals, manual, fresh, shopDiscount, quoteKey, paid, remaining, change, add, remove, setQty, clear, clearOffer, payAll, payload };
+}
+
+/** Turns the server's answer into the shape the till screens already render. */
+function fromQuote(q: Quote, lines: CartLine[]): CartTotals {
+  const rows = q.lines
+    .map((ql, i) => ({ ql, line: lines[i]?.variant_id === ql.variant_id ? lines[i] : lines.find((l) => l.variant_id === ql.variant_id) }))
+    .filter((r) => r.line)
+    .map((r) => ({ line: r.line!, gross: m2(r.ql.unit_price * r.ql.qty), discount: r.ql.discount_amount, tax: r.ql.tax_amount, total: r.ql.total }));
+  return {
+    lines: rows, invoice_discount: q.invoice_discount, qty: q3(q.qty_total), count: rows.length,
+    subtotal: q.subtotal, discount_total: q.discount_total, tax_total: q.tax_total, total: q.total,
+  };
 }

@@ -8,7 +8,7 @@
  */
 
 export type EventVar = { key: string; ar: string; en: string; sample: string };
-export type Audience = 'customer' | 'owner';
+export type Audience = 'customer' | 'owner' | 'supplier';
 export type EventDef = {
   key: string;
   ar: string;
@@ -395,6 +395,53 @@ export const EVENTS: EventDef[] = [
     body: `{{customer}}، رد على «{{subject}}»:
 
 {{reply}}
+
+{{store}}`,
+  },
+  {
+    key: 'purchase_order',
+    ar: 'طلب شراء للمورد',
+    en: 'Purchase order to a supplier',
+    desc: 'الطلب كامل بالأصناف والإجمالي ولينك المورد يرد منه.',
+    descEn: 'The whole order, its total, and the link the supplier answers it on.',
+    audience: 'supplier', since: 8, urgent: true, module: 'purchasing',
+    vars: [V.store, V.currency,
+      { key: 'supplier', ar: 'اسم المورد', en: 'Supplier name', sample: 'شركة النيل للتوزيع' },
+      { key: 'code', ar: 'رقم الطلب', en: 'Order number', sample: 'PO-000014' },
+      { key: 'items', ar: 'سطور الطلب', en: 'The order lines', sample: '• سكر ١ كجم (SK-1) — 20 × 28.00\n• زيت عافية — 12 × 74.00' },
+      { key: 'count', ar: 'عدد الأصناف', en: 'How many items', sample: '2' },
+      { key: 'total', ar: 'إجمالي الطلب', en: 'Order total', sample: '1,448.00' },
+      { key: 'expected', ar: 'التاريخ المطلوب (فاضي لو مفيش)', en: 'The date asked for (empty when there is none)', sample: '24 سبتمبر 2026' },
+      { key: 'branch', ar: 'الفرع (فاضي لو مفيش)', en: 'Branch (empty when there is none)', sample: 'الفرع الرئيسي' },
+      { key: 'note', ar: 'ملاحظة الطلب (فاضي لو مفيش)', en: 'The order note (empty when there is none)', sample: 'محتاجينها الصبح' },
+      { key: 'link', ar: 'لينك الرد', en: 'The link they answer on', sample: 'https://retail.uplink/po/xxxx' }],
+    body: `{{supplier}}، طلب شراء من *{{store}}* — *{{code}}*
+
+{{items}}
+
+الإجمالي: {{total}} {{currency}}
+المطلوب: {{expected}}
+{{note}}
+
+أكّد الطلب أو عدّله من هنا:
+{{link}}`,
+  },
+  {
+    key: 'supplier_payment',
+    ar: 'إيصال دفع لمورد',
+    en: 'Supplier payment receipt',
+    desc: 'لما تسدد للمورد، بيوصله إيصال بالمبلغ والباقي.',
+    descEn: 'When you pay a supplier, they get a receipt with the amount and what is left.',
+    audience: 'supplier', since: 8, urgent: true, module: 'suppliers',
+    vars: [V.store, V.currency, V.date,
+      { key: 'supplier', ar: 'اسم المورد', en: 'Supplier name', sample: 'شركة النيل للتوزيع' },
+      { key: 'amount', ar: 'المبلغ المدفوع', en: 'Amount paid', sample: '5,000.00' },
+      { key: 'balance', ar: 'الباقي عليه', en: 'What is still owed', sample: '1,200.00' },
+      { key: 'method', ar: 'طريقة الدفع', en: 'Payment method', sample: 'تحويل' },
+      { key: 'reference', ar: 'رقم الفاتورة أو المرجع (فاضي لو مفيش)', en: 'Invoice or reference (empty when there is none)', sample: 'INV-7741' }],
+    body: `{{supplier}}، استلمنا منكم وسددنا *{{amount}} {{currency}}* ({{method}}) — {{date}}
+{{reference}}
+الباقي: {{balance}} {{currency}}
 
 {{store}}`,
   },

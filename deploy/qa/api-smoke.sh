@@ -634,6 +634,124 @@ req m PUT /api/v1/modules/loyalty '{"enabled":false}'; expect "the programme can
 req m GET /api/v1/loyalty; expect "and then its page is gone" 403
 req m PUT /api/v1/modules/loyalty '{"enabled":true}'; expect "and back on" 200
 
+echo "== supply: the people the shop buys from"
+req m PUT /api/v1/modules/suppliers '{"enabled":false}'; expect "purchasing leans on suppliers, so suppliers cannot just vanish" 409
+req m PUT /api/v1/modules/purchasing '{"enabled":false}'; expect "purchasing goes first" 200
+req m PUT /api/v1/modules/suppliers '{"enabled":false}'; expect "and then a store can do without suppliers" 200
+req m GET /api/v1/suppliers; expect "and the page is not there at all" 403
+req m PUT /api/v1/modules/suppliers '{"enabled":true}'; expect "suppliers are switched on" 200
+req m PUT /api/v1/modules/purchasing '{"enabled":true}'; expect "purchase orders are switched on" 200
+req c POST /api/v1/suppliers '{"name":"مورد الكاشير","phone":"01000000001","terms":"cash"}'; expect "a cashier cannot add a supplier" 403
+req m POST /api/v1/suppliers '{"name":"شركة النيل للتوزيع","phone":"01099001122","contact_name":"محمود","terms":"credit","credit_days":30,"lead_time_days":2,"min_order":500}'; expect "the shop adds a supplier" 201; SUP=$(j .id)
+chk '.code | test("^SUP-[0-9]{6}$")' "with a code of its own"
+req m POST /api/v1/suppliers/$SUP/reps '{"name":"محمود المندوب","phone":"01099001133","title":"مندوب مبيعات","is_primary":true}'; expect "and the rep who actually answers" 201
+req m POST /api/v1/suppliers/$SUP/entries '{"kind":"opening","amount":500,"note":"رصيد افتتاحي QA"}'; expect "an opening balance from the old book" 201
+chk '(.balance|tonumber) == 500' "the account starts where it really is"
+req m POST /api/v1/suppliers/$SUP/payments '{"amount":200,"method":"transfer","reference":"QA-TRF-1","note":"دفعة"}'; expect "the shop pays some of it" 201
+chk '(.balance|tonumber) == 300' "and the balance follows"
+req m POST /api/v1/suppliers/$SUP/payments '{"amount":50,"method":"cash","from_drawer":true,"note":"كاش من الدرج"}'; expect "cash handed over out of the payer's own drawer" 201
+chk '(.balance|tonumber) == 250' "comes off the account"
+req m GET /api/v1/pos/shifts/$SH3; chk '[.movements[]|select(.kind=="expense" and (.amount|tonumber)==50)]|length == 1' "and the drawer knows it left"
+req c POST /api/v1/suppliers/$SUP/payments '{"amount":50,"method":"cash","from_drawer":true}'; expect "a cashier cannot pay suppliers" 403
+req m GET /api/v1/suppliers/$SUP/ledger; chk '[.items[]|select(.balance_after != null)]|length == 3' "every line carries the balance after it"
+req m GET /api/v1/suppliers; chk '(.owed|tonumber) == 250' "the page adds up what is owed"
+
+echo "== supply: a purchase order goes out, and comes back"
+req m POST /api/v1/products "{\"name\":\"دقيق QA\",\"base_unit_id\":\"$PIECE\",\"variants\":[{\"price\":100,\"cost\":60}]}"; expect "something worth ordering" 201; FL=$(j '.variants[0].id')
+req m POST /api/v1/purchase-orders "{\"supplier_id\":\"$SUP\",\"warehouse_id\":\"$WH1\",\"expected_on\":\"2026-12-01\",\"note\":\"محتاجينها الصبح\",\"lines\":[{\"variant_id\":\"$FL\",\"qty\":10,\"unit_cost\":60},{\"variant_id\":\"$TV\",\"qty\":5,\"unit_cost\":6}]}"; expect "the buyer writes the order" 201; PO=$(j .order.id)
+chk '(.order.total|tonumber) == 630 and .order.status == "draft"' "which adds itself up"
+req m PUT /api/v1/purchase-orders/$PO/lines "{\"lines\":[{\"variant_id\":\"$FL\",\"qty\":10,\"unit_cost\":60},{\"variant_id\":\"$FL\",\"qty\":1}]}"; expect "the same item twice is refused" 400
+req m POST /api/v1/purchase-orders/$PO/send '{}'; expect "it goes to the supplier" 200; PLINK=$(j .link)
+chk '.messaged == true and .order.status == "sent"' "on the shop's own whatsapp"
+PTOK=${PLINK##*/po/}
+[ ${#PTOK} -ge 20 ] && ok "the link carries a key of its own (${#PTOK} chars)" || bad "portal token" "$PLINK"
+req m GET /api/v1/purchase-orders/$PO; chk '.order.has_portal == true and (.order|has("portal_token_hash") == false)' "the key itself is never handed back out"
+req m POST /api/v1/purchase-orders/$PO/send '{}'; expect "sending the same order twice by accident" 409
+
+echo "== supply: the supplier's own door"
+req v GET /api/v1/po/not-a-real-token-at-all; expect "a made-up link opens nothing" 404
+req v GET /api/v1/po/$PTOK; expect "the supplier opens their order with no account" 200
+chk '.order.code != null and (.lines|length) == 2 and .can_answer == true' "and sees exactly their own lines"
+chk '(.order|has("warehouse_id") == false) and (.order|has("supplier_id") == false)' "and nothing about the shop's shelves"
+echo "$BODY" | grep -q '"balance"' && bad "the supplier can see the shop's money" "portal" || ok "and nothing about the shop's money"
+req m GET /api/v1/purchase-orders/$PO >/dev/null; PLINE=$(j ".lines[]|select(.variant_id==\"$FL\").id")
+req v POST /api/v1/po/$PTOK/respond "{\"action\":\"amend\",\"by\":\"محمود\",\"note\":\"الشيبسي خلص\",\"lines\":[{\"id\":\"$PLINE\",\"qty_confirmed\":8}]}"; expect "they answer, in their own words" 200
+req m GET /api/v1/purchase-orders/$PO; expect "the shop sees the answer" 200
+chk '.order.status == "confirmed" and (.order.total|tonumber) == 630 and (.order.confirmed_total|tonumber) == 480' "what was asked for and what was promised stay two numbers"
+chk '[.lines[]|select(.qty_confirmed != null)]|length == 2' "every line got an answer, even the silent one"
+chk '[.events[]|select(.source=="supplier")]|length == 1' "and the answer is written down as theirs"
+
+echo "== supply: the goods arriving"
+req m POST /api/v1/purchase-orders/$PO/receive "{\"lines\":[{\"line_id\":\"$PLINE\",\"qty\":99}]}"; expect "more than was ordered is refused" 400
+req m POST /api/v1/purchase-orders/$PO/receive "{\"lines\":[{\"line_id\":\"$PLINE\",\"qty\":6}],\"reference\":\"INV-QA-77\"}"; expect "six of them turn up" 200
+chk '.order.status == "receiving" and (.received_value|tonumber) == 360' "which is part of the order, not all of it"
+req m GET /api/v1/inventory/stock/$FL; chk '[.levels[]|select((.on_hand|tonumber)==6)]|length == 1' "and six of them are on the shelf"
+req m GET /api/v1/suppliers/$SUP; chk '(.supplier.balance|tonumber) == 610' "and the bill is on the supplier's account"
+chk '[.ledger[]|select(.kind=="bill")]|length == 1' "as one line anyone can read"
+req m POST /api/v1/purchase-orders/$PO/cancel '{"reason":"QA: تجربة"}'; expect "an order with goods in it cannot be cancelled" 409
+req m POST /api/v1/purchase-orders/$PO/close '{"reason":"الباقي مش جاي"}'; expect "it is short-closed instead" 200
+chk '.order.status == "closed" and .order.has_portal == false' "and the supplier's door is shut behind it"
+req v GET /api/v1/po/$PTOK; expect "so the old link no longer opens" 404
+req m GET "/api/v1/purchase-suggestions?warehouse_id=$WH1"; expect "what the shelves are short of" 200
+
+echo "== offers: what comes off a basket on its own"
+req m POST /api/v1/inventory/adjustments "{\"warehouse_id\":\"$WH1\",\"kind\":\"receive\",\"reason\":\"بضاعة للعروض\",\"lines\":[{\"variant_id\":\"$FL\",\"qty\":60,\"unit_cost\":60}],\"post\":true}"; expect "enough on the shelf to sell" 201
+req c POST /api/v1/promotions "{\"code\":\"CASHIEROFF\",\"name\":\"محاولة\",\"kind\":\"percent\",\"value\":90,\"scope\":\"all\"}"; expect "a cashier cannot invent an offer" 403
+req m POST /api/v1/promotions "{\"code\":\"QABAD\",\"name\":\"ناقص\",\"kind\":\"buy_x_get_y\",\"scope\":\"all\"}"; expect "a half-written offer never reaches a basket" 400
+req m POST /api/v1/promotions "{\"code\":\"QAPCT\",\"name\":\"خصم الافتتاح\",\"kind\":\"percent\",\"value\":10,\"scope\":\"variant\",\"scope_ids\":[\"$FL\"]}"; expect "ten percent off the flour" 201; PR1=$(j .id)
+req m POST /api/v1/pos/price "{\"register_id\":\"$REG1\",\"lines\":[{\"variant_id\":\"$FL\",\"qty\":2}]}"; expect "the till asks what this basket costs" 200
+chk '(.promotions_total|tonumber) == 20 and (.total|tonumber) == 180' "and the offer is already off it"
+chk '(.promotions|length) == 1 and .promotions[0].text == "خصم الافتتاح"' "with the shop's own words for it"
+req m PATCH /api/v1/promotions/$PR1 "{\"code\":\"QAPCT\",\"name\":\"خصم الافتتاح\",\"kind\":\"percent\",\"value\":10,\"scope\":\"variant\",\"scope_ids\":[\"$FL\"],\"status\":\"paused\"}"; expect "the shop can stop it" 200
+req m POST /api/v1/pos/price "{\"register_id\":\"$REG1\",\"lines\":[{\"variant_id\":\"$FL\",\"qty\":2}]}"; chk '(.promotions_total|tonumber) == 0 and (.total|tonumber) == 200' "and then it is gone"
+
+req m POST /api/v1/promotions "{\"code\":\"QABXGY\",\"name\":\"اشترِ ٢ خُد ١\",\"kind\":\"buy_x_get_y\",\"buy_qty\":2,\"get_qty\":1,\"scope\":\"variant\",\"scope_ids\":[\"$FL\"],\"usage_limit\":1}"; expect "buy two get one" 201; PR2=$(j .id)
+req m POST /api/v1/pos/price "{\"register_id\":\"$REG1\",\"lines\":[{\"variant_id\":\"$FL\",\"qty\":2}]}"; chk '(.promotions_total|tonumber) == 0' "two is not three"
+req m POST /api/v1/pos/price "{\"register_id\":\"$REG1\",\"lines\":[{\"variant_id\":\"$FL\",\"qty\":3}]}"; chk '(.total|tonumber) == 200' "three is two paid for"
+req m POST /api/v1/pos/sales "{\"register_id\":\"$REG1\",\"lines\":[{\"variant_id\":\"$FL\",\"qty\":3}],\"payments\":[{\"method\":\"cash\",\"amount\":200}]}"; expect "and that is what is paid" 201; OSALE=$(j .id)
+chk '(.total|tonumber) == 200' "at the till, not only in the quote"
+req m GET /api/v1/promotions/$PR2; chk '.promotion.used_count == 1 and (.uses|length) == 1' "the shop can see who had it"
+req m POST /api/v1/pos/price "{\"register_id\":\"$REG1\",\"lines\":[{\"variant_id\":\"$FL\",\"qty\":3}]}"; chk '(.promotions_total|tonumber) == 0' "and a used-up offer stops"
+req m POST /api/v1/pos/sales/$OSALE/void "{\"register_id\":\"$REG1\",\"reason\":\"QA: تجربة الإلغاء\"}"; expect "voiding the invoice" 200
+req m GET /api/v1/promotions/$PR2; chk '.promotion.used_count == 0' "gives the offer back to the next customer"
+req m DELETE /api/v1/promotions/$PR2; expect "an offer nobody has had can just go" 200
+
+req m POST /api/v1/promotions "{\"code\":\"QABUN\",\"name\":\"٣ بـ ٢٥٠\",\"kind\":\"bundle\",\"bundle_qty\":3,\"bundle_price\":250,\"scope\":\"variant\",\"scope_ids\":[\"$FL\"]}"; expect "any three for two hundred and fifty" 201; PR3=$(j .id)
+req m POST /api/v1/pos/price "{\"register_id\":\"$REG1\",\"lines\":[{\"variant_id\":\"$FL\",\"qty\":3}]}"; chk '(.total|tonumber) == 250 and (.promotions_total|tonumber) == 50' "and that is the price"
+req m POST /api/v1/pos/price "{\"register_id\":\"$REG1\",\"lines\":[{\"variant_id\":\"$FL\",\"qty\":4}]}"; chk '(.total|tonumber) == 350' "the fourth one is its own price"
+req m PATCH /api/v1/promotions/$PR3 "{\"code\":\"QABUN\",\"name\":\"٣ بـ ٢٥٠\",\"kind\":\"bundle\",\"bundle_qty\":3,\"bundle_price\":250,\"scope\":\"variant\",\"scope_ids\":[\"$FL\"],\"status\":\"paused\"}"; expect "put away for the wholesale checks" 200
+
+echo "== wholesale: the price a particular buyer pays"
+req m GET /api/v1/price-lists; expect "without the module there are no lists" 403
+req m PUT /api/v1/modules/wholesale '{"enabled":true}'; expect "wholesale is switched on" 200
+req m POST /api/v1/price-lists '{"code":"QAW","name":"أسعار الجملة","kind":"wholesale","min_order":0,"status":"active"}'; expect "a wholesale list" 201; PL=$(j .id)
+req m PUT /api/v1/price-lists/$PL/items "{\"items\":[{\"variant_id\":\"$FL\",\"min_qty\":1,\"price\":80},{\"variant_id\":\"$FL\",\"min_qty\":10,\"price\":70}]}"; expect "with a price and a quantity step" 200
+req m POST /api/v1/customers "{\"name\":\"محل النور للجملة\",\"phone\":\"01066554433\",\"tags\":[],\"credit_limit\":0,\"status\":\"active\",\"kind\":\"wholesale\",\"price_list_id\":\"$PL\"}"; expect "a shop that buys by the carton" 201; WCUST=$(j .id)
+req m POST /api/v1/pos/price "{\"register_id\":\"$REG1\",\"customer_id\":\"$WCUST\",\"lines\":[{\"variant_id\":\"$FL\",\"qty\":5}]}"; expect "the till prices it for them" 200
+chk '(.total|tonumber) == 400 and .price_list.code == "QAW"' "at the list price, and it says which list"
+chk '(.lines[0].list_price|tonumber) == 100' "with the shelf price still shown beside it"
+req m POST /api/v1/pos/price "{\"register_id\":\"$REG1\",\"customer_id\":\"$WCUST\",\"lines\":[{\"variant_id\":\"$FL\",\"qty\":10}]}"; chk '(.total|tonumber) == 700' "and cheaper again from ten up"
+req m POST /api/v1/pos/price "{\"register_id\":\"$REG1\",\"lines\":[{\"variant_id\":\"$FL\",\"qty\":10}]}"; chk '(.total|tonumber) == 1000' "while a walk-in pays the shelf price"
+req m DELETE /api/v1/price-lists/$PL; expect "a list with customers on it cannot be deleted" 409
+
+echo "== reps: the round on the street"
+req m PUT /api/v1/modules/representatives '{"enabled":true}'; expect "field reps are switched on" 200
+req m POST /api/v1/reps/assign "{\"rep_id\":\"$OWNER_ID\",\"customer_ids\":[\"$WCUST\"]}"; expect "the shop is put on a rep's round" 200
+req m GET /api/v1/rep/day; expect "the rep's own board" 200
+chk '.mine.customers == 1' "with the shops that belong to them"
+req m GET /api/v1/rep/customers; chk '(.items|length) == 1 and .items[0].price_list_name == "أسعار الجملة"' "and the price each one buys at"
+req m POST /api/v1/rep/visits "{\"customer_id\":\"$WCUST\",\"outcome\":\"no_order\",\"note\":\"قال يعدّي تاني أسبوع\"}"; expect "a visit that ended in nothing is still a visit" 201
+req m POST /api/v1/rep/orders "{\"customer_id\":\"$WCUST\",\"branch_id\":\"$BR\",\"type\":\"pickup\",\"payment_method\":\"cash\",\"lines\":[{\"variant_id\":\"$FL\",\"qty\":2}]}"; expect "an order written at their counter" 201
+chk '(.order.total|tonumber) == 160 and .order.channel == "rep"' "at the price the shop is on, through the same order engine"
+req m GET /api/v1/rep/day; chk '.today.orders == 1 and .today.visits == 2' "and the day adds itself up"
+req m GET /api/v1/reps; chk '[.items[]|select(.customers == 1)]|length >= 1' "the shop can see each rep's round"
+
+echo "== supply: switched off is switched off"
+req m PUT /api/v1/modules/purchasing '{"enabled":false}'; expect "purchasing can be switched off" 200
+req m GET /api/v1/purchase-orders; expect "and then there are no purchase orders" 403
+req m PUT /api/v1/modules/purchasing '{"enabled":true}'; expect "and back on" 200
+req m GET /api/v1/purchase-orders; chk '(.items|length) >= 1' "with the same orders still there"
+
 echo "== platform controls"
 req p POST /api/v1/platform/tenants/$MKT/status '{"status":"suspended","reason":"QA suspend test"}'; expect "platform suspends store" 200
 req m GET /api/v1/me; expect "suspended store staff blocked" 403

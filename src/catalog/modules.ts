@@ -4,7 +4,7 @@
  * has not shipped yet can still be enabled — the choice is stored and takes effect when it ships —
  * but the UI labels it honestly as "under construction" and nothing pretends it works.
  */
-export const BUILT_MILESTONE = 7;
+export const BUILT_MILESTONE = 8;
 
 export type ModuleDef = { key: string; ar: string; en: string; desc: string; group: string; since: number; core?: boolean; requires?: string[] };
 
@@ -24,7 +24,7 @@ export const MODULES: ModuleDef[] = [
   // selling
   { key: 'pos', ar: 'نقطة البيع (الكاشير)', en: 'Point of sale', desc: 'بيع سريع بالباركود والبحث واللمس، مرتجعات، تعليق فواتير، إيصال رقمي.', group: 'sell', since: 4 },
   { key: 'cash_register', ar: 'الخزنة والورديات', en: 'Cash register & shifts', desc: 'رصيد افتتاحي، إيداع وسحب ومصروفات، تقفيل الوردية وفرق الخزنة.', group: 'sell', since: 4, requires: ['pos'] },
-  { key: 'promotions', ar: 'العروض والكوبونات', en: 'Promotions & coupons', desc: 'خصم نسبة أو مبلغ، اشترِ واحصل، باقات، عروض بالوقت أو الفرع، كوبونات.', group: 'sell', since: 7 },
+  { key: 'promotions', ar: 'العروض والكوبونات', en: 'Promotions & coupons', desc: 'خصم نسبة أو مبلغ، اشترِ واحصل، باقات، عروض بالوقت أو اليوم أو الفرع أو المستوى، وكوبونات بميعاد وحد.', group: 'sell', since: 7 },
   { key: 'credit_accounts', ar: 'البيع الآجل (دفتر الشُكك)', en: 'Customer credit book', desc: 'حساب آجل لكل عميل بحد ائتماني وتذكير بالسداد على واتساب ولينك دفع.', group: 'sell', since: 4, requires: ['crm'] },
   { key: 'installments', ar: 'التقسيط', en: 'Installments', desc: 'خطط أقساط للأجهزة والموبايلات، جدول سداد وتذكير قبل الميعاد وبيانات الضامن.', group: 'sell', since: 7, requires: ['crm'] },
   { key: 'e_invoice', ar: 'الفاتورة والإيصال الإلكتروني (ETA)', en: 'ETA e-invoice & e-receipt', desc: 'إرسال الفواتير والإيصالات لمنظومة مصلحة الضرائب المصرية.', group: 'sell', since: 12 },
@@ -65,10 +65,10 @@ export const MODULES: ModuleDef[] = [
   { key: 'warranty', ar: 'الضمان', en: 'Warranty', desc: 'ضمان رقمي لكل جهاز وتنبيه قبل انتهائه.', group: 'services', since: 9 },
   { key: 'trade_in', ar: 'شراء المستعمل', en: 'Trade-in', desc: 'شراء أجهزة مستعملة بفحص IMEI وتقييم الحالة.', group: 'services', since: 9 },
   // supply
-  { key: 'suppliers', ar: 'الموردون', en: 'Suppliers', desc: 'بيانات الموردين ومناديبهم وحساباتهم.', group: 'supply', since: 8 },
-  { key: 'purchasing', ar: 'طلبات الشراء على واتساب', en: 'Purchase requests via WhatsApp', desc: 'طلب مفصل للمورد يوصله واتساب، ورده يتسجل ويتحول لحالة.', group: 'supply', since: 8, requires: ['suppliers'] },
-  { key: 'representatives', ar: 'مناديب المبيعات', en: 'Field representatives', desc: 'مناديب ميدانيين بياخدوا أوردرات من العملاء والمحلات.', group: 'supply', since: 8 },
-  { key: 'wholesale', ar: 'الجملة وقوائم الأسعار', en: 'Wholesale price lists', desc: 'أسعار جملة وقائمة أسعار خاصة لكل عميل.', group: 'supply', since: 8 },
+  { key: 'suppliers', ar: 'الموردون', en: 'Suppliers', desc: 'بيانات الموردين ومناديبهم، أصنافهم بأكوادهم وأسعارهم، ودفتر حساب لكل مورد بالسداد والمرتجع.', group: 'supply', since: 8 },
+  { key: 'purchasing', ar: 'طلبات الشراء على واتساب', en: 'Purchase requests via WhatsApp', desc: 'طلب مفصل للمورد يوصله واتساب، وبوابة برابط آمن يرد منها بحالة لكل صنف، والاستلام بيدخل المخزن ويتحسب على حساب المورد.', group: 'supply', since: 8, requires: ['suppliers', 'inventory'] },
+  { key: 'representatives', ar: 'مناديب المبيعات', en: 'Field representatives', desc: 'مندوب بياخد أوردرات من المحلات في الشارع، بخط سير وزيارات وتحصيل على دفتر الآجل.', group: 'supply', since: 8, requires: ['crm', 'online_store'] },
+  { key: 'wholesale', ar: 'الجملة وقوائم الأسعار', en: 'Wholesale price lists', desc: 'قوائم أسعار بكميات (من 10 فوق بسعر تاني)، وكل عميل على القائمة بتاعته في الكاشير وأونلاين.', group: 'supply', since: 8, requires: ['crm'] },
   // comms
   { key: 'whatsapp', ar: 'الواتساب', en: 'WhatsApp', desc: 'ربط رقم المحل، قوالب رسائل لكل حدث، إيصالات وتنبيهات ومتابعة العميل.', group: 'comms', since: 5 },
   { key: 'owner_daily_report', ar: 'تقرير آخر اليوم للمالك', en: 'Owner daily report', desc: 'المبيعات والربح وفرق الخزنة والنواقص على واتساب كل يوم.', group: 'comms', since: 5, requires: ['whatsapp'] },

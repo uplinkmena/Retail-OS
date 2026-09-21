@@ -48,8 +48,16 @@ const routes = [
   { path: '/delivery', component: () => import('./views/Delivery.vue') },
   { path: '/loyalty', component: () => import('./views/Loyalty.vue') },
   { path: '/coupons', component: () => import('./views/Coupons.vue') },
+  { path: '/promotions', component: () => import('./views/Promotions.vue') },
+  { path: '/price-lists', component: () => import('./views/PriceLists.vue') },
+  { path: '/suppliers', component: () => import('./views/Suppliers.vue') },
+  { path: '/purchases', component: () => import('./views/Purchases.vue') },
+  { path: '/purchases/:id', component: () => import('./views/PurchaseEdit.vue') },
+  { path: '/rep', component: () => import('./views/Rep.vue') },
   { path: '/feedback', component: () => import('./views/Feedback.vue') },
   { path: '/driver', component: () => import('./views/Driver.vue') },
+  // the supplier's door: one link, one purchase order, no account
+  { path: '/po/:token', component: () => import('./views/SupplierPortal.vue'), meta: { public: true, bare: true } },
   // the customer's own app: one store, by its link, in that store's colours
   { path: '/s/:slug', component: () => import('../shop/views/ShopHome.vue'), meta: { shop: true } },
   { path: '/s/:slug/cart', component: () => import('../shop/views/ShopCart.vue'), meta: { shop: true } },

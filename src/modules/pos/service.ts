@@ -3,6 +3,8 @@ import { row, rows } from '../../platform/db';
 import { errors } from '../../platform/errors';
 import { nextCounter } from '../catalog/service';
 import { VariantInfo, itemLabel, num, q4, variantInfo } from '../inventory/service';
+import { Buyer, NO_BUYER, buyerPrice, listPrices } from '../pricing/lists';
+import { PromoLine, applyPromotions, livePromotions, promoLineInfo } from '../pricing/promotions';
 
 /**
  * Till arithmetic. The client sends what the cashier chose — items, quantities, a discount, the payments — and
@@ -11,6 +13,9 @@ import { VariantInfo, itemLabel, num, q4, variantInfo } from '../inventory/servi
  */
 
 export const m2 = (n: number): number => Math.round((n + Number.EPSILON) * 100) / 100;
+
+/** The delivery fee rides in the basket as a service line; it is a zone's price, so no offer may touch it. */
+export const DELIVERY_SKU = '__delivery__';
 
 export type PosSettings = {
   max_discount_pct: number;      // how far a cashier may discount before a manager has to allow it
@@ -56,16 +61,24 @@ export type CartLineIn = {
   serials?: string[];
   note?: string | null;
 };
+export type PriceSource = 'retail' | 'list' | 'list_pct' | 'wholesale';
 export type PricedLine = {
   variant_id: string; product_id: string; name: string; unit_label: string | null;
   qty: number; list_price: number; unit_price: number; discount_amount: number;
+  /** The part of discount_amount an automatic offer took, so nobody mistakes it for a cashier's decision. */
+  promo_discount: number;
+  price_source: PriceSource;
   tax_rate: number; tax_amount: number; net: number; total: number;
   serials: string[]; note: string | null; info: VariantInfo;
 };
+export type PricedPromo = { id: string; code: string; name: string; text: string; amount: number };
 export type PricedCart = {
   lines: PricedLine[];
   subtotal: number;        // lines after their own discounts, before tax and before the invoice discount
   line_discounts: number;
+  promotions: PricedPromo[];
+  promotions_total: number;
+  price_list: { id: string; code: string; name: string } | null;
   invoice_discount: number;
   discount_total: number;
   tax_total: number;
@@ -73,22 +86,35 @@ export type PricedCart = {
   qty_total: number;
 };
 
-type PriceRow = { variant_id: string; price: number; tax_rate: number | null; unit_label: string | null };
+type PriceRow = { variant_id: string; price: number; wholesale_price: number | null; tax_rate: number | null; unit_label: string | null };
 
 /** Catalogue prices and tax rates for the variants in a basket, straight from the database. */
 export async function priceRows(c: PoolClient, tenantId: string, ids: string[]): Promise<Map<string, PriceRow>> {
   if (!ids.length) return new Map();
   const r = await rows<any>(c, `
-    SELECT v.id AS variant_id, v.price, tr.rate AS tax_rate, u.symbol AS unit_label
+    SELECT v.id AS variant_id, v.price, v.wholesale_price, tr.rate AS tax_rate, u.symbol AS unit_label
       FROM product_variants v
       JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id
       JOIN units u ON u.id = p.base_unit_id AND u.tenant_id = p.tenant_id
       LEFT JOIN tax_rates tr ON tr.id = p.tax_rate_id AND tr.tenant_id = p.tenant_id AND tr.status = 'active'
      WHERE v.tenant_id = $1 AND v.id = ANY($2::uuid[])`, [tenantId, ids]);
-  return new Map(r.map((x) => [x.variant_id, { variant_id: x.variant_id, price: num(x.price), tax_rate: x.tax_rate === null ? null : num(x.tax_rate), unit_label: x.unit_label }]));
+  return new Map(r.map((x) => [x.variant_id, {
+    variant_id: x.variant_id, price: num(x.price), wholesale_price: x.wholesale_price === null ? null : num(x.wholesale_price),
+    tax_rate: x.tax_rate === null ? null : num(x.tax_rate), unit_label: x.unit_label,
+  }]));
 }
 
-export type PriceCtx = { tenantId: string; tax: TaxConfig; canOverridePrice: boolean; modules: Set<string> };
+export type PriceCtx = {
+  tenantId: string; tax: TaxConfig; canOverridePrice: boolean; modules: Set<string>;
+  /** Who is buying: the price list they are on and the tier a tier-only offer asks about. */
+  buyer?: Buyer | null;
+  /** Where and through what, so an offer tied to a branch, a channel or an hour knows where it stands. */
+  branchId?: string | null;
+  channel?: 'pos' | 'online';
+  timezone?: string;
+  /** Automatic offers run unless a caller turns them off — an order priced last night keeps last night's deal. */
+  offers?: boolean;
+};
 
 /**
  * Prices a basket. Tax follows the store: an inclusive price already contains it (the receipt shows how much),
@@ -100,6 +126,8 @@ export async function priceCart(c: PoolClient, ctx: PriceCtx, input: { lines: Ca
   const ids = [...new Set(input.lines.map((l) => l.variant_id))];
   const info = await variantInfo(c, ctx.tenantId, ids);
   const prices = await priceRows(c, ctx.tenantId, ids);
+  const buyer: Buyer = ctx.buyer ?? NO_BUYER;
+  const steps = buyer.list ? await listPrices(c, ctx.tenantId, buyer.list.id, ids) : new Map();
   const lines: PricedLine[] = [];
 
   for (const l of input.lines) {
@@ -111,9 +139,11 @@ export async function priceCart(c: PoolClient, ctx: PriceCtx, input: { lines: Ca
     if (qty <= 0) throw errors.validation('Quantity must be positive', `«${itemLabel(v)}»: الكمية لازم تكون أكبر من صفر`);
     if (!v.allows_decimal && !Number.isInteger(qty)) throw errors.validation('Whole numbers only', `«${itemLabel(v)}» بيتباع بالقطعة، الكمية لازم تكون رقم صحيح`);
 
+    // the shelf price, then what this particular buyer is entitled to pay for this quantity
     const list = m2(p.price);
-    let unit = list;
-    if (l.unit_price !== undefined && l.unit_price !== null && m2(l.unit_price) !== list) {
+    const own = buyerPrice(buyer, list, p.wholesale_price, qty, steps.get(l.variant_id));
+    let unit = m2(own.price);
+    if (l.unit_price !== undefined && l.unit_price !== null && m2(l.unit_price) !== unit) {
       if (!ctx.canOverridePrice) throw errors.forbidden('Price override not allowed', 'pos.price_override');
       unit = m2(Math.max(0, l.unit_price));
     }
@@ -124,12 +154,13 @@ export async function priceCart(c: PoolClient, ctx: PriceCtx, input: { lines: Ca
     const rate = ctx.tax.enabled ? (p.tax_rate ?? ctx.tax.rate) : 0;
     lines.push({
       variant_id: v.variant_id, product_id: v.product_id, name: itemLabel(v), unit_label: p.unit_label,
-      qty, list_price: list, unit_price: unit, discount_amount: discount,
+      qty, list_price: list, unit_price: unit, discount_amount: discount, promo_discount: 0, price_source: own.source,
       tax_rate: rate, tax_amount: 0, net: 0, total: m2(gross - discount),
       serials: l.serials || [], note: l.note ?? null, info: v,
     });
   }
 
+  const promotions = await runOffers(c, ctx, lines, buyer, ids);
   const afterLineDiscounts = m2(lines.reduce((n, l) => n + l.total, 0));
   let invoiceDiscount = m2(Math.max(0, input.discount_amount ?? 0));
   if (input.discount_pct) invoiceDiscount = m2(Math.max(invoiceDiscount, (afterLineDiscounts * Math.min(100, Math.max(0, input.discount_pct))) / 100));
@@ -155,20 +186,57 @@ export async function priceCart(c: PoolClient, ctx: PriceCtx, input: { lines: Ca
   const subtotal = m2(lines.reduce((n, l) => n + l.net, 0));
   const taxTotal = m2(lines.reduce((n, l) => n + l.tax_amount, 0));
   const total = m2(lines.reduce((n, l) => n + l.total, 0));
+  const discountTotal = m2(lines.reduce((n, l) => n + l.discount_amount, 0));
+  const promoTotal = m2(lines.reduce((n, l) => n + l.promo_discount, 0));
   return {
     lines, subtotal,
-    line_discounts: m2(lines.reduce((n, l) => n + l.discount_amount, 0) - invoiceDiscount),
+    line_discounts: m2(discountTotal - invoiceDiscount - promoTotal),
+    promotions, promotions_total: promoTotal,
+    price_list: buyer.list ? { id: buyer.list.id, code: buyer.list.code, name: buyer.list.name } : null,
     invoice_discount: invoiceDiscount,
-    discount_total: m2(lines.reduce((n, l) => n + l.discount_amount, 0)),
+    discount_total: discountTotal,
     tax_total: taxTotal, total,
     qty_total: q4(lines.reduce((n, l) => n + l.qty, 0)),
   };
 }
 
-/** The share of the basket that was discounted, which is what a discount limit is measured against. */
+/**
+ * Runs the store's own offers over the priced lines and writes what they took onto those lines, so an offer
+ * behaves exactly like a discount on the item it applies to — right down to the tax on that item.
+ */
+async function runOffers(c: PoolClient, ctx: PriceCtx, lines: PricedLine[], buyer: Buyer, ids: string[]): Promise<PricedPromo[]> {
+  if (ctx.offers === false || !ctx.modules.has('promotions')) return [];
+  const promos = await livePromotions(c, ctx.tenantId, {
+    branchId: ctx.branchId ?? null, channel: ctx.channel || 'pos', tier: buyer.tier, timezone: ctx.timezone || 'UTC',
+  });
+  if (!promos.length) return [];
+  const meta = await promoLineInfo(c, ctx.tenantId, ids);
+  const pl: PromoLine[] = lines.map((l) => {
+    const m = meta.get(l.variant_id);
+    return {
+      variant_id: l.variant_id, product_id: l.product_id,
+      category_id: m?.category_id ?? null, parent_category_id: m?.parent_category_id ?? null, brand_id: m?.brand_id ?? null,
+      qty: l.qty, amount: l.total, excluded: m?.sku === DELIVERY_SKU,
+    };
+  });
+  const res = applyPromotions(pl, promos);
+  if (res.total <= 0) return [];
+  for (const [idx, cut] of res.perLine) {
+    lines[idx].promo_discount = m2(lines[idx].promo_discount + cut);
+    lines[idx].discount_amount = m2(lines[idx].discount_amount + cut);
+    lines[idx].total = m2(lines[idx].total - cut);
+  }
+  return res.hits.map((h) => ({ id: h.promotion.id, code: h.promotion.code, name: h.promotion.name, text: h.text, amount: h.amount }));
+}
+
+/**
+ * The share of the basket a *person* chose to discount — which is what a cashier's limit is measured against.
+ * The store's own offers are not anybody's judgement, so they are taken out before the sum is made.
+ */
 export function discountPct(cart: PricedCart): number {
+  const chosen = m2(cart.discount_total - cart.promotions_total);
   const before = m2(cart.total + cart.discount_total);
-  return before > 0 ? Math.round((cart.discount_total / before) * 10000) / 100 : 0;
+  return before > 0 ? Math.round((chosen / before) * 10000) / 100 : 0;
 }
 
 export async function nextSaleCode(c: PoolClient, tenantId: string, kind: 'sale' | 'return'): Promise<string> {

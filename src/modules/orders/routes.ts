@@ -8,6 +8,7 @@ import { can, need, needAny, needModule, staff, tenant } from '../../platform/au
 import { invSettings, num } from '../inventory/service';
 import { OPEN_STATUSES, ORDER_STATUSES, orderSettings, orderView, priceOrder, zonesFor } from './service';
 import { OrderCtx, assignDriver, cancelOrder, completeOrder, loadOrder, moveOrder, placeOrder } from './orders';
+import { buyerFor } from '../pricing/lists';
 
 /**
  * The shop's side of the orders: the board the counter works from, the phone order somebody dictates, the
@@ -20,7 +21,7 @@ export function orderCtx(req: FastifyRequest): OrderCtx {
   const t = tenant(req), s = staff(req);
   return {
     tenantId: t.id, actor: actorOf(req), who: { type: 'user', id: s.id, label: s.name },
-    userId: s.id, userLabel: s.name, settings: t.settings, modules: t.modules, inv: invSettings(t.settings),
+    userId: s.id, userLabel: s.name, settings: t.settings, timezone: t.timezone, modules: t.modules, inv: invSettings(t.settings),
     can: (perm: string) => s.permissions.has(perm),
   };
 }
@@ -123,10 +124,19 @@ export async function orderRoutes(app: FastifyInstance) {
     const b = z.object({
       type: z.enum(['delivery', 'pickup']),
       zone_id: z.string().uuid().nullish(),
+      branch_id: z.string().uuid().nullish(),
+      customer_id: z.string().uuid().nullish(),
       lines: z.array(z.object({ variant_id: z.string().uuid(), qty: z.coerce.number().positive().max(1e4) })).min(1).max(200),
     }).parse(req.body);
-    const p = await withTenant(t.id, (c) => priceOrder(c, { tenantId: t.id, settings: t.settings, modules: t.modules }, b));
-    return { goods: p.goods, delivery_fee: p.delivery_fee, total: p.total, tax_total: p.cart.tax_total, lines: p.cart.lines.map((l) => ({ variant_id: l.variant_id, name: l.name, qty: l.qty, unit_price: l.unit_price, total: l.total })) };
+    const p = await withTenant(t.id, async (c) => priceOrder(c, {
+      tenantId: t.id, settings: t.settings, modules: t.modules, timezone: t.timezone,
+      buyer: await buyerFor(c, t.id, b.customer_id, t.modules), branchId: b.branch_id ?? null,
+    }, b));
+    return {
+      goods: p.goods, delivery_fee: p.delivery_fee, total: p.total, tax_total: p.cart.tax_total,
+      promotions: p.cart.promotions, promotions_total: p.cart.promotions_total, price_list: p.cart.price_list,
+      lines: p.cart.lines.map((l) => ({ variant_id: l.variant_id, name: l.name, qty: l.qty, unit_price: l.unit_price, list_price: l.list_price, discount_amount: l.discount_amount, total: l.total })),
+    };
   });
 
   /* ---------------- moving it ---------------- */

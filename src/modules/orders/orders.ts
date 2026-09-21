@@ -5,6 +5,8 @@ import { Actor, auditIn } from '../../platform/audit';
 import { InvSettings, num, q4, syncReserved, variantInfo } from '../inventory/service';
 import { PaymentIn, PosCtx, completeSale } from '../pos/sales';
 import { m2 } from '../pos/service';
+import { buyerFor } from '../pricing/lists';
+import { recordPromotions, releasePromotions } from '../pricing/promotions';
 import { onOrderMoved, onOrderPlaced } from '../messaging/hooks';
 import { OrderStatus, canMove, lineText, nextOrderCode, orderSettings, pickupCode, priceOrder, promiseMinutes, STATUS_AR } from './service';
 
@@ -25,6 +27,7 @@ export type OrderCtx = {
   userId: string | null;
   userLabel: string;
   settings: any;
+  timezone: string;
   modules: Set<string>;
   inv: InvSettings;
   can: (perm: string) => boolean;
@@ -85,8 +88,10 @@ export type OrderIn = {
   zone_id?: string | null;
   payment_method?: 'cash' | 'card' | 'wallet' | 'transfer' | 'credit';
   note?: string | null;
-  channel?: 'online' | 'phone' | 'chat' | 'pos';
+  channel?: 'online' | 'phone' | 'chat' | 'pos' | 'rep';
   reorder_of?: string | null;
+  /** The field rep who wrote this order down at the customer's counter. */
+  rep_id?: string | null;
 };
 
 /** The warehouse a branch sells from — the same rule the till follows, so both take from one shelf. */
@@ -120,7 +125,9 @@ export async function placeOrder(c: PoolClient, ctx: OrderCtx, input: OrderIn): 
     address = { id: a.id, label: a.label, street: a.street, building: a.building, floor: a.floor, flat: a.flat, landmark: a.landmark, phone: a.phone, location: a.location, zone_id: a.zone_id };
   }
 
-  const priced = await priceOrder(c, { tenantId: ctx.tenantId, settings: ctx.settings, modules: ctx.modules }, { lines: input.lines, type: input.type, zone_id: zoneId });
+  const buyer = await buyerFor(c, ctx.tenantId, input.customer_id, ctx.modules);
+  const priced = await priceOrder(c, { tenantId: ctx.tenantId, settings: ctx.settings, modules: ctx.modules, timezone: ctx.timezone, buyer, branchId: branch.id },
+    { lines: input.lines, type: input.type, zone_id: zoneId });
 
   let label = input.customer_label ?? null;
   let phone = input.phone ?? null;
@@ -138,18 +145,21 @@ export async function placeOrder(c: PoolClient, ctx: OrderCtx, input: OrderIn): 
   const o = await row<any>(c, `
     INSERT INTO orders(tenant_id, code, branch_id, warehouse_id, customer_id, customer_label, phone, channel, type, payment_method,
                        zone_id, address, lines_count, qty_total, subtotal, discount_total, tax_total, delivery_fee, total, note,
-                       promised_at, reorder_of, created_by)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20, now() + ($21 || ' minutes')::interval, $22, $23)
+                       promised_at, reorder_of, created_by, rep_id)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20, now() + ($21 || ' minutes')::interval, $22, $23, $24)
     RETURNING *`,
     [ctx.tenantId, code, branch.id, warehouseId, input.customer_id ?? null, label, phone, input.channel || 'online', input.type, input.payment_method || 'cash',
      zoneId, address ? JSON.stringify(address) : null, priced.cart.lines.length, priced.cart.qty_total, priced.cart.subtotal, priced.cart.discount_total,
-     priced.cart.tax_total, priced.delivery_fee, priced.total, input.note ?? null, String(minutes), input.reorder_of ?? null, ctx.userId]);
+     priced.cart.tax_total, priced.delivery_fee, priced.total, input.note ?? null, String(minutes), input.reorder_of ?? null, ctx.userId, input.rep_id ?? null]);
 
   let i = 0;
   for (const l of priced.cart.lines) {
     await c.query(`INSERT INTO order_lines(tenant_id, order_id, variant_id, product_id, name, unit_label, qty, unit_price, list_price, discount_amount, tax_rate, tax_amount, total, note, sort)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
       [ctx.tenantId, o!.id, l.variant_id, l.product_id, l.name, l.unit_label, l.qty, l.unit_price, l.list_price, l.discount_amount, l.tax_rate, l.tax_amount, l.total, l.note, i++]);
+  }
+  if (priced.cart.promotions.length) {
+    await recordPromotions(c, ctx.tenantId, priced.cart.promotions.map((x) => ({ promotion: { id: x.id }, amount: x.amount })), { customerId: input.customer_id ?? null, orderId: o!.id });
   }
   await event(c, ctx, o!.id, 'placed', input.note ?? null, { total: priced.total, type: input.type, channel: input.channel || 'online' });
   await auditIn(c, { tenantId: ctx.tenantId, actor: ctx.actor, action: 'order.placed', branchId: branch.id, target: { type: 'order', id: o!.id, label: code }, after: { total: priced.total, type: input.type, lines: priced.cart.lines.length } });
@@ -248,17 +258,20 @@ export async function completeOrder(c: PoolClient, ctx: OrderCtx, id: string, in
   const posCtx: PosCtx = {
     tenantId: ctx.tenantId, actor: ctx.actor, userId: ctx.userId || '', userLabel: ctx.userLabel,
     register: input.register ?? null, branchId: o.branch_id, warehouseId: o.warehouse_id, shiftId: input.shiftId ?? null,
-    settings: ctx.settings, pos: { max_discount_pct: 100, price_override: true, require_shift: false, park_hours: 24, receipt_footer: '', layout: 'auto' },
+    settings: ctx.settings, timezone: ctx.timezone, pos: { max_discount_pct: 100, price_override: true, require_shift: false, park_hours: 24, receipt_footer: '', layout: 'auto' },
     inv: ctx.inv, modules: ctx.modules, authorized: null,
+    // the offers were already worked out the night this order was placed; running them again would pay twice
+    offers: false,
     /**
-     * The prices on an order were agreed with the customer and written down by this server. Honouring them is
-     * not a person typing over a price, so it does not need the permission that is; a price the shop changed
-     * this morning must not silently change what somebody ordered last night.
+     * The prices on an order — and the offers that came off them — were agreed with the customer and written
+     * down by this server when it was placed. Honouring them at the door is not a person typing over a price or
+     * choosing a discount, so it needs neither permission; the driver handing over a bag with an offer on it
+     * must not be refused, and a price the shop changed this morning must not change what was ordered last night.
      */
-    can: (perm: string) => (perm === 'pos.price_override' ? true : ctx.can(perm)),
+    can: (perm: string) => (perm === 'pos.price_override' || perm === 'pos.discount' ? true : ctx.can(perm)),
   };
   const sale = await completeSale(c, posCtx, {
-    lines: lines.map((l) => ({ variant_id: l.variant_id, qty: num(l.qty), unit_price: num(l.unit_price), note: l.note })),
+    lines: lines.map((l) => ({ variant_id: l.variant_id, qty: num(l.qty), unit_price: num(l.unit_price), discount_amount: num(l.discount_amount), note: l.note })),
     customer_id: o.customer_id,
     note: [o.note, input.note].filter(Boolean).join(' · ') || null,
     payments: input.payments,
@@ -283,6 +296,7 @@ export async function cancelOrder(c: PoolClient, ctx: OrderCtx, id: string, reas
   if (o.status === 'completed') throw errors.state('It has already been handed over', 'الطلب اتسلّم خلاص — اعمل مرتجع من الفاتورة');
   if (o.status === 'cancelled') return o;
   await freeStock(c, ctx, o, 'released');
+  await releasePromotions(c, ctx.tenantId, { orderId: id });
   const next = await row<any>(c, `UPDATE orders SET status='cancelled', cancelled_at=now(), cancelled_by=$3, cancel_reason=$4 WHERE tenant_id=$1 AND id=$2 RETURNING *`,
     [ctx.tenantId, id, ctx.userId, reason]);
   await event(c, ctx, id, 'cancelled', reason);

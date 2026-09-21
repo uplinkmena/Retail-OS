@@ -31,6 +31,10 @@ import { orderRoutes } from './modules/orders/routes';
 import { driverRoutes } from './modules/orders/driver-routes';
 import { shopRoutes } from './modules/orders/shop-routes';
 import { loyaltyRoutes } from './modules/loyalty/routes';
+import { supplyRoutes } from './modules/supply/routes';
+import { purchasePortalRoutes } from './modules/supply/portal-routes';
+import { pricingRoutes } from './modules/pricing/routes';
+import { repRoutes } from './modules/reps/routes';
 import { backInStockTick } from './modules/loyalty/hooks';
 import { waWebhookRoutes } from './modules/messaging/webhook-routes';
 import { pollReceiptsTick, startDispatcher, stopDispatcher } from './modules/messaging/outbox';
@@ -90,6 +94,7 @@ async function main() {
     await v1.register(platformRoutes, { prefix: '/platform' });
     await v1.register(waWebhookRoutes, { prefix: '/wa' });
     await v1.register(shopRoutes, { prefix: '/shop' });
+    await v1.register(purchasePortalRoutes, { prefix: '/po' });
     await v1.register(async (store) => {
       store.addHook('preHandler', staffGuard(app));
       await store.register(meRoutes);
@@ -111,6 +116,9 @@ async function main() {
       await store.register(orderRoutes);
       await store.register(driverRoutes);
       await store.register(loyaltyRoutes);
+      await store.register(pricingRoutes);
+      await store.register(supplyRoutes);
+      await store.register(repRoutes);
     });
   }, { prefix: '/api/v1' });
   app.all('/api/*', async (_req, reply) => reply.code(404).send({ error: 'not_found', message: 'Unknown API route' }));
