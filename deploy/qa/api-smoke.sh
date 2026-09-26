@@ -969,6 +969,29 @@ req m POST /api/v1/purchase-orders/$APO/send '{}'; expect "goes out" 200
 chk '.link | startswith("https://qa.example.com/po/")' "on a link built from the address the owner typed"
 req p PUT /api/v1/platform/settings/public-url '{"url":""}'; expect "and clearing it goes back to the deployment's own" 200
 
+echo "== backups: the copy that leaves the building"
+req p GET /api/v1/platform/backups; expect "the platform can see its own backups" 200
+chk '.settings.enabled == false and (.items|length) == 0' "nothing is scheduled and nothing has run yet"
+echo "$BODY" | grep -q '"passphrase"' && bad "the passphrase came back out of the API" "backups" || ok "and no secret ever comes back out"
+req p PUT /api/v1/platform/backups/settings '{"enabled":true,"at":"03:00","local_dir":"/proc/nope","keep_local":0,"removable":{"enabled":false,"marker":"UPLINK-BACKUP.txt","roots":["/media"],"keep":0},"remote":{"kind":"none","url":"","user":"","dir":"x","keep":0},"encrypt":false}'; expect "a folder inside the kernel is refused outright" 400
+req p PUT /api/v1/platform/backups/settings '{"enabled":true,"at":"03:00","local_dir":"/data/backups","keep_local":0,"removable":{"enabled":true,"marker":"UPLINK-BACKUP.txt","roots":["/media"],"keep":0},"remote":{"kind":"none","url":"","user":"","dir":"x","keep":0},"encrypt":true}'; expect "encryption with no passphrase is refused" 400
+req p PUT /api/v1/platform/backups/settings '{"enabled":true,"at":"03:00","local_dir":"/data/backups","keep_local":0,"removable":{"enabled":true,"marker":"UPLINK-BACKUP.txt","roots":["/media"],"keep":0},"remote":{"kind":"webdav","url":"http://127.0.0.1:9/dav","user":"u","password":"p","dir":"ROS","keep":0},"encrypt":true,"passphrase":"qa-only-passphrase"}'; expect "the settings are taken" 200
+chk '.settings.has_passphrase == true and .settings.remote.has_password == true' "and the secrets are reported as present, never returned"
+chk '(.settings.passphrase == null) and (.settings.remote.password == null)' "not even once"
+req p PUT /api/v1/platform/backups/settings '{"enabled":true,"at":"03:00","local_dir":"/data/backups","keep_local":0,"removable":{"enabled":true,"marker":"UPLINK-BACKUP.txt","roots":["/media"],"keep":0},"remote":{"kind":"webdav","url":"http://127.0.0.1:9/dav","user":"u","dir":"ROS","keep":0},"encrypt":true}'; expect "saving again without retyping them" 200
+chk '.settings.has_passphrase == true and .settings.remote.has_password == true' "keeps the ones already there"
+
+req p POST /api/v1/platform/backups/run '{}'; expect "a backup is taken on demand" 201
+chk '.status == "ok" and (.size|tonumber) > 1000' "and it is a real file, not a promise"
+chk '[.destinations[]|select(.kind=="local" and .ok)]|length == 1' "on the machine's own disk"
+chk '[.destinations[]|select(.kind=="webdav" and .ok == false and .error != null)]|length == 1' "while the server that would not answer is written down with its reason"
+BKID=$(j .id)
+req p GET /api/v1/platform/backups; chk '[.items[]|select(.status=="ok" and .encrypted)]|length >= 1' "the list shows it, and that it is encrypted"
+req p POST /api/v1/platform/backups/$BKID/verify '{}'; expect "and it can be opened and checked" 200
+chk '.ok == true and (.tables|tonumber) >= 20' "the file really carries the database"
+CODE=$(curl -s -o /dev/null -w '%{http_code}' -b $T/p "$B/api/v1/platform/backups/$BKID/download"); [ "$CODE" = 200 ] && ok "an owner can take the file away (200)" || bad "download" "$CODE"
+req m GET /api/v1/platform/backups; expect "a store's own staff cannot read the platform's backups" 401
+
 echo "== platform controls"
 req p POST /api/v1/platform/tenants/$MKT/status '{"status":"suspended","reason":"QA suspend test"}'; expect "platform suspends store" 200
 req m GET /api/v1/me; expect "suspended store staff blocked" 403

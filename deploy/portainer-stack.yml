@@ -26,6 +26,10 @@ services:
     environment: *env
     volumes:
       - /srv/data/retail-os/media:/data/media
+      - /srv/data/retail-os/backups:/data/backups
+      # a flash drive or external disk plugged into the host shows up here, and the backup finds it by its
+      # own marker file rather than by a letter or a name that changes every time it is plugged in
+      - /media:/media:rw
     depends_on:
       - redis
     networks:

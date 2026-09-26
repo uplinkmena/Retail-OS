@@ -19,8 +19,40 @@
 | Platform owner | created on first start from `BOOTSTRAP_PLATFORM_*`; credentials handed over in `/root/retail-os-platform-owner.txt` (600) |
 
 ## Backups
-`bash deploy/backup-db.sh` → `/root/backups/retail-os-db-<timestamp>.dump` (600, verified with `pg_restore -l`). A plain `pg_dump` as `retail` fails because every store table has FORCE row-level security; the script dumps with `PGOPTIONS='-c app.bypass_rls=on' pg_dump --enable-row-security`. `deploy/update.sh` runs it before every deploy and stops if it fails.
-Restore (into an empty database): `pg_restore --no-owner -d <db> <file>` (run as the owner with the same PGOPTIONS).
+Set up in the platform console → **إعدادات المنصة → النسخ الاحتياطي**. One run writes one file — the database
+(custom format, dumped with `app.bypass_rls=on` because every store table has FORCE row-level security), the
+media folder, and a manifest — and sends it to up to three places, each succeeding or failing on its own:
+
+| Destination | What it is | Notes |
+|---|---|---|
+| The machine's own disk | `/data/backups` in the container = `/srv/data/retail-os/backups` on web01 | always on; 600; the one a restore is normally taken from |
+| A flash drive or external disk | any drive under `/media`, `/run/media` or `/mnt` carrying the marker file (`UPLINK-BACKUP.txt` by default) | found by the marker, never by a drive letter; the stack bind-mounts `/media` so a drive plugged into the host is visible inside |
+| Somewhere else entirely | Nextcloud / any WebDAV: the address, a **Nextcloud app password** (not the account password), and a folder | uploaded with `curl -T`, with connect and total timeouts so an unreachable server can never hold a backup hostage |
+
+- **Encryption is optional and one-way:** with a passphrase set, the file is AES-256-GCM encrypted *before it
+  leaves the machine*, so whoever holds the off-site copy holds something they cannot read. **If the
+  passphrase is lost the backup cannot be opened by anybody, including us.** The file starts with `UPLKBK1`,
+  then a 16-byte salt, a 12-byte IV, the ciphertext and a 16-byte tag.
+- **Retention deletes nothing by default.** `keep_local`, the drive's `keep` and the remote `keep` all start
+  at zero, which means keep everything. Only a number somebody typed ever removes a file.
+- **Every run is a row** in `backups`: size, sha256, how many tables the dump carried, how many photos, and
+  one entry per destination with its error if it refused. `/health` carries `backup: { enabled, last, ok,
+  age_hours }` so anything watching the box notices a backup that quietly stopped happening.
+- **A backup nobody restored is a guess:** «جرّب استرجاعها» restores a copy and counts what came back. It
+  needs somewhere to restore *into* — either the database role may `CREATEDB` (best; the installer for a
+  customer's own machine grants it) or `BACKUP_VERIFY_DATABASE_URL` names a spare database. On web01 the
+  `retail` role has neither today, so a verify reports that it could only open and read the file. Granting
+  `CREATEDB` to `retail` on db01 turns on the full test restore.
+- **Restoring for real** (into an empty database):
+  ```bash
+  # if it is encrypted, open it first with the passphrase, then:
+  tar -xf retail-os-<stamp>.tar          # -> db.dump, media.tar.gz, manifest.json
+  PGOPTIONS='-c app.bypass_rls=on' pg_restore --no-owner -d <database> db.dump
+  tar -xzf media.tar.gz -C /srv/data/retail-os/media
+  ```
+- `deploy/backup-db.sh` still runs before every deploy and still writes to `/root/backups`; it is deliberately
+  independent of the app, because it is the snapshot taken *before* the container it would depend on is
+  rebuilt. Files already in `/root/backups` were left where they are.
 
 ## Update
 ```bash

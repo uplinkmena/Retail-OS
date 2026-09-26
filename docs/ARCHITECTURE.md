@@ -138,5 +138,26 @@ Uploads are decoded and re-encoded to WebP by sharp (validates the file, strips 
 - **A repair part is spoken for from the moment the customer agrees.** `holdParts()` writes the same `stock_reservations` rows an order uses (`ref_type='repair'`), so «المتاح» is one number for the whole shop: the till's scan, the stock screens and any order promise all see the part is claimed. It is released when the ticket is declined, cancelled or found irreparable, and fulfilled in the same transaction the goods leave on. The goods themselves still leave at handover, which is what keeps the books right.
 - **One address for everything that leaves the building.** `publicUrl()` reads `platform_settings.public_url`, falling back to `PUBLIC_URL` from the environment, and every outward link — the supplier's order, the customer's booking page, the weekly basket, the WhatsApp webhook — is built from it. It is cached for a minute and invalidated on write, and the CSRF origin check accepts both it and the deployment's own host, so adding a real domain later is one field in the platform console rather than a redeploy.
 
+## Backups
+- **A copy in the same box as the original is not a backup.** One run writes the database, the photos and a
+  manifest into one file and then offers it to three places — this disk, whatever drive is plugged in, and a
+  server somewhere else — each recorded separately, because a run that reached two out of three is worth
+  knowing about and is not the same thing as a run that reached none.
+- **The drive is found by a marker, not by a name.** A letter or a label changes every time somebody plugs
+  it in; a file the shop put there does not.
+- **Encryption happens before the file leaves.** AES-256-GCM with a key derived from the owner's passphrase,
+  so an off-site copy is ciphertext to whoever holds it. The tag is appended after the ciphertext is
+  complete rather than woven into the same stream — the first version did the clever thing and produced
+  files that would not open, which is exactly the bug a backup must never have.
+- **Nothing is deleted unless somebody typed a number.** Every retention defaults to zero, which means keep
+  everything; `prune()` is the only thing that removes a file and it returns early on zero.
+- **A folder we will not write into.** Node's recursive `mkdir` does not fail under `/proc` — it spins at a
+  whole core, forever, and a spin is not something a `try/catch` can save you from. `safeDir()` refuses
+  anything that is not an absolute path outside the kernel's own filesystems, at the settings route and
+  again at the moment of writing.
+- **A backup nobody restored is a guess.** `verifyBackup()` restores into a scratch database it makes, or a
+  spare one the deployment names, and counts the tables and rows that came back; where it can do neither it
+  opens and lists the file and says plainly that this is the weaker claim.
+
 ## Integrations
 UPLINK Control Center already reserves slug `retail-os`, `https://retail.uplink` and `http://retail-os:3000/health`; licensing/SSO wiring is M12.

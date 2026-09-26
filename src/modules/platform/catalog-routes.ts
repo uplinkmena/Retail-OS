@@ -8,6 +8,9 @@ import { platformRole } from '../../platform/auth';
 import { mediaUrl } from '../../platform/media';
 import { approveContribution } from '../catalog/service';
 import { fallbackUrl, publicUrl, setPublicUrl } from '../../platform/public-url';
+import fs from 'fs';
+import path from 'path';
+import { backupSettings, findRemovable, publicBackupSettings, runBackup, safeDir, verifyBackup } from '../../platform/backup';
 
 /** UPLINK review of the shared barcode catalogue (name + photo only; stores never see who contributed). */
 export async function platformCatalogRoutes(p: FastifyInstance) {
@@ -85,6 +88,90 @@ export async function platformCatalogRoutes(p: FastifyInstance) {
     const effective = await setPublicUrl(b.url || null, actorOf(req).id ?? null);
     await platformAudit({ actor: actorOf(req), action: 'platform.public_url_set', after: { url: b.url, effective } });
     return { url: b.url, fallback: fallbackUrl(), effective };
+  });
+
+  /* ---------------- backups ---------------- */
+
+  p.get('/backups', async () => {
+    const raw = (await pone<any>(`SELECT value FROM platform_settings WHERE key='backup'`))?.value;
+    const s = backupSettings(raw);
+    const items = await pq<any>(`SELECT * FROM backups ORDER BY started_at DESC LIMIT 50`);
+    const sums = await pone<any>(`SELECT count(*)::int AS runs, count(*) FILTER (WHERE status='failed')::int AS failed, coalesce(sum(size_bytes),0)::bigint AS bytes FROM backups`);
+    let disk: any = null;
+    try {
+      const st = fs.statfsSync(s.local_dir);
+      disk = { free: Number(st.bsize) * Number(st.bavail), total: Number(st.bsize) * Number(st.blocks) };
+    } catch { /* the folder may not exist until the first run */ }
+    return {
+      settings: publicBackupSettings(s),
+      items,
+      counts: { runs: sums!.runs, failed: sums!.failed, bytes: Number(sums!.bytes) },
+      removable_now: s.removable.enabled ? findRemovable(s) : null,
+      disk,
+    };
+  });
+
+  p.put('/backups/settings', { preHandler: platformRole('owner') }, async (req) => {
+    const b = z.object({
+      enabled: z.boolean(),
+      at: z.string().regex(/^\d{2}:\d{2}$/),
+      local_dir: z.string().trim().min(1).max(200),
+      keep_local: z.coerce.number().int().min(0).max(3650),
+      removable: z.object({
+        enabled: z.boolean(), marker: z.string().trim().min(1).max(60),
+        roots: z.array(z.string().trim().min(1).max(200)).max(8), keep: z.coerce.number().int().min(0).max(3650),
+      }),
+      remote: z.object({
+        kind: z.enum(['none', 'webdav']), url: z.string().trim().max(300), user: z.string().trim().max(120),
+        /** Absent means "keep the one you have"; an empty string means "forget it". */
+        password: z.string().max(300).nullish(),
+        dir: z.string().trim().max(120), keep: z.coerce.number().int().min(0).max(3650),
+      }),
+      encrypt: z.boolean(),
+      passphrase: z.string().max(200).nullish(),
+    }).parse(req.body);
+    if (!safeDir(b.local_dir)) throw errors.validation('That is not a place to write backups', 'المسار لازم يكون كامل ومش جوه /proc أو /sys أو /dev');
+    const cur = backupSettings((await pone<any>(`SELECT value FROM platform_settings WHERE key='backup'`))?.value);
+    const next = backupSettings({
+      ...b,
+      remote: { ...b.remote, password: b.remote.password == null ? cur.remote.password : b.remote.password },
+      passphrase: b.passphrase == null ? cur.passphrase : b.passphrase,
+    });
+    if (next.encrypt && !next.passphrase) throw errors.validation('A passphrase is needed to encrypt', 'التشفير محتاج كلمة سرية — ومن غيرها مفيش استرجاع، فاحفظها في مكان أمان');
+    await pq(`INSERT INTO platform_settings(key, value, updated_by) VALUES ('backup', $1, $2) ON CONFLICT (key) DO UPDATE SET value=$1, updated_by=$2, updated_at=now()`,
+      [JSON.stringify(next), actorOf(req).id ?? null]);
+    await platformAudit({
+      actor: actorOf(req), action: 'backup.settings_updated',
+      after: { enabled: next.enabled, at: next.at, local_dir: next.local_dir, keep_local: next.keep_local, removable: next.removable.enabled, remote: next.remote.kind, encrypted: next.encrypt },
+    });
+    return { settings: publicBackupSettings(next) };
+  });
+
+  /** Takes one now. It can take a while, so the row appears first and fills in as it goes. */
+  p.post('/backups/run', { preHandler: platformRole('owner', 'admin') }, async (req, reply) => {
+    const out = await runBackup({ trigger: 'manual', by: actorOf(req).id ?? null });
+    reply.code(out.status === 'ok' ? 201 : 200);
+    return out;
+  });
+
+  /** Restores a copy into a scratch database and counts what came back. */
+  p.post('/backups/:id/verify', { preHandler: platformRole('owner', 'admin') }, async (req) => {
+    const { id } = idParam.parse(req.params);
+    return verifyBackup(id);
+  });
+
+  /** The file itself, for somebody who wants it on their own machine. Owners only, and it is logged. */
+  p.get('/backups/:id/download', { preHandler: platformRole('owner') }, async (req, reply) => {
+    const { id } = idParam.parse(req.params);
+    const b = await pone<any>(`SELECT * FROM backups WHERE id=$1`, [id]);
+    if (!b) throw errors.notFound('Backup');
+    const local = (b.destinations || []).find((x: any) => x.kind === 'local' && x.ok && x.path);
+    if (!local || !fs.existsSync(local.path)) throw errors.notFound('Backup file');
+    await platformAudit({ actor: actorOf(req), action: 'backup.downloaded', target: { type: 'backup', id, label: b.code } });
+    reply.header('Content-Type', 'application/octet-stream')
+      .header('Content-Disposition', `attachment; filename="${path.basename(local.path)}"`)
+      .header('Cache-Control', 'no-store');
+    return fs.createReadStream(local.path);
   });
 
   p.get('/catalog/settings', async () => (await pone<any>(`SELECT value FROM platform_settings WHERE key='global_catalog'`))?.value || { auto_approve: false });

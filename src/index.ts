@@ -50,6 +50,7 @@ import { mediaServeRoutes } from './modules/media/routes';
 import { platformRoutes } from './modules/platform/routes';
 import { bootstrapPlatform, syncOwnerRoles } from './modules/platform/service';
 import { loadPublicUrl } from './platform/public-url';
+import { backupHealth, backupTick } from './platform/backup';
 
 async function main() {
   const app = Fastify({ logger: { level: config.logLevel }, trustProxy: true, bodyLimit: 512 * 1024, genReqId: (req) => (req.headers['x-request-id'] as string) || randomUUID() });
@@ -87,8 +88,10 @@ async function main() {
     try { cache = (await redis.ping()) === 'PONG'; } catch {}
     try { fs.accessSync(config.mediaDir, fs.constants.W_OK); media = true; } catch {}
     const ok = db && cache && media;
+    // a backup that quietly stopped happening is the kind of thing only a monitor ever notices
+    const backup = db ? await backupHealth().catch(() => null) : null;
     reply.code(ok ? 200 : 503);
-    return { ok, db, redis: cache, media, version: VERSION, uptime: Math.round(process.uptime()) };
+    return { ok, db, redis: cache, media, version: VERSION, uptime: Math.round(process.uptime()), backup };
   });
 
   await app.register(mediaServeRoutes, { jwtVerify: (t: string) => app.jwt.verify<any>(t) } as any);
@@ -160,7 +163,7 @@ async function main() {
 
   // the only sender in the system, plus the jobs that run on a clock (receipts, the daily report, stock sweeps)
   startDispatcher(app.log, [pollReceiptsTick, dailyReportTick, stockSweepTick, backInStockTick,
-    appointmentReminderTick, warrantyTick, membershipTick, installmentTick, recurringBasketTick].map((f) => async () => { await f(); }));
+    appointmentReminderTick, warrantyTick, membershipTick, installmentTick, recurringBasketTick, backupTick].map((f) => async () => { await f(); }));
 
   await app.listen({ port: config.port, host: '0.0.0.0' });
   const stop = async () => { app.log.info('shutting down'); stopDispatcher(); await app.close(); await pool.end(); redis.disconnect(); process.exit(0); };

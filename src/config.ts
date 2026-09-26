@@ -4,7 +4,7 @@ function required(name: string): string {
   if (!v) throw new Error(`Missing required env var ${name}`);
   return v;
 }
-export const VERSION = '0.10.0';
+export const VERSION = '0.10.1';
 export const config = {
   port: Number(env.PORT || 3000),
   publicUrl: env.PUBLIC_URL || 'http://localhost:3000',
@@ -16,6 +16,8 @@ export const config = {
   /** UPLINK WA, reachable inside the docker network; a store may still be pointed at another base URL. */
   waBaseUrl: env.WA_BASE_URL || 'http://uplink-otp:3000',
   mediaDir: env.MEDIA_DIR || '/data/media',
+  /** A spare database a test restore may use when the app's own role may not create one of its own. */
+  verifyDatabaseUrl: env.BACKUP_VERIFY_DATABASE_URL || env.TEST_DATABASE_URL || '',
   /** First start only: creates the first platform owner (UPLINK staff who manage stores). */
   bootstrapPlatformEmail: env.BOOTSTRAP_PLATFORM_EMAIL || 'owner@uplink.local',
   bootstrapPlatformPassword: env.BOOTSTRAP_PLATFORM_PASSWORD || '',
