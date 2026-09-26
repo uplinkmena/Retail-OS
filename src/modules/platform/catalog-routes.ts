@@ -7,6 +7,7 @@ import { actorOf, idParam, like, page } from '../../platform/http';
 import { platformRole } from '../../platform/auth';
 import { mediaUrl } from '../../platform/media';
 import { approveContribution } from '../catalog/service';
+import { fallbackUrl, publicUrl, setPublicUrl } from '../../platform/public-url';
 
 /** UPLINK review of the shared barcode catalogue (name + photo only; stores never see who contributed). */
 export async function platformCatalogRoutes(p: FastifyInstance) {
@@ -64,6 +65,26 @@ export async function platformCatalogRoutes(p: FastifyInstance) {
       await platformAuditIn(c, { actor: actorOf(req), action: 'catalog.product_updated', target: { type: 'global_product', id, label: `${cur.barcode} ${b.name}` }, before: { name: cur.name, status: cur.status }, after: b });
       return { ok: true };
     });
+  });
+
+  /**
+   * The address the outside world reaches this system at. Every link that leaves the building — a supplier's
+   * order, a customer's booking page, the weekly basket — is built from it, so the day a real domain exists
+   * it is typed here once instead of redeployed. Empty means "use whatever the deployment was given".
+   */
+  p.get('/settings/public-url', async () => ({
+    url: (await pone<any>(`SELECT value FROM platform_settings WHERE key='public_url'`))?.value?.url || '',
+    fallback: fallbackUrl(),
+    effective: await publicUrl(),
+  }));
+  p.put('/settings/public-url', { preHandler: platformRole('owner') }, async (req) => {
+    const b = z.object({ url: z.string().trim().max(200) }).parse(req.body);
+    if (b.url && !/^https?:\/\/[a-z0-9.-]+(:\d+)?(\/.*)?$/i.test(b.url)) {
+      throw errors.validation('That is not an address', 'اكتب العنوان كامل، مثال: https://retail.example.com');
+    }
+    const effective = await setPublicUrl(b.url || null, actorOf(req).id ?? null);
+    await platformAudit({ actor: actorOf(req), action: 'platform.public_url_set', after: { url: b.url, effective } });
+    return { url: b.url, fallback: fallbackUrl(), effective };
   });
 
   p.get('/catalog/settings', async () => (await pone<any>(`SELECT value FROM platform_settings WHERE key='global_catalog'`))?.value || { auto_approve: false });

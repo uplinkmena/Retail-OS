@@ -127,6 +127,8 @@ export async function salesAdminRoutes(app: FastifyInstance) {
     name: z.string().trim().min(1).max(60),
     layout: z.enum(['auto', 'scan', 'grid', 'touch']).default('auto'),
     status: z.enum(['active', 'inactive']).default('active'),
+    /** Whether this till may keep selling with the line down, from its own copy of the shop. */
+    offline_enabled: z.boolean().default(false),
   });
 
   app.get('/registers', { preHandler: need('branch.view') }, async (req) => {
@@ -146,8 +148,8 @@ export async function salesAdminRoutes(app: FastifyInstance) {
     const out = await withTenant(t.id, async (c) => {
       if (!(await row(c, `SELECT 1 FROM branches WHERE tenant_id=$1 AND id=$2`, [t.id, b.branch_id]))) throw errors.notFound('Branch');
       if (await row(c, `SELECT 1 FROM registers WHERE tenant_id=$1 AND lower(code)=lower($2)`, [t.id, b.code])) throw errors.conflict('Register code exists', 'كود نقطة البيع مستخدم');
-      const r = await row<any>(c, `INSERT INTO registers(tenant_id, branch_id, warehouse_id, code, name, layout, status) VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-        [t.id, b.branch_id, b.warehouse_id ?? null, b.code, b.name, b.layout, b.status]);
+      const r = await row<any>(c, `INSERT INTO registers(tenant_id, branch_id, warehouse_id, code, name, layout, status, offline_enabled) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+        [t.id, b.branch_id, b.warehouse_id ?? null, b.code, b.name, b.layout, b.status, b.offline_enabled]);
       await auditIn(c, { tenantId: t.id, actor: actorOf(req), action: 'register.created', branchId: b.branch_id, target: { type: 'register', id: r!.id, label: b.name }, after: snapshot(r) });
       return r;
     });
@@ -161,8 +163,8 @@ export async function salesAdminRoutes(app: FastifyInstance) {
       if (!cur) throw errors.notFound('Register');
       if (await row(c, `SELECT 1 FROM registers WHERE tenant_id=$1 AND lower(code)=lower($2) AND id <> $3`, [t.id, b.code, id])) throw errors.conflict('Register code exists', 'كود نقطة البيع مستخدم');
       if (b.status === 'inactive' && (await row(c, `SELECT 1 FROM shifts WHERE tenant_id=$1 AND register_id=$2 AND status='open'`, [t.id, id]))) throw errors.state('Close the open shift first', 'اقفل الوردية المفتوحة الأول');
-      const r = await row<any>(c, `UPDATE registers SET branch_id=$3, warehouse_id=$4, code=$5, name=$6, layout=$7, status=$8 WHERE tenant_id=$1 AND id=$2 RETURNING *`,
-        [t.id, id, b.branch_id, b.warehouse_id ?? null, b.code, b.name, b.layout, b.status]);
+      const r = await row<any>(c, `UPDATE registers SET branch_id=$3, warehouse_id=$4, code=$5, name=$6, layout=$7, status=$8, offline_enabled=$9 WHERE tenant_id=$1 AND id=$2 RETURNING *`,
+        [t.id, id, b.branch_id, b.warehouse_id ?? null, b.code, b.name, b.layout, b.status, b.offline_enabled]);
       await auditIn(c, { tenantId: t.id, actor: actorOf(req), action: 'register.updated', branchId: b.branch_id, target: { type: 'register', id, label: b.name }, before: snapshot(cur), after: snapshot(r) });
       return r;
     });

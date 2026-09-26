@@ -5,7 +5,7 @@
  * still paints. It never caches an API answer — a price, a stock level or an order status that is minutes old
  * is worse than a spinner — and it hands every /api/ request straight to the network.
  */
-const SHELL = 'ros-shell-v1';
+const SHELL = 'ros-shell-v2';
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(['/', '/icons/icon.svg'])).then(() => self.skipWaiting()));
@@ -23,7 +23,9 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(caches.open(SHELL).then(async (c) => (await c.match(e.request)) || fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; })));
     return;
   }
-  // the app shell: try the network so a deploy is picked up, fall back to the last copy when offline
+  // the app shell: try the network so a deploy is picked up, fall back to the last copy when offline.
+  // Every app route is served by the same index.html, so a till opened cold at /pos with no line still
+  // paints from the copy of '/' — which is the whole point of keeping it.
   e.respondWith(fetch(e.request).then((r) => {
     if (r.ok && (url.pathname === '/' || url.pathname.startsWith('/assets/'))) caches.open(SHELL).then((c) => c.put(e.request, r.clone()));
     return r;

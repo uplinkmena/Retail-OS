@@ -49,6 +49,7 @@ import { templateByCode } from './catalog/templates';
 import { mediaServeRoutes } from './modules/media/routes';
 import { platformRoutes } from './modules/platform/routes';
 import { bootstrapPlatform, syncOwnerRoles } from './modules/platform/service';
+import { loadPublicUrl } from './platform/public-url';
 
 async function main() {
   const app = Fastify({ logger: { level: config.logLevel }, trustProxy: true, bodyLimit: 512 * 1024, genReqId: (req) => (req.headers['x-request-id'] as string) || randomUUID() });
@@ -152,6 +153,8 @@ async function main() {
   await syncOwnerRoles();
   const seeded = await seedExistingStores(templateByCode);
   if (seeded) app.log.info({ seeded }, 'catalogue basics seeded for existing stores');
+  const address = await loadPublicUrl();
+  if (address !== config.publicUrl.replace(/\/+$/, '')) app.log.info({ address }, 'outward links use the address configured in the platform console');
   const boot = await bootstrapPlatform();
   if (boot.created) app.log.warn('created the first platform owner from BOOTSTRAP_PLATFORM_* (email: %s). Change its password now.', config.bootstrapPlatformEmail);
 

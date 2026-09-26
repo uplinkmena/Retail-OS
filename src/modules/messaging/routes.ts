@@ -15,6 +15,7 @@ import { accountIssues, PROVIDER_AR, allTemplates, buildMessage, ensureTemplates
 import { manualVars, saleOf } from './manual';
 import { retryMessage } from './outbox';
 import { dayFigures, queueDailyReport, reportVars } from './report';
+import { publicUrl } from '../../platform/public-url';
 
 /**
  * The store's own WhatsApp: linking the number, the wording of every message, the log of what went out,
@@ -68,7 +69,7 @@ export async function messagingRoutes(app: FastifyInstance) {
                count(*) FILTER (WHERE status='failed' AND created_at >= now() - interval '30 days') AS failed_30d
           FROM message_outbox WHERE tenant_id=$1`, [t.id]);
       return {
-        connection: conn ? { ...conn, webhook_secret: undefined, issues: accountIssues(conn.account), webhook_url: `${config.publicUrl}/api/v1/wa/webhook/${t.id}` } : null,
+        connection: conn ? { ...conn, webhook_secret: undefined, issues: accountIssues(conn.account), webhook_url: `${await publicUrl()}/api/v1/wa/webhook/${t.id}` } : null,
         settings: messagingSettings(t.settings),
         events: catalogue(await allTemplates(c, t.id), t.modules),
         counts: { pending: Number(counts!.pending), sent_30d: Number(counts!.sent_30d), failed_30d: Number(counts!.failed_30d) },

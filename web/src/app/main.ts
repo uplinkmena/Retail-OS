@@ -40,6 +40,7 @@ const routes = [
   { path: '/receipt/:id', component: () => import('./views/Receipt.vue'), meta: { bare: true } },
   { path: '/sales', component: () => import('./views/Sales.vue') },
   { path: '/shifts', component: () => import('./views/Shifts.vue') },
+  { path: '/offline', component: () => import('./views/OfflineLog.vue') },
   { path: '/customers', component: () => import('./views/Customers.vue') },
   { path: '/whatsapp', component: () => import('./views/WhatsApp.vue') },
   { path: '/whatsapp/messages', component: () => import('./views/Messages.vue') },
@@ -91,6 +92,7 @@ const routes = [
   { path: '/platform/catalog', component: () => import('../platform/views/Catalog.vue'), meta: { platform: true } },
   { path: '/platform/global-catalog', component: () => import('../platform/views/GlobalCatalog.vue'), meta: { platform: true } },
   { path: '/platform/audit', component: () => import('../platform/views/PlatformAudit.vue'), meta: { platform: true } },
+  { path: '/platform/settings', component: () => import('../platform/views/PlatformSettings.vue'), meta: { platform: true } },
   { path: '/platform/:pathMatch(.*)*', redirect: '/platform' },
   { path: '/:pathMatch(.*)*', redirect: '/' },
 ];
@@ -129,6 +131,13 @@ setAuthHandlers({
   },
   passwordChange: () => router.push({ path: '/account', query: { force: '1' } }),
 });
+
+/**
+ * The same service worker the customer's app uses, registered for the staff app too — because a till that
+ * cannot even load its own page when the line drops has nothing to sell from. It keeps the app shell and
+ * the photos; it never keeps an API answer.
+ */
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => undefined);
 
 const app = createApp(App);
 app.config.globalProperties.$t = t;

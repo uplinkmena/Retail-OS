@@ -48,6 +48,7 @@
           <span class="grow">{{ r.name }} <span class="caption t-3 mono ltr">{{ r.code }}</span><br><span class="caption t-3">{{ r.branch_name }}<template v-if="r.warehouse_name"> · {{ r.warehouse_name }}</template></span></span>
           <UiBadge v-if="r.open_shifts" tone="warning">{{ $t('وردية مفتوحة') }}</UiBadge>
           <UiBadge v-else-if="r.status !== 'active'" tone="neutral">{{ $t('موقوفة') }}</UiBadge>
+          <UiBadge v-if="r.offline_enabled" tone="info">{{ $t('بتشتغل من غير نت') }}</UiBadge>
           <span class="caption t-3">{{ LAYOUTS[r.layout] }}</span>
           <button v-if="can('branch.manage')" type="button" class="link-btn caption" @click="openReg(r)">{{ $t('تعديل') }}</button>
         </div>
@@ -66,6 +67,8 @@
           <UiSelect :id="x.id" v-model="rf.layout" :options="Object.entries(LAYOUTS).map(([value, label]) => ({ value, label }))" />
         </UiField>
         <UiSwitch v-model="rf.active" :label="$t('نقطة البيع شغالة')" />
+        <UiSwitch v-model="rf.offline" :label="$t('تكمّل بيع لو النت فصل')"
+                  :hint="$t('بتنزّل نسخة من الكتالوج على الجهاز وتبيع منها بالسعر المعلن — من غير عروض ولا نقط ولا آجل — والفواتير بتترفع لوحدها أول ما النت يرجع.')" />
         <UiAlert v-if="rErr" tone="danger">{{ rErr }}</UiAlert>
       </div>
       <template #footer><UiButton variant="primary" :loading="busy" :disabled="!rf.name || !rf.code || !rf.branch_id" @click="saveReg">{{ $t('حفظ') }}</UiButton><UiButton variant="ghost" @click="rOpen = false">{{ $t('إلغاء') }}</UiButton></template>
@@ -128,18 +131,18 @@ async function load() {
 /* ---------- registers (one per till) ---------- */
 const LAYOUTS: Record<string, string> = { auto: t('حسب شكل المتجر'), scan: t('مسح وكيبورد'), grid: t('شبكة صور'), touch: t('لمس') };
 const registers = ref<any[]>([]); const rOpen = ref(false); const rEdit = ref<any>(null); const rErr = ref('');
-const rf = reactive({ name: '', code: '', branch_id: '', warehouse_id: '', layout: 'auto', active: true });
+const rf = reactive({ name: '', code: '', branch_id: '', warehouse_id: '', layout: 'auto', active: true, offline: false });
 const warehouseOptions = computed(() => (data.value?.branches || []).flatMap((b: any) => (b.warehouses || []).map((w: any) => ({ value: w.id, label: `${w.name} — ${b.name}` }))).concat((data.value?.central_warehouses || []).map((w: any) => ({ value: w.id, label: w.name }))));
 function openReg(r: any) {
   rEdit.value = r; rErr.value = '';
   Object.assign(rf, r
-    ? { name: r.name, code: r.code, branch_id: r.branch_id, warehouse_id: r.warehouse_id || '', layout: r.layout, active: r.status === 'active' }
-    : { name: '', code: `K${registers.value.length + 1}`, branch_id: data.value?.branches?.[0]?.id || '', warehouse_id: '', layout: 'auto', active: true });
+    ? { name: r.name, code: r.code, branch_id: r.branch_id, warehouse_id: r.warehouse_id || '', layout: r.layout, active: r.status === 'active', offline: !!r.offline_enabled }
+    : { name: '', code: `K${registers.value.length + 1}`, branch_id: data.value?.branches?.[0]?.id || '', warehouse_id: '', layout: 'auto', active: true, offline: false });
   rOpen.value = true;
 }
 async function saveReg() {
   busy.value = true; rErr.value = '';
-  const body = { name: rf.name, code: rf.code, branch_id: rf.branch_id, warehouse_id: rf.warehouse_id || null, layout: rf.layout, status: rf.active ? 'active' : 'inactive' };
+  const body = { name: rf.name, code: rf.code, branch_id: rf.branch_id, warehouse_id: rf.warehouse_id || null, layout: rf.layout, status: rf.active ? 'active' : 'inactive', offline_enabled: rf.offline };
   try {
     if (rEdit.value) await api.put(`/api/v1/registers/${rEdit.value.id}`, body); else await api.post('/api/v1/registers', body);
     rOpen.value = false; await load(); toast.success(t('تم الحفظ'));

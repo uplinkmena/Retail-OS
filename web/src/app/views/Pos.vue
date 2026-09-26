@@ -45,6 +45,11 @@
         <span v-if="shift" class="pos-chip"><UiIcon name="clock" :size="14" />{{ $t('الوردية') }} <span class="num">{{ elapsed }}</span></span>
         <button v-if="can('pos.return')" type="button" class="pos-chip" @click="openReturn"><UiIcon name="refresh" :size="14" />{{ $t('مرتجع') }}</button>
         <button v-if="hasModule('customer_display')" type="button" class="pos-chip hide-sm" @click="openDisplay"><UiIcon name="laptop" :size="14" />{{ $t('شاشة العميل') }}</button>
+        <button v-if="till.enabled" type="button" class="pos-chip" :class="offline ? 'bad' : till.queued ? 'warn' : ''" @click="offlineOpen = true">
+          <UiIcon :name="offline ? 'wifi_off' : till.syncing ? 'refresh' : 'wifi'" :size="14" />
+          <span class="hide-sm">{{ offline ? $t('من غير نت') : till.queued ? $t('بيرفع') : $t('متصل') }}</span>
+          <span v-if="till.queued" class="num">{{ till.queued }}</span>
+        </button>
       </header>
 
       <component
@@ -147,6 +152,44 @@
     </UiModal>
 
     <!-- ===== parked baskets ===== -->
+    <!-- the line, in the cashier's own words -->
+    <UiDrawer :open="offlineOpen" :title="$t('الشغل من غير نت')" width="520px" @close="offlineOpen = false">
+      <div class="stack lg">
+        <UiAlert :tone="offline ? 'warning' : 'success'" :title="offline ? $t('مفيش اتصال بالسيرفر') : $t('متصل')">
+          {{ offline
+            ? $t('الكاشير شغال من النسخة المحفوظة على الجهاز. البيع كاش أو كارت بس — من غير عروض ولا نقط ولا آجل — وكل فاتورة بتتحفظ وتترفع لوحدها أول ما النت يرجع.')
+            : $t('كل حاجة بتروح للسيرفر على طول.') }}
+        </UiAlert>
+        <div class="grid auto-2">
+          <UiStat :label="$t('أصناف محفوظة')" :value="fmtNum(till.items)" icon="box" :tone="till.items ? 'primary' : 'danger'" />
+          <UiStat :label="$t('مستني الرفع')" :value="fmtNum(till.queued)" icon="upload" :tone="till.queued ? 'warning' : 'success'" />
+        </div>
+        <p class="caption t-3">
+          {{ till.taken_at ? $t('آخر نسخة من الكتالوج: {0}', [fmtDate(till.taken_at, true)]) : $t('لسه مفيش نسخة محفوظة على الجهاز ده.') }}
+          <template v-if="till.lastSync"><br>{{ $t('آخر رفع: {0}', [fmtDate(till.lastSync, true)]) }}</template>
+        </p>
+        <div class="row wrap">
+          <UiButton variant="primary" icon="download" :loading="pulling" :disabled="offline" @click="refreshSnapshot">
+            {{ pulling ? $t('بينزّل {0}…', [pulled]) : $t('نزّل نسخة جديدة') }}
+          </UiButton>
+          <UiButton icon="upload" :loading="till.syncing" :disabled="!till.queued || offline" @click="syncNow">{{ $t('ارفع اللي مستني') }}</UiButton>
+        </div>
+        <section v-if="pending.length" class="panel">
+          <div class="panel-head"><h2>{{ $t('مستني') }}</h2></div>
+          <div class="panel-body flush">
+            <div v-for="a in pending" :key="a.client_id" class="p-row">
+              <span class="stack grow" style="gap:0;min-width:0">
+                <strong class="sm">{{ ACTION_AR[a.kind] || a.kind }}<template v-if="a.local?.total"> · {{ fmtMoney(a.local.total, currency) }}</template></strong>
+                <span class="caption t-3">{{ fmtDate(a.at, true) }}<template v-if="a.last_error"> · <span class="t-bad">{{ a.last_error }}</span></template></span>
+              </span>
+              <UiButton v-if="a.local" size="sm" variant="ghost" icon="printer" :aria-label="$t('طباعة')" @click="printLocal(a)" />
+              <UiButton v-if="a.last_error" size="sm" variant="ghost" icon="trash" :aria-label="$t('شيلها')" @click="forgetOne(a)" />
+            </div>
+          </div>
+        </section>
+      </div>
+    </UiDrawer>
+
     <UiModal :open="parkOpen" :title="$t('الفواتير المعلّقة')" @close="parkOpen = false">
       <div class="stack sm-gap">
         <UiEmpty v-if="!boot?.parked.length" icon="pause" :title="$t('مفيش فواتير معلّقة')" />
@@ -220,11 +263,12 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
-import { UiButton, UiIcon, UiInput, UiField, UiSelect, UiModal, UiEmpty, UiSkeleton, fmtMoney, fmtNum, fmtDate, fmtRel, toast, confirm, prompt } from '../../ui';
+import { UiAlert, UiButton, UiDrawer, UiIcon, UiInput, UiField, UiSelect, UiModal, UiEmpty, UiSkeleton, UiStat, fmtMoney, fmtNum, fmtDate, fmtRel, toast, confirm, prompt } from '../../ui';
 import { api, errText, qs } from '../../api';
 import { me, can, hasModule } from '../session';
 import { t } from '../../i18n';
 import { useCart, m2 } from '../pos/cart';
+import { canSellOffline, forget, loadLocalState, localSale, localScan, localSearch, offline, probe, pullSnapshot, queueAction, queued, sync, till, watchConnection } from '../pos/offline';
 import ScanLayout from '../pos/ScanLayout.vue';
 import GridLayout from '../pos/GridLayout.vue';
 import TouchLayout from '../pos/TouchLayout.vue';
@@ -238,6 +282,8 @@ const lastAdded = ref<{ name: string; code?: string } | null>(null);
 const openFloat = ref(0);
 const done = ref<any>(null);
 const now = ref(Date.now());
+const offlineOpen = ref(false); const pulling = ref(false); const pulled = ref(0); const pending = ref<any[]>([]);
+const ACTION_AR: Record<string, string> = { sale: t('فاتورة'), shift_close: t('تقفيل وردية'), cash_move: t('حركة خزنة') };
 
 const cart = useCart(() => boot.value?.tax || { enabled: false, rate: 0, inclusive: true });
 const currency = computed(() => boot.value?.currency || me.value?.tenant.currency || 'EGP');
@@ -264,6 +310,8 @@ async function load() {
     if (registerId.value && !boot.value.registers.some((r: any) => r.id === registerId.value)) registerId.value = '';
     if (!registerId.value && boot.value.shift) pickRegister(boot.value.shift.register_id);
     if (!registerId.value && boot.value.registers.length === 1) pickRegister(boot.value.registers[0].id);
+    await refreshOfflineState();
+    if (till.enabled && !till.items) toast.info(t('نقطة البيع دي شغالة من غير نت — نزّل نسخة من الكتالوج الأول'));
     if (boot.value.layout !== 'scan' && !categories.value.length) {
       try { categories.value = (await api.get('/api/v1/catalog/meta')).categories.filter((c: any) => c.status === 'active'); } catch { /* the grid still works without them */ }
       if (!results.value.length) onSearch('');
@@ -271,6 +319,45 @@ async function load() {
   } catch (e) { toast.error(errText(e)); }
 }
 function pickRegister(id: string) { registerId.value = id; localStorage.setItem('ros.pos.register', id); }
+
+/* ---------- the line ---------- */
+async function refreshOfflineState() {
+  const reg = boot.value?.registers.find((r: any) => r.id === registerId.value);
+  await loadLocalState(registerId.value, !!reg?.offline_enabled);
+  pending.value = await queued();
+}
+async function refreshSnapshot() {
+  pulling.value = true; pulled.value = 0;
+  try {
+    const n = await pullSnapshot(registerId.value, (done2) => (pulled.value = done2));
+    toast.success(t('اتحفظ {0} صنف على الجهاز', [n]));
+  } catch (e) { toast.error(errText(e)); } finally { pulling.value = false; }
+}
+async function syncNow() {
+  const r = await sync(registerId.value);
+  pending.value = await queued();
+  if (r.applied) { toast.success(t('اترفع {0}', [r.applied])); await load(); }
+  if (r.refused) toast.error(t('{0} اترفضت — شوفها في «الشغل من غير نت»', [r.refused]));
+}
+async function forgetOne(a: any) {
+  if (!(await confirm({ title: t('تشيلها من الطابور؟'), message: t('مش هتترفع تاني، وهتفضل مكتوبة على الورق بس.'), danger: true }))) return;
+  await forget(a.client_id);
+  pending.value = await queued();
+}
+/** A receipt the server has not seen yet still has to be printable — the customer is standing there. */
+function printLocal(a: any) {
+  const w = window.open('', 'ros-offline-receipt', 'width=420,height=720');
+  if (!w || !a.local) return;
+  const rows = (a.local.lines || []).map((l: any) => `<tr><td>${l.name}</td><td class="n">${l.qty}</td><td class="n">${l.total.toFixed(2)}</td></tr>`).join('');
+  w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${a.local.code || ''}</title>
+    <style>body{font:13px/1.6 system-ui;padding:12px;max-width:302px}h1{font-size:15px;margin:0 0 4px}table{width:100%;border-collapse:collapse}td{padding:2px 0}.n{text-align:end}.tot{border-top:1px dashed #999;font-weight:700}.w{margin-top:10px;font-size:11px;color:#666}</style>
+    </head><body><h1>${a.local.store || ''}</h1><div>${a.local.code || ''} · ${new Date(a.at).toLocaleString('ar-EG')}</div>
+    <table>${rows}<tr class="tot"><td>${t('الإجمالي')}</td><td></td><td class="n">${Number(a.local.total || 0).toFixed(2)}</td></tr></table>
+    <p class="w">${t('الفاتورة دي اتعملت والنت فاصل، ولسه مترفعتش للسيرفر.')}</p></body></html>`);
+  w.document.close();
+  w.focus();
+  w.print();
+}
 async function doOpenShift() {
   busy.value = true;
   try { await api.post('/api/v1/pos/shifts', { register_id: registerId.value, opening_float: Number(openFloat.value) || 0 }); await load(); toast.success(t('الوردية اتفتحت')); }
@@ -279,8 +366,23 @@ async function doOpenShift() {
 function leave() { router.push('/'); }
 
 /* ---------- finding and adding ---------- */
+/** The copy on the disk, shaped the way the screen expects an item from the server. */
+function fromLocal(hit: any) {
+  const i = hit.item;
+  return {
+    variant_id: i.variant_id, product_id: i.product_id, name: i.name, variant_name: i.variant_name,
+    unit_label: hit.pack_unit || i.unit_symbol, allows_decimal: i.allows_decimal, price: hit.unit_price,
+    list_price: i.price, tax_rate: i.tax_rate, serial_kind: i.serial_kind, track_expiry: i.track_expiry,
+    thumb: i.thumb, available: i.on_hand, code: i.sku,
+  };
+}
 async function onScan(code: string) {
   if (!code.trim()) return;
+  if (offline.value) {
+    const hit = await localScan(code);
+    if (!hit) return toast.error(t('مفيش صنف بالكود ده في النسخة المحفوظة'));
+    return addItem(fromLocal(hit), hit.qty);
+  }
   busy.value = true;
   try {
     const hit = await api.get('/api/v1/pos/scan' + qs({ code: code.trim(), register_id: registerId.value }));
@@ -294,10 +396,19 @@ async function onScan(code: string) {
 }
 async function onSearch(q: string, categoryId?: string | null) {
   searching.value = true;
+  if (offline.value) {
+    // the local copy has no categories, only names and codes — which is all a scan-and-type till needs
+    results.value = (await localSearch(q, 40)).map((i) => fromLocal({ item: i, qty: 1, unit_price: i.price }));
+    searching.value = false;
+    return;
+  }
   try { results.value = (await api.get('/api/v1/pos/search' + qs({ q, category_id: categoryId || undefined, register_id: registerId.value, limit: 40 }))).items; }
   catch (e) { toast.error(errText(e)); } finally { searching.value = false; }
 }
 async function addItem(item: any, qty = 1) {
+  if (item.serial_kind && item.serial_kind !== 'none' && offline.value) {
+    return toast.error(t('الأصناف اللي بسيريال محتاجة اتصال — الرقم نفسه بيتحجز على السيرفر'));
+  }
   if (item.serial_kind && item.serial_kind !== 'none') return askSerials(item, qty);
   const line = cart.add(item, qty);
   lastAdded.value = { name: line.name, code: item.code };
@@ -329,6 +440,7 @@ async function complete() {
   if (!cart.state.lines.length) return;
   if (!cart.state.payments.length) cart.payAll('cash');
   if (cart.remaining.value > 0.004) return toast.error(t('ناقص {0}', [fmtMoney(cart.remaining.value, currency.value)]));
+  if (offline.value) return completeOffline();
   busy.value = true;
   try {
     const r = await api.post('/api/v1/pos/sales', cart.payload(registerId.value));
@@ -338,8 +450,38 @@ async function complete() {
     if (autoPrint.value) printReceipt(r.id);
   } catch (e: any) {
     if (needsManager(e)) return;
+    // the line may have dropped between the last check and this basket: keep the sale rather than lose it
+    if (till.enabled && canSellOffline.value && e?.status === 0) { await probe(); if (offline.value) return completeOffline(); }
     toast.error(errText(e));
   } finally { busy.value = false; }
+}
+
+/**
+ * The same basket, written down instead of sent. Nothing is invented: the money is what the cashier took,
+ * the prices are the ones on the screen, and the invoice number comes later from the server — the slip the
+ * customer walks out with says so.
+ */
+async function completeOffline() {
+  if (!canSellOffline.value) return toast.error(t('مفيش نسخة محفوظة على الجهاز — استنى النت يرجع'));
+  const bad = cart.state.payments.find((p: any) => p.method === 'credit');
+  if (bad || cart.state.offer.coupon_code || cart.state.offer.redeem_points) {
+    return toast.error(t('من غير نت: كاش أو كارت بس، ومن غير كوبون ولا نقط'));
+  }
+  const payload = cart.payload(registerId.value);
+  const totals = cart.totals.value;
+  const local = {
+    store: me.value?.tenant.name || '', code: t('من غير نت'), total: totals.total,
+    lines: totals.lines.map((b: any) => ({ name: b.line.name, qty: b.line.qty, total: b.total })),
+  };
+  busy.value = true;
+  try {
+    const a = await queueAction('sale', { ...payload, shift_id: shift.value?.id || null }, local);
+    pending.value = await queued();
+    done.value = { id: null, code: t('من غير نت'), total: totals.total, offline: true, client_id: a.client_id };
+    cart.clear();
+    toast.success(t('اتسجلت على الجهاز — هتترفع أول ما النت يرجع'));
+    if (autoPrint.value) printLocal(a);
+  } catch (e) { toast.error(errText(e)); } finally { busy.value = false; }
 }
 
 /* ---------- manager authorisation ---------- */
@@ -598,14 +740,18 @@ function onKey(e: KeyboardEvent) {
   }
 }
 
-let timer: any;
+let timer: any; let unwatch: (() => void) | null = null;
 onMounted(async () => {
   document.addEventListener('keydown', onKey);
   try { channel = new BroadcastChannel('ros-pos'); } catch { channel = null; }
   timer = setInterval(() => (now.value = Date.now()), 1000);
   await load();
+  // the browser's own online flag is a hint; what settles it is whether the server answers
+  unwatch = watchConnection(() => registerId.value);
+  await probe();
+  if (till.enabled && till.queued) await syncNow();
 });
-onUnmounted(() => { document.removeEventListener('keydown', onKey); clearInterval(timer); channel?.close(); });
+onUnmounted(() => { document.removeEventListener('keydown', onKey); clearInterval(timer); channel?.close(); unwatch?.(); });
 </script>
 
 <style>
@@ -638,12 +784,18 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey); clearInterva
 .pos-gate{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}
 .pos-gate h1{font-size:24px}
 .pos-picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;width:min(720px,100%)}
-.pos-head{height:56px;flex:none;display:flex;align-items:center;gap:12px;padding:0 16px;background:var(--tile);border-bottom:1px solid var(--line)}
+.pos-head{height:56px;flex:none;display:flex;align-items:center;gap:12px;padding:0 16px;background:var(--tile);border-bottom:1px solid var(--line);overflow:hidden}
+/* the store's name is the only thing here that may be cut; a chip that shrinks is a chip nobody can read */
+.pos-head .pos-store{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pos-head .pos-chip{flex:none}
+@media (max-width:520px){.pos-head{gap:8px;padding:0 10px}.pos-chip{padding:0 9px;gap:6px}}
 .pos-store{font-size:15px}
 .pos-exit{width:36px;height:36px;border-radius:var(--r-2);display:grid;place-items:center;color:var(--ink-2)}
 .pos-exit:hover{background:var(--tile-2);color:var(--ink)}
 .pos-chip{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r-2);background:var(--tile-2);color:var(--ink-2);font-size:var(--fs-sm)}
 .pos-chip:hover{color:var(--ink);border-color:var(--line-strong)}
+.pos-chip.warn{border-color:var(--warning);color:var(--warning)}
+.pos-chip.bad{border-color:var(--danger);color:var(--danger);background:color-mix(in srgb, var(--danger) 12%, transparent)}
 .pos-foot{height:34px;flex:none;display:flex;align-items:center;gap:16px;padding:0 16px;background:var(--tile);border-top:1px solid var(--line);font-size:var(--fs-caption);color:var(--ink-3);overflow-x:auto}
 .pos-key-hint{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .pos-kbd{font-family:var(--mono);font-size:11px;line-height:1;padding:3px 6px;border:1px solid var(--line-strong);border-radius:4px;color:var(--ink-2);background:var(--tile-2);direction:ltr;unicode-bidi:isolate}

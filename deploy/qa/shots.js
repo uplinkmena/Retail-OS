@@ -1,4 +1,4 @@
-// Visual QA (M1–M9) against a THROWAWAY instance: seeds three stores (one per look) through the API, then screenshots
+// Visual QA (M1–M10) against a THROWAWAY instance: seeds three stores (one per look) through the API, then screenshots
 // the platform console and each store's back office at desktop and phone widths, collecting console errors and overflow.
 // docker run --rm --network retail-qa -e BASE=http://retail-qa:3000 -e QA_EMAIL=… -e QA_PASSWORD=… \
 //   -v $PWD/deploy/qa:/qa:ro -v $PWD/qa-shots:/out --entrypoint node zenika/alpine-chrome:with-puppeteer /qa/shots.js
@@ -98,6 +98,7 @@ async function seed() {
     s.loyalty = await seedFeedback(o, s, made);
     s.supply = await seedSupply(o, s, made);
     s.services = await seedServices(o, s, made);
+    s.offline = await seedOffline(o, s, made);
   }
   return stores;
 }
@@ -615,6 +616,42 @@ async function seedServices(o, s, products) {
   };
 }
 
+
+/**
+ * A till that kept selling with the line down, and the trail it left. Seeded through the same sync door the
+ * browser uses, so the screen is showing real rows: two invoices that landed, one refused for trying to sell
+ * on credit from a copy, and one whose price the shop's own offers would have made cheaper.
+ */
+async function seedOffline(o, s, products) {
+  if (!s.till?.register) return null;
+  await api(o, 'PUT', '/api/v1/modules/offline_pos', { enabled: true }).catch(() => undefined);
+  const regs = await api(o, 'GET', '/api/v1/registers').catch(() => []);
+  const reg = (regs || []).find((r) => r.id === s.till.register);
+  if (!reg) return null;
+  await api(o, 'PUT', `/api/v1/registers/${reg.id}`, {
+    branch_id: reg.branch_id, warehouse_id: reg.warehouse_id, code: reg.code, name: reg.name,
+    layout: reg.layout, status: reg.status, offline_enabled: true,
+  }).catch(() => undefined);
+  const snap = await api(o, 'GET', `/api/v1/pos/snapshot?register_id=${reg.id}&limit=50`).catch(() => null);
+  if (!snap) return null;
+
+  const ago = (m) => new Date(Date.now() - m * 60000).toISOString();
+  const line = (i, qty) => ({ variant_id: products[i % products.length].variants[0].id, qty });
+  // a till hands over a real note: the sum of what it sold, rounded up to something a drawer holds
+  const note = (...pairs) => {
+    const due = pairs.reduce((n, [i, qty]) => n + Number(products[i % products.length].variants[0].price) * qty, 0);
+    return Math.ceil((due * 1.15) / 50) * 50;
+  };
+  const stamp = Date.now();
+  const actions = [
+    { client_id: `seed-${stamp}-1`, kind: 'sale', at: ago(95), data: { lines: [line(0, 2)], payments: [{ method: 'cash', amount: note([0, 2]) }] } },
+    { client_id: `seed-${stamp}-2`, kind: 'sale', at: ago(70), data: { lines: [line(2, 1), line(1, 1)], payments: [{ method: 'cash', amount: note([2, 1], [1, 1]) }] } },
+    { client_id: `seed-${stamp}-3`, kind: 'sale', at: ago(40), data: { lines: [line(3, 1)], payments: [{ method: 'credit', amount: 100 }] } },
+  ];
+  const r = await api(o, 'POST', '/api/v1/pos/sync', { register_id: reg.id, actions }).catch(() => null);
+  return { register: reg.id, applied: r?.applied || 0, refused: r?.refused || 0, items: snap.total };
+}
+
 async function seedStock(o, s, products, piece) {
   const meta = await api(o, 'GET', '/api/v1/inventory/meta');
   const wh = meta.warehouses[0].id;
@@ -696,7 +733,7 @@ async function ownerJar(slug) { const o = {}; await api(o, 'POST', '/api/v1/auth
   const pc = await browser.createBrowserContext();
   await shot(pc, '/platform/login', 1440, 'p_login');
   await login(pc, '/platform/login', async (pg) => { await pg.type('input[type=email]', process.env.QA_EMAIL); await pg.type('input[type=password]', process.env.QA_PASSWORD); });
-  for (const [p, n] of [['/platform', 'p_overview'], ['/platform/global-catalog', 'p_global_catalog'], ['/platform/stores', 'p_stores']]) { await shot(pc, p, 1440, n); }
+  for (const [p, n] of [['/platform', 'p_overview'], ['/platform/global-catalog', 'p_global_catalog'], ['/platform/stores', 'p_stores'], ['/platform/settings', 'p_settings']]) { await shot(pc, p, 1440, n); }
   await pc.close();
 
   // each store in its own look
@@ -742,6 +779,7 @@ async function ownerJar(slug) { const o = {}; await api(o, 'POST', '/api/v1/auth
       await shot(pc3, `/po/${s.supply.portal}`, 1440, `${s.look}_portal`);
       await pc3.close();
     }
+    if (s.offline) await shot(ctx, '/offline', 1440, `${s.look}_offline`);
     if (s.services) {
       const svcPages = [['/today', 'today'], ['/appointments', 'appointments'], ['/queue', 'queue'], ['/packages', 'packages'],
         ['/repairs', 'repairs'], ['/warranties', 'warranties'], ['/trade-ins', 'trade_ins'], ['/installments', 'installments'],
@@ -818,7 +856,7 @@ async function ownerJar(slug) { const o = {}; await api(o, 'POST', '/api/v1/auth
     ['/suppliers', 'en_suppliers'], ['/purchases', 'en_purchases'], ['/promotions', 'en_promotions'], ['/price-lists', 'en_price_lists'],
     ['/today', 'en_today'], ['/appointments', 'en_appointments'], ['/packages', 'en_packages'], ['/repairs', 'en_repairs'],
     ['/warranties', 'en_warranties'], ['/trade-ins', 'en_trade_ins'], ['/installments', 'en_installments'],
-    ['/supplier-returns', 'en_supplier_returns'], ['/settings/services', 'en_settings_services']]) await shot(en, p, 1440, n);
+    ['/supplier-returns', 'en_supplier_returns'], ['/settings/services', 'en_settings_services'], ['/offline', 'en_offline']]) await shot(en, p, 1440, n);
   await shot(en, '/products', 390, 'en_products');
   await en.close();
   const pc2 = await browser.createBrowserContext();

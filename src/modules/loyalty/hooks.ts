@@ -5,6 +5,7 @@ import { money, moneyOrBlank, queueMessage, storeInfo, whenText } from '../messa
 import { tickDue } from '../messaging/outbox';
 import { num } from '../inventory/service';
 import { loyaltySettings, tierByKey } from './service';
+import { publicUrlNow } from '../../platform/public-url';
 
 /**
  * The messages loyalty owes a customer, and the one job that runs on a clock.
@@ -89,7 +90,7 @@ export async function onOrderCompletedAskReview(c: PoolClient, tenantId: string,
     if (!store || !store.whatsapp) return;
     await queueMessage(cc, tenantId, {
       event: 'review_request', customerId: order.customer_id,
-      vars: { customer: order.customer_label, code: order.code, link: `${config.publicUrl}/s/${store.slug}/orders/${order.id}` },
+      vars: { customer: order.customer_label, code: order.code, link: `${publicUrlNow()}/s/${store.slug}/orders/${order.id}` },
       docType: 'order', docId: order.id, docCode: order.code,
       dedupeKey: `review_request:${order.id}`,
     }, store);

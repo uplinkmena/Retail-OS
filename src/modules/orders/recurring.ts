@@ -5,6 +5,7 @@ import { Actor, auditIn } from '../../platform/audit';
 import { config } from '../../config';
 import { num, q4, variantInfo } from '../inventory/service';
 import { askRecurringBasket } from '../services/hooks';
+import { publicUrlNow } from '../../platform/public-url';
 
 /**
  * The same basket, every week.
@@ -93,7 +94,7 @@ export async function askDueBaskets(c: PoolClient, ctx: BasketCtx): Promise<numb
   for (const b of due) {
     const items = await basketItems(c, ctx.tenantId, b);
     if (items.length) {
-      const link = `${config.publicUrl.replace(/\/$/, '')}/s/${ctx.slug}/cart?basket=${b.id}`;
+      const link = `${publicUrlNow()}/s/${ctx.slug}/cart?basket=${b.id}`;
       const text = items.map((i) => `• ${i.name}${i.qty === 1 ? '' : ` ×${i.qty}`}`).join('\n');
       if (await askRecurringBasket(c, ctx.tenantId, b, link, text)) sent++;
     }

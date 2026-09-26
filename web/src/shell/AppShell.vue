@@ -69,6 +69,7 @@ const groups = computed(() => [
     { to: '/pos', label: t('الكاشير'), icon: 'cash', perm: 'pos.sell', mod: 'pos' },
     { to: '/sales', label: t('الفواتير'), icon: 'receipt', perm: 'pos.reprint', mod: 'pos' },
     { to: '/shifts', label: t('الورديات والخزنة'), icon: 'wallet', perm: 'cash.shift', mod: 'cash_register' },
+    { to: '/offline', label: t('الشغل من غير نت'), icon: 'wifi_off', perm: 'pos.reprint', mod: 'offline_pos' },
     { to: '/customers', label: t('العملاء'), icon: 'users', perm: 'customer.view', mod: 'crm' },
     { to: '/loyalty', label: t('النقط والمستويات'), icon: 'star', perm: 'loyalty.manage', mod: 'loyalty' },
     { to: '/coupons', label: t('الكوبونات'), icon: 'tag', perm: 'promotion.manage', mod: 'promotions' },

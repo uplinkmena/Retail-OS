@@ -3,6 +3,7 @@ import { config } from '../config';
 import { pone, row, rows, withTenant } from './db';
 import { errors } from './errors';
 import { Permission } from '../catalog/permissions';
+import { publicUrlNow } from './public-url';
 
 export type Staff = {
   id: string; tenantId: string; username: string; name: string; isOwner: boolean; allBranches: boolean;
@@ -40,7 +41,14 @@ export async function loadStaff(tenantId: string, userId: string, sv: number): P
 function sameOrigin(req: FastifyRequest): boolean {
   const origin = (req.headers.origin || req.headers.referer) as string | undefined;
   if (!origin) return true; // non-browser client (curl) cannot carry a browser cookie anyway
-  try { const h = new URL(origin).host; return h === new URL(config.publicUrl).host || h === req.headers.host; } catch { return false; }
+  try {
+    const h = new URL(origin).host;
+    // the deployment's own address, the one the owner configured for the outside world, and the host that
+    // was actually asked for — a real domain added later must not lock the console out of its own writes
+    if (h === req.headers.host) return true;
+    for (const u of [config.publicUrl, publicUrlNow()]) { try { if (h === new URL(u).host) return true; } catch { /* a half-typed address is simply not a match */ } }
+    return false;
+  } catch { return false; }
 }
 const unauthorized = (reply: FastifyReply, ar = 'يلزم تسجيل الدخول') => reply.code(401).send({ error: 'unauthorized', message: 'Login required', message_ar: ar });
 

@@ -13,7 +13,9 @@
 | WhatsApp | UPLINK WA on the same `proxy` network: `WA_BASE_URL` (default `http://uplink-otp:3000`). Each store pastes its own `sk_live_…` key in the app; `SECRET_KEY` (optional, falls back to `JWT_SECRET`) encrypts it at rest. |
 | Customer app | `https://retail.uplink/s/<slug>` — one link per store, public. A store must have `online_store` on and its WhatsApp linked (the sign-in code comes from the store's own number). |
 | Booking from the phone | `https://retail.uplink/s/<slug>/book` — needs `appointments` on **and** «العميل يحجز بنفسه من المتجر» switched on in Settings → الخدمات والمواعيد; the weekly basket lives at `/s/<slug>/basket` and needs `recurring_orders`. |
-| Supplier portal | `https://retail.uplink/po/<key>` — one link per purchase order, sent on the store's WhatsApp; it is built from `PUBLIC_URL`, so that must be the address suppliers can actually open. |
+| Public address | Every outward link (the supplier portal, the customer's booking page and weekly basket, the WhatsApp webhook) is built from **the platform setting** `platform_settings.public_url` when one is set, and from `PUBLIC_URL` otherwise. Set it in the platform console → **إعدادات المنصة** the day a real domain exists; no redeploy, and the same-origin check accepts both addresses so the console cannot lock itself out. |
+| Supplier portal | `https://retail.uplink/po/<key>` — one link per purchase order, sent on the store's WhatsApp; it uses the public address above, so that must be something suppliers can actually open. |
+| Offline till | Per register: switch the `offline_pos` module on, then tick «تكمّل بيع لو النت فصل» on that register in الفروع والمخازن. The till takes its own copy of the catalogue from the الكاشير → «الشغل من غير نت» drawer; the copy lives in that browser's IndexedDB (`ros-till`), so it is per device, and clearing site data throws it away. Anything queued is uploaded automatically every 20 seconds once the server answers again. |
 | Platform owner | created on first start from `BOOTSTRAP_PLATFORM_*`; credentials handed over in `/root/retail-os-platform-owner.txt` (600) |
 
 ## Backups

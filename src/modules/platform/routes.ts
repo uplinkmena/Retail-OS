@@ -13,6 +13,7 @@ import { TEMPLATES, templateByCode } from '../../catalog/templates';
 import { LOOKS, LOOK_KEYS } from '../../catalog/themes';
 import { moduleView, templateList } from '../features/routes';
 import { platformCatalogRoutes } from './catalog-routes';
+import { publicUrlNow } from '../../platform/public-url';
 
 const RESERVED_SLUGS = new Set(['admin', 'api', 'app', 'platform', 'login', 'media', 'www', 'uplink', 'retail', 'store', 'shop', 'health', 'static', 'assets']);
 
@@ -116,7 +117,7 @@ export async function platformRoutes(app: FastifyInstance) {
       }).parse(req.body);
       const r = await createStore({ ...b, look: b.look as any }, actorOf(req));
       reply.code(201);
-      return { tenant: r.tenant, owner: r.owner, temp_password: r.temp_password, login: { store: r.tenant.slug, username: r.owner.username, url: `${config.publicUrl}/login?store=${encodeURIComponent(r.tenant.slug)}` } };
+      return { tenant: r.tenant, owner: r.owner, temp_password: r.temp_password, login: { store: r.tenant.slug, username: r.owner.username, url: `${publicUrlNow()}/login?store=${encodeURIComponent(r.tenant.slug)}` } };
     });
 
     p.post('/tenants/:id/status', { preHandler: platformRole('owner', 'admin') }, async (req) => {

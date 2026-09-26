@@ -2,7 +2,7 @@ import { PoolClient } from 'pg';
 import { row, rows } from '../../platform/db';
 import { errors } from '../../platform/errors';
 import { auditIn } from '../../platform/audit';
-import { num, q4, variantInfo } from '../inventory/service';
+import { num, q4, syncReserved, variantInfo } from '../inventory/service';
 import { PaymentIn, PosCtx, completeSale } from '../pos/sales';
 import { m2 } from '../pos/service';
 import { AppointmentCtx, branchWarehouse } from './appointments';
@@ -16,7 +16,9 @@ import { onRepairMoved, onRepairQuote } from './hooks';
  * The ticket is the promise. It carries what came in with the device, what the customer said was wrong, what
  * the technician found, and — kept apart from both — the quote and the customer's own answer to it, with the
  * time it was given. Parts leave the shelf when the device is handed back and paid for, through the till's
- * own engine, so the workshop never keeps a second stock book.
+ * own engine, so the workshop never keeps a second stock book — but from the moment the customer agrees they
+ * are *spoken for*: a reservation holds them, so nobody sells the last screen out from under a bench that is
+ * already committed to it.
  */
 
 export const REPAIR_STATUSES = ['received', 'diagnosing', 'waiting_approval', 'approved', 'declined', 'repairing', 'ready', 'delivered', 'irreparable', 'cancelled'] as const;
@@ -120,6 +122,8 @@ export async function answerQuote(c: PoolClient, ctx: AppointmentCtx, id: string
   const next = await row<any>(c, `
     UPDATE repair_tickets SET status=$3, approved_at = CASE WHEN $4 THEN now() END, declined_at = CASE WHEN NOT $4 THEN now() END, approved_by=$5
      WHERE tenant_id=$1 AND id=$2 RETURNING *`, [ctx.tenantId, id, to, input.approved, input.by || r.customer_label]);
+  if (to === 'approved') await holdParts(c, ctx, next);
+  if (to === 'declined') await freeParts(c, ctx, next, 'released');
   await event(c, ctx, id, to, input.note ?? null, { by: input.by || r.customer_label, quote: num(r.quote_amount) });
   await auditIn(c, { tenantId: ctx.tenantId, actor: ctx.actor, action: `repair.${to}`, branchId: r.branch_id, target: { type: 'repair', id, label: r.code }, after: { by: input.by || r.customer_label } });
   await onRepairMoved(c, ctx.tenantId, next, to as RepairStatus);
@@ -134,10 +138,48 @@ export async function moveRepair(c: PoolClient, ctx: AppointmentCtx, id: string,
   const next = await row<any>(c, `
     UPDATE repair_tickets SET status=$3, ready_at = CASE WHEN $3='ready' THEN now() ELSE ready_at END, note = coalesce($4, note)
      WHERE tenant_id=$1 AND id=$2 RETURNING *`, [ctx.tenantId, id, to, note ?? null]);
+  // a ticket that will never be fitted gives the shelf back to whoever else wants it
+  if (to === 'cancelled' || to === 'irreparable') await freeParts(c, ctx, next, 'released');
   await event(c, ctx, id, to, note ?? null);
   await auditIn(c, { tenantId: ctx.tenantId, actor: ctx.actor, action: `repair.${to}`, branchId: r.branch_id, target: { type: 'repair', id, label: r.code }, before: { status: r.status }, after: { status: to } });
   await onRepairMoved(c, ctx.tenantId, next, to);
   return next;
+}
+
+/* ---------------- the shelf between agreeing and handing over ---------------- */
+
+/**
+ * Holds the parts a ticket has been promised. The same reservation table an order uses, so «المتاح» is one
+ * number for the whole shop. A part that cannot be covered is *not* refused here — the customer has already
+ * agreed to the price and the device is on the bench; the ticket says what it needs and the shelf says what
+ * it has, and the shop is the one who decides. Nothing is held twice: a part already holding a reservation
+ * is skipped.
+ */
+export async function holdParts(c: PoolClient, ctx: AppointmentCtx, repair: any): Promise<number> {
+  const wh = await branchWarehouse(c, ctx.tenantId, repair.branch_id);
+  const parts = await rows<any>(c, `SELECT * FROM repair_parts WHERE tenant_id=$1 AND repair_id=$2 AND taken_at IS NULL AND reservation_id IS NULL FOR UPDATE`, [ctx.tenantId, repair.id]);
+  let held = 0;
+  for (const p of parts) {
+    const v = (await variantInfo(c, ctx.tenantId, [p.variant_id])).get(p.variant_id);
+    if (!v || v.kind === 'service' || !v.track_inventory) continue;
+    const r = await row<any>(c, `INSERT INTO stock_reservations(tenant_id, warehouse_id, variant_id, product_id, qty, ref_type, ref_id, customer_label, note, created_by)
+      VALUES ($1,$2,$3,$4,$5,'repair',$6,$7,$8,$9) RETURNING id`,
+      [ctx.tenantId, wh, p.variant_id, p.product_id, q4(num(p.qty)), repair.id, repair.customer_label, repair.code, ctx.userId]);
+    await c.query(`UPDATE repair_parts SET reservation_id=$3 WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, p.id, r!.id]);
+    await syncReserved(c, ctx.tenantId, wh, p.variant_id);
+    held++;
+  }
+  return held;
+}
+
+/** Lets the hold go: 'fulfilled' when the part left on this ticket, 'released' when the ticket died. */
+export async function freeParts(c: PoolClient, ctx: AppointmentCtx, repair: any, how: 'released' | 'fulfilled'): Promise<void> {
+  const held = await rows<any>(c, `SELECT id, warehouse_id, variant_id FROM stock_reservations WHERE tenant_id=$1 AND ref_type='repair' AND ref_id=$2 AND status='held' FOR UPDATE`, [ctx.tenantId, repair.id]);
+  if (!held.length) return;
+  await c.query(`UPDATE stock_reservations SET status=$3, released_by=$4, released_at=now() WHERE tenant_id=$1 AND ref_type='repair' AND ref_id=$2 AND status='held'`,
+    [ctx.tenantId, repair.id, how, ctx.userId]);
+  await c.query(`UPDATE repair_parts SET reservation_id=NULL WHERE tenant_id=$1 AND repair_id=$2`, [ctx.tenantId, repair.id]);
+  for (const h of held) await syncReserved(c, ctx.tenantId, h.warehouse_id, h.variant_id);
 }
 
 /* ---------------- parts ---------------- */
@@ -157,6 +199,8 @@ export async function addPart(c: PoolClient, ctx: AppointmentCtx, id: string, in
     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING *`,
     [ctx.tenantId, id, info.variant_id, info.product_id, info.variant_name ? `${info.name} — ${info.variant_name}` : info.name, qty, price, input.serials || [], input.note ?? null]);
   await recalcRepair(c, ctx.tenantId, id);
+  // once the customer has agreed, anything added after that is spoken for the moment it is written
+  if (['approved', 'repairing', 'ready'].includes(r.status)) await holdParts(c, ctx, r);
   await event(c, ctx, id, 'part_added', part!.name, { qty, price });
   return part;
 }
@@ -164,8 +208,13 @@ export async function addPart(c: PoolClient, ctx: AppointmentCtx, id: string, in
 export async function removePart(c: PoolClient, ctx: AppointmentCtx, id: string, partId: string): Promise<void> {
   const r = await load(c, ctx.tenantId, id, true);
   if (['delivered', 'cancelled'].includes(r.status)) throw errors.state(`Repair is ${r.status}`, 'التذكرة دي اتقفلت');
-  const gone = await row<any>(c, `DELETE FROM repair_parts WHERE tenant_id=$1 AND repair_id=$2 AND id=$3 AND taken_at IS NULL RETURNING name`, [ctx.tenantId, id, partId]);
+  const gone = await row<any>(c, `DELETE FROM repair_parts WHERE tenant_id=$1 AND repair_id=$2 AND id=$3 AND taken_at IS NULL RETURNING name, reservation_id, variant_id`, [ctx.tenantId, id, partId]);
   if (!gone) throw errors.notFound('Part');
+  if (gone.reservation_id) {
+    const held = await row<any>(c, `UPDATE stock_reservations SET status='released', released_by=$3, released_at=now()
+       WHERE tenant_id=$1 AND id=$2 AND status='held' RETURNING warehouse_id, variant_id`, [ctx.tenantId, gone.reservation_id, ctx.userId]);
+    if (held) await syncReserved(c, ctx.tenantId, held.warehouse_id, held.variant_id);
+  }
   await recalcRepair(c, ctx.tenantId, id);
   await event(c, ctx, id, 'part_removed', gone.name);
 }
@@ -216,6 +265,8 @@ export async function deliverRepair(
     lines, customer_id: r.customer_id, payments: input.payments, repair_id: r.id,
     note: [r.code, r.device, input.note].filter(Boolean).join(' · '),
   });
+  // the hold ends the moment the goods really leave, on the same transaction they leave in
+  await freeParts(c, ctx, r, 'fulfilled');
   await c.query(`UPDATE repair_parts SET taken_at=now() WHERE tenant_id=$1 AND repair_id=$2 AND taken_at IS NULL`, [ctx.tenantId, id]);
 
   let warranty: any = null;

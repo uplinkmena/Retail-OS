@@ -7,6 +7,7 @@ import { config } from '../../config';
 import { nextCounter } from '../catalog/service';
 import { num, q4 } from '../inventory/service';
 import { m2 } from '../pos/service';
+import { publicUrlNow } from '../../platform/public-url';
 
 /**
  * Buying: the supplier, what the shop owes them, and the order it sends.
@@ -73,7 +74,7 @@ export function newPortalToken(): { token: string; hash: string } {
   const token = randomToken(24);
   return { token, hash: sha256(token) };
 }
-export const portalUrl = (token: string) => `${config.publicUrl.replace(/\/$/, '')}/po/${token}`;
+export const portalUrl = (token: string) => `${publicUrlNow()}/po/${token}`;
 export const PORTAL_DAYS = 30;
 
 /* ------------------------------------------------------------------ reading an order back */

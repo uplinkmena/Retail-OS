@@ -3,8 +3,8 @@ import { z } from 'zod';
 import { PoolClient } from 'pg';
 import { row, rows, withTenant } from '../../platform/db';
 import { auditIn } from '../../platform/audit';
-import { actorOf, idParam, like, optText } from '../../platform/http';
-import { can, need, needModule, staff, tenant } from '../../platform/auth';
+import { actorOf, idParam, like, optText, page } from '../../platform/http';
+import { can, need, needAny, needModule, staff, tenant } from '../../platform/auth';
 import { errors } from '../../platform/errors';
 import { verifyPassword } from '../../platform/crypto';
 import { mediaUrl } from '../../platform/media';
@@ -17,6 +17,7 @@ import { allowanceFor, allowanceText } from '../loyalty/coupons';
 import { buyerFor } from '../pricing/lists';
 import { loyaltySettings, pointsValue, tierByKey } from '../loyalty/service';
 import { addMovement, closeShift, openShift, shiftTotals } from './shifts';
+import { OfflineAction, applyAction, markSynced, offlineLog, snapshot } from './offline';
 
 /** The till itself: what the cashier's screen calls while serving someone. */
 
@@ -97,7 +98,7 @@ export async function posRoutes(app: FastifyInstance) {
     const t = tenant(req); const s = staff(req);
     return withTenant(t.id, async (c) => {
       const registers = await rows<any>(c, `
-        SELECT r.id, r.code, r.name, r.layout, r.branch_id, b.name AS branch_name,
+        SELECT r.id, r.code, r.name, r.layout, r.branch_id, r.offline_enabled, r.synced_at, b.name AS branch_name,
                (SELECT count(*)::int FROM shifts sh WHERE sh.tenant_id=r.tenant_id AND sh.register_id=r.id AND sh.status='open') AS open_shifts
           FROM registers r JOIN branches b ON b.id=r.branch_id AND b.tenant_id=r.tenant_id
          WHERE r.tenant_id=$1 AND r.status='active' AND ($2::boolean OR r.branch_id = ANY($3::uuid[]))
@@ -416,5 +417,70 @@ export async function posRoutes(app: FastifyInstance) {
         footer: posSettings(t.settings).receipt_footer,
       };
     });
+  });
+
+  /* ================= the till on its own ================= */
+
+  /**
+   * The register's own copy of the shop. Paged, because a supermarket's catalogue is not a single response,
+   * and deliberately plain: names, barcodes, the price, the tax and what the shelf says — the till works out
+   * nothing clever offline, so it is given nothing clever.
+   */
+  app.get('/pos/snapshot', { preHandler: [need('pos.sell'), needModule('offline_pos')] }, async (req) => {
+    const q = z.object({ register_id: z.string().uuid(), limit: z.coerce.number().int().min(1).max(2000).default(1000), offset: z.coerce.number().int().min(0).default(0) }).parse(req.query || {});
+    const t = tenant(req); const s = staff(req);
+    return withTenant(t.id, async (c) => {
+      const reg = await row<any>(c, `SELECT id, branch_id, warehouse_id, code, name, status, offline_enabled FROM registers WHERE tenant_id=$1 AND id=$2`, [t.id, q.register_id]);
+      if (!reg) throw errors.notFound('Register');
+      if (!s.allBranches && !s.branchIds.includes(reg.branch_id)) throw errors.forbidden('Register is outside your branches');
+      if (!reg.offline_enabled) throw errors.state('Offline selling is off for this register', 'البيع بدون إنترنت مقفول على نقطة البيع دي — فعّله من صفحة الفروع');
+      const warehouseId = await registerWarehouse(c, t.id, reg);
+      const out = await snapshot(c, t.id, { warehouseId, limit: q.limit, offset: q.offset });
+      if (!q.offset) await markSynced(c, t.id, reg.id, actorOf(req));
+      return { ...out, taken_at: new Date().toISOString(), register: { id: reg.id, name: reg.name, branch_id: reg.branch_id, warehouse_id: warehouseId } };
+    });
+  });
+
+  /**
+   * What the till did while it was alone. Each action is applied in its own transaction and answered on its
+   * own, so one bad basket never holds up the rest of the day — and an id the server has already seen is
+   * answered from the book rather than done again.
+   */
+  app.post('/pos/sync', { preHandler: [need('pos.sell'), needModule('offline_pos')] }, async (req) => {
+    const b = z.object({
+      register_id: z.string().uuid(),
+      actions: z.array(z.object({
+        client_id: z.string().trim().min(8).max(64),
+        kind: z.enum(['sale', 'shift_close', 'cash_move']),
+        at: z.string().datetime({ offset: true }),
+        data: z.any(),
+      })).min(1).max(100),
+    }).parse(req.body);
+    const t = tenant(req); const s = staff(req);
+    const reg = await withTenant(t.id, async (c) => {
+      const r = await row<any>(c, `SELECT id, branch_id, warehouse_id, name, status FROM registers WHERE tenant_id=$1 AND id=$2`, [t.id, b.register_id]);
+      if (!r) throw errors.notFound('Register');
+      if (!s.allBranches && !s.branchIds.includes(r.branch_id)) throw errors.forbidden('Register is outside your branches');
+      return { ...r, warehouse_id: await registerWarehouse(c, t.id, r) };
+    });
+    const ctx = {
+      tenantId: t.id, actor: actorOf(req), userId: s.id, userLabel: s.name,
+      settings: t.settings, timezone: t.timezone, modules: t.modules, inv: invSettings(t.settings),
+      can: (perm: string) => can(req, perm as any),
+    };
+    const results = [];
+    for (const a of b.actions) {
+      // one transaction per action: a refusal is recorded, not rolled back with everybody else's work
+      results.push(await withTenant(t.id, (c) => applyAction(c, ctx, reg, a as OfflineAction)));
+    }
+    return { results, applied: results.filter((r) => r.status === 'applied').length, refused: results.filter((r) => r.status === 'refused').length };
+  });
+
+  /** The shop reading what its tills did without it. */
+  app.get('/pos/offline-log', { preHandler: [needAny('report.view', 'pos.reprint'), needModule('offline_pos')] }, async (req) => {
+    const q = z.object({ register_id: z.string().uuid().nullish(), status: z.enum(['applied', 'refused']).nullish() }).parse(req.query || {});
+    const { limit, offset } = page(req.query);
+    const t = tenant(req);
+    return withTenant(t.id, (c) => offlineLog(c, t.id, { register_id: q.register_id ?? null, status: q.status ?? null, limit, offset }));
   });
 }

@@ -919,6 +919,56 @@ chk '[.events[]|select(.key=="appointment_booked" and .ready == true and .module
 chk '[.events[]|select(.since == 9)]|length >= 10' "with every message this milestone added"
 chk '[.events[]|select(.key=="sale_receipt")][0].vars|map(.key)|index("offers") != null' "and the receipt can list the offers that came off it"
 
+echo "== the till on its own"
+req m GET "/api/v1/pos/snapshot?register_id=$REG1"; expect "a till that was never allowed to work alone has no copy to take" 403
+req m PUT /api/v1/modules/offline_pos '{"enabled":true}'; expect "offline selling is switched on" 200
+req m GET "/api/v1/pos/snapshot?register_id=$REG1"; expect "and the register still has to be told it may" 409
+req m PUT /api/v1/registers/$REG1 "{\"branch_id\":\"$BR\",\"warehouse_id\":\"$WH1\",\"code\":\"K1\",\"name\":\"كاشير ١\",\"layout\":\"auto\",\"status\":\"active\",\"offline_enabled\":true}"; expect "the shop says this till may keep selling" 200
+req m GET "/api/v1/pos/snapshot?register_id=$REG1"; expect "now it can take its own copy of the shop" 200
+chk '(.items|length) >= 1 and .taken_at != null' "with the sellable catalogue and the moment it was taken"
+chk '[.items[]|select(.barcodes|length > 0)]|length >= 1' "and the barcodes, which is how a till finds anything"
+echo "$BODY" | grep -q '"cost"' && bad "the copy carries costs onto the shop floor" "snapshot" || ok "and nothing a cashier should not be holding"
+req c GET "/api/v1/pos/snapshot?register_id=$REG1"; expect "a cashier may take the copy — it is their till" 200
+
+CID="qa-$(date -u +%s)-1"
+OFFSALE="{\"client_id\":\"$CID\",\"kind\":\"sale\",\"at\":\"$(date -u +%FT%TZ)\",\"data\":{\"lines\":[{\"variant_id\":\"$FL\",\"qty\":1}],\"payments\":[{\"method\":\"cash\",\"amount\":100}]}}"
+req m POST /api/v1/pos/sync "{\"register_id\":\"$REG1\",\"actions\":[$OFFSALE]}"; expect "what the till did alone is handed over" 200
+chk '.applied == 1 and .results[0].status == "applied" and (.results[0].code | test("^INV-"))' "and becomes a real invoice with a real number"
+OFFCODE=$(j '.results[0].code')
+req m POST /api/v1/pos/sync "{\"register_id\":\"$REG1\",\"actions\":[$OFFSALE]}"; expect "sending the very same thing again" 200
+chk '.results[0].status == "duplicate" and .results[0].code == "'"$OFFCODE"'"' "is answered from the book, not done twice"
+req m GET "/api/v1/sales?q=$OFFCODE"; chk '(.items|length) == 1' "so the shop has one invoice, not two"
+
+BADSALE="{\"client_id\":\"qa-$(date -u +%s)-2\",\"kind\":\"sale\",\"at\":\"$(date -u +%FT%TZ)\",\"data\":{\"lines\":[{\"variant_id\":\"$FL\",\"qty\":1}],\"payments\":[{\"method\":\"credit\",\"amount\":100}]}}"
+req m POST /api/v1/pos/sync "{\"register_id\":\"$REG1\",\"actions\":[$BADSALE]}"; expect "a basket sold on credit while the line was down" 200
+chk '.refused == 1' "is refused, because nobody checked a limit"
+req m GET /api/v1/pos/offline-log; expect "and the shop can read everything its tills did alone" 200
+chk '(.counts.applied|tonumber) >= 1 and (.counts.refused|tonumber) >= 1' "the ones that landed and the ones that did not"
+chk '[.items[]|select(.status=="refused" and .error != null)]|length >= 1' "each refusal with its reason kept"
+req c GET /api/v1/pos/offline-log; expect "a cashier can look at their own till's log" 200
+
+echo "== repairs: a part is spoken for the moment the customer agrees"
+req m GET /api/v1/inventory/stock/$FL; RES_BEFORE=$(j '[.levels[]|select(.warehouse_id=="'"$WH1"'").reserved][0]')
+req m POST /api/v1/repairs "{\"branch_id\":\"$BR\",\"device\":\"لابتوب QA\",\"fault\":\"مابيقومش\",\"customer_label\":\"عميل الحجز\",\"warranty_days\":0}"; expect "a device comes in" 201; HOLDREP=$(j .repair.id)
+req m POST /api/v1/repairs/$HOLDREP/quote '{"diagnosis":"باور سبلاي","quote_amount":500,"labour_amount":100}'; expect "and is quoted" 200
+req m POST /api/v1/repairs/$HOLDREP/parts "{\"variant_id\":\"$FL\",\"qty\":1,\"unit_price\":400}"; expect "a part is written on the ticket" 201
+req m GET /api/v1/inventory/stock/$FL; chk '[.levels[]|select(.warehouse_id=="'"$WH1"'" and (.reserved|tonumber) == '"$RES_BEFORE"')]|length == 1' "nothing is held while the customer has not answered"
+req m POST /api/v1/repairs/$HOLDREP/answer '{"approved":true,"by":"العميل"}'; expect "the customer agrees" 200
+req m GET /api/v1/inventory/stock/$FL; chk '[.levels[]|select(.warehouse_id=="'"$WH1"'" and (.reserved|tonumber) == ('"$RES_BEFORE"' + 1))]|length == 1' "and now the shelf holds it for the bench"
+req m POST /api/v1/repairs/$HOLDREP/status '{"status":"cancelled","note":"العميل غيّر رأيه"}'; expect "a ticket that dies" 200
+req m GET /api/v1/inventory/stock/$FL; chk '[.levels[]|select(.warehouse_id=="'"$WH1"'" and (.reserved|tonumber) == '"$RES_BEFORE"')]|length == 1' "gives the shelf back"
+
+echo "== the address the outside world uses"
+req p GET /api/v1/platform/settings/public-url; expect "the platform can read it" 200
+chk '.effective != null' "and there is always an answer, even before anybody set one"
+req p PUT /api/v1/platform/settings/public-url '{"url":"not-a-url"}'; expect "half an address is refused" 400
+req p PUT /api/v1/platform/settings/public-url '{"url":"https://qa.example.com/"}'; expect "a real one is taken" 200
+chk '.effective == "https://qa.example.com"' "without the trailing slash"
+req m POST /api/v1/purchase-orders "{\"supplier_id\":\"$SUP\",\"warehouse_id\":\"$WH1\",\"lines\":[{\"variant_id\":\"$FL\",\"qty\":1,\"unit_cost\":60}]}"; expect "an order for the supplier" 201; APO=$(j .order.id)
+req m POST /api/v1/purchase-orders/$APO/send '{}'; expect "goes out" 200
+chk '.link | startswith("https://qa.example.com/po/")' "on a link built from the address the owner typed"
+req p PUT /api/v1/platform/settings/public-url '{"url":""}'; expect "and clearing it goes back to the deployment's own" 200
+
 echo "== platform controls"
 req p POST /api/v1/platform/tenants/$MKT/status '{"status":"suspended","reason":"QA suspend test"}'; expect "platform suspends store" 200
 req m GET /api/v1/me; expect "suspended store staff blocked" 403
