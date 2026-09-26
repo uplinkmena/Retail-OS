@@ -1,4 +1,4 @@
-// Visual QA (M1–M8) against a THROWAWAY instance: seeds three stores (one per look) through the API, then screenshots
+// Visual QA (M1–M9) against a THROWAWAY instance: seeds three stores (one per look) through the API, then screenshots
 // the platform console and each store's back office at desktop and phone widths, collecting console errors and overflow.
 // docker run --rm --network retail-qa -e BASE=http://retail-qa:3000 -e QA_EMAIL=… -e QA_PASSWORD=… \
 //   -v $PWD/deploy/qa:/qa:ro -v $PWD/qa-shots:/out --entrypoint node zenika/alpine-chrome:with-puppeteer /qa/shots.js
@@ -97,6 +97,7 @@ async function seed() {
     s.orders = await seedOrders(o, s, made);
     s.loyalty = await seedFeedback(o, s, made);
     s.supply = await seedSupply(o, s, made);
+    s.services = await seedServices(o, s, made);
   }
   return stores;
 }
@@ -377,6 +378,243 @@ async function seedSupply(o, s, products) {
   return { draft: draft.order.id, sent: waiting.order.id, arriving: arriving.order.id, portal: String(sent.link).split('/po/')[1], supplier: nile.id, list: list.id };
 }
 
+/**
+ * The service side of a shop, seeded so its screens are showing real work rather than an empty state: a diary
+ * with hours in it and bookings in several states, a queue with people standing in it, a package somebody is
+ * halfway through, devices on the bench, a warranty, a used phone bought in, an instalment plan being paid,
+ * a return on its way back to a supplier, and one weekly basket saved from the customer's own phone.
+ */
+async function seedServices(o, s, products) {
+  for (const m of ['appointments', 'queue', 'memberships', 'repairs', 'warranty', 'trade_in', 'credit_accounts', 'installments', 'recurring_orders']) {
+    await api(o, 'PUT', `/api/v1/modules/${m}`, { enabled: true }).catch(() => undefined);
+  }
+  const meta = await api(o, 'GET', '/api/v1/services/meta').catch(() => null);
+  if (!meta || !meta.branches.length) return null;
+  const branch = meta.branches[0].id;
+  const me = await api(o, 'GET', '/api/v1/me');
+  const team = (meta.staff || []).filter((u) => u.id !== me.user.id).slice(0, 2);
+  const cat = await api(o, 'GET', '/api/v1/catalog/meta');
+  const piece = cat.units.find((u) => u.code === 'piece').id;
+
+  await api(o, 'PUT', '/api/v1/settings/services', {
+    slot_minutes: 30, lead_minutes: 30, horizon_days: 30, buffer_minutes: 5, reminder_hours: 6,
+    online_booking: true, deposit_pct: 20, queue_notify_ahead: 1,
+  }).catch(() => undefined);
+
+  // what the shop sells by the hour
+  const SERVICES = [['قص وتصفيف', 120, 45], ['صبغة وفرد', 450, 90], ['عناية بالبشرة', 300, 60], ['مناكير', 90, 30]];
+  const svc = [];
+  for (const [name, price, minutes] of SERVICES) {
+    const p = await api(o, 'POST', '/api/v1/products', { name, kind: 'service', base_unit_id: piece, duration_minutes: minutes, variants: [{ price, cost: Math.round(price * 0.25) }] }).catch(() => null);
+    if (p) svc.push(p);
+  }
+  if (!svc.length) return null;
+
+  // when the shop is open, and who does what
+  const hours = [0, 1, 2, 3, 4, 5, 6].map((weekday) => ({ weekday, from_time: '10:00', to_time: '22:00' }));
+  await api(o, 'PUT', '/api/v1/work-hours', { branch_id: branch, days: hours }).catch(() => undefined);
+  if (team[0]) await api(o, 'PUT', '/api/v1/work-hours', { branch_id: branch, user_id: team[0].id, days: hours.map((d) => ({ ...d, to_time: '18:00' })) }).catch(() => undefined);
+  const doers = [me.user.id, ...team.map((u) => u.id)];
+  for (const p of svc) await api(o, 'PUT', '/api/v1/service-staff', { product_id: p.id, staff: doers.map((id) => ({ user_id: id, commission_pct: 10 })) }).catch(() => undefined);
+  // somebody is away tomorrow afternoon, so the free times are not a straight line
+  const away = new Date(Date.now() + 86400000); away.setHours(15, 0, 0, 0);
+  if (team[0]) await api(o, 'POST', '/api/v1/time-off', { user_id: team[0].id, starts_at: away.toISOString(), ends_at: new Date(away.getTime() + 3 * 3600000).toISOString(), reason: 'ظرف عائلي' }).catch(() => undefined);
+
+  const day = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
+  const slotsFor = async (date, ids, staffId) =>
+    (await api(o, 'GET', `/api/v1/appointments/slots?branch_id=${branch}&date=${date}&product_ids=${ids.join(',')}${staffId ? `&staff_id=${staffId}` : ''}`).catch(() => ({ slots: [] }))).slots;
+
+  const book = async (date, ids, staffId, who, pick = 0) => {
+    const slots = await slotsFor(date, ids, staffId);
+    if (!slots[pick]) return null;
+    return api(o, 'POST', '/api/v1/appointments', {
+      branch_id: branch, starts_at: slots[pick].at, product_ids: ids, staff_id: staffId || null,
+      customer_id: who.id || null, customer_label: who.label || null, phone: who.phone || null, note: who.note || null,
+    }).catch(() => null);
+  };
+  const move = (id, status) => api(o, 'POST', `/api/v1/appointments/${id}/status`, { status }).catch(() => undefined);
+
+  const her = s.till?.customer ? { id: s.till.customer } : { label: 'أحمد مصطفى', phone: '01012345678' };
+  const today = day(0);
+  // one on the chair now, one already finished and paid, one confirmed for later, one just booked
+  const now = await book(today, [svc[0].id], doers[0], her);
+  if (now) { await move(now.appointment.id, 'arrived'); await move(now.appointment.id, 'in_progress'); }
+  const done = await book(today, [svc[3].id], doers[0], { label: 'هدى كمال', phone: '01233445566' }, 1);
+  if (done) {
+    await move(done.appointment.id, 'arrived');
+    await move(done.appointment.id, 'in_progress');
+    await api(o, 'POST', `/api/v1/appointments/${done.appointment.id}/finish`, {
+      register_id: s.till?.register || null, payments: [{ method: 'cash', amount: Number(done.appointment.total) }],
+    }).catch(() => undefined);
+  }
+  const later = await book(today, [svc[1].id], doers[1] || doers[0], { label: 'سلمى رأفت', phone: '01099887744' }, 2);
+  if (later) await move(later.appointment.id, 'confirmed');
+  // tomorrow, one with a deposit already in the drawer
+  const deposit = await book(day(1), [svc[2].id], doers[0], { label: 'نرمين فؤاد', phone: '01555667788', note: 'أول مرة تجي' });
+  if (deposit) await api(o, 'POST', `/api/v1/appointments/${deposit.appointment.id}/deposit`, { amount: Math.round(Number(deposit.appointment.total) * 0.2), from_drawer: true }).catch(() => undefined);
+  await book(day(2), [svc[0].id, svc[3].id], doers[0], { label: 'منال سعيد', phone: '01066554411' });
+  // and one that did not turn up, so the board is honest about that too
+  const ghost = await book(day(-1), [svc[0].id], doers[0], { label: 'عميلة مجاتش', phone: '01000000123' }).catch(() => null);
+  if (ghost) await move(ghost.appointment.id, 'no_show');
+
+  // the queue: three standing, the first one already called and in the chair
+  const tickets = [];
+  for (const [label, phone, product] of [['عم رجب', '01000000088', svc[0].id], ['أم هاني', '01211223344', svc[3].id], ['سيد عبد الله', '01277889900', null]]) {
+    const tk = await api(o, 'POST', '/api/v1/queue', { branch_id: branch, customer_label: label, phone, product_id: product }).catch(() => null);
+    if (tk) tickets.push(tk);
+  }
+  const called = await api(o, 'POST', '/api/v1/queue/call', { branch_id: branch }).catch(() => null);
+  if (called) await api(o, 'POST', `/api/v1/queue/${called.id}/status`, { status: 'serving' }).catch(() => undefined);
+
+  // packages: two on the wall, one sold and halfway through
+  const plan = await api(o, 'POST', '/api/v1/membership-plans', {
+    code: 'QAT8', name: '٨ جلسات قص', kind: 'sessions', sessions: 8, price: 800, validity_days: 180,
+    product_ids: [svc[0].id], branch_ids: [], note: 'الجلسة بـ١٠٠ بدل ١٢٠', status: 'active',
+  }).catch(() => null);
+  await api(o, 'POST', '/api/v1/membership-plans', {
+    code: 'QAWALLET', name: 'محفظة ٢٠٠٠', kind: 'credit', credit: 2400, price: 2000, validity_days: 365,
+    product_ids: [], branch_ids: [], note: 'بتدفع ٢٠٠٠ وتصرف ٢٤٠٠', status: 'active',
+  }).catch(() => undefined);
+  let mem = null;
+  if (plan && s.till?.customer) {
+    mem = await api(o, 'POST', '/api/v1/memberships', { customer_id: s.till.customer, plan_id: plan.id }).catch(() => null);
+    if (mem) {
+      await api(o, 'POST', `/api/v1/memberships/${mem.membership.id}/use`, { sessions: 1, kind: 'use', note: 'جلسة يوم الخميس' }).catch(() => undefined);
+      await api(o, 'POST', `/api/v1/memberships/${mem.membership.id}/use`, { sessions: 1, kind: 'use', note: 'جلسة يوم السبت' }).catch(() => undefined);
+    }
+  }
+  // and the hour on the chair is paid for out of it, so the invoice shows a package covering a service
+  if (mem && now) {
+    const second = await book(today, [svc[0].id], doers[0], { id: s.till.customer }, 3);
+    if (second) {
+      await move(second.appointment.id, 'arrived');
+      await move(second.appointment.id, 'in_progress');
+      await api(o, 'POST', `/api/v1/appointments/${second.appointment.id}/finish`, { register_id: s.till?.register || null, membership_id: mem.membership.id }).catch(() => undefined);
+    }
+  }
+
+  // the bench: one waiting for the customer's answer, one ready to hand over, one already gone home
+  const repairs = [];
+  const open1 = await api(o, 'POST', '/api/v1/repairs', {
+    branch_id: branch, device: 'iPhone 11 أسود', fault: 'الشاشة مكسورة والبطارية بتخلص بسرعة',
+    customer_id: s.till?.customer || null, imei: '356938035643809', unlock_note: 'نقشة L', accessories: 'شاحن وجراب',
+    technician_id: doers[1] || doers[0], warranty_days: 30,
+  }).catch(() => null);
+  if (open1) {
+    await api(o, 'POST', `/api/v1/repairs/${open1.repair.id}/quote`, {
+      diagnosis: 'الشاشة محتاجة تغيير، والبطارية عدّت ٨٠٠ دورة', quote_amount: 1400, labour_amount: 200,
+      warranty_days: 30, technician_id: doers[1] || doers[0],
+    }).catch(() => undefined);
+    repairs.push(open1.repair.id);
+  }
+  const ready = await api(o, 'POST', '/api/v1/repairs', {
+    branch_id: branch, device: 'Samsung A52', fault: 'مايشحنش', customer_label: 'كريم فؤاد', phone: '01122334455',
+    imei: '354789101234567', accessories: 'الجهاز بس', technician_id: doers[0], warranty_days: 60,
+  }).catch(() => null);
+  if (ready) {
+    await api(o, 'POST', `/api/v1/repairs/${ready.repair.id}/quote`, { diagnosis: 'منفذ الشحن محتاج تغيير', quote_amount: 350, labour_amount: 150, warranty_days: 60 }).catch(() => undefined);
+    await api(o, 'POST', `/api/v1/repairs/${ready.repair.id}/answer`, { approved: true, by: 'كريم فؤاد' }).catch(() => undefined);
+    await api(o, 'POST', `/api/v1/repairs/${ready.repair.id}/parts`, { variant_id: products[0].variants[0].id, qty: 1, unit_price: 200, note: 'منفذ شحن' }).catch(() => undefined);
+    await api(o, 'POST', `/api/v1/repairs/${ready.repair.id}/status`, { status: 'repairing' }).catch(() => undefined);
+    await api(o, 'POST', `/api/v1/repairs/${ready.repair.id}/status`, { status: 'ready' }).catch(() => undefined);
+    repairs.push(ready.repair.id);
+  }
+  const gone = await api(o, 'POST', '/api/v1/repairs', {
+    branch_id: branch, device: 'Oppo A54', fault: 'الصوت واطي', customer_label: 'هالة عيد', phone: '01566778811', technician_id: doers[0], warranty_days: 14,
+  }).catch(() => null);
+  if (gone) {
+    await api(o, 'POST', `/api/v1/repairs/${gone.repair.id}/quote`, { diagnosis: 'السماعة مسدودة — تنضيف', quote_amount: 100, labour_amount: 100, warranty_days: 14 }).catch(() => undefined);
+    await api(o, 'POST', `/api/v1/repairs/${gone.repair.id}/answer`, { approved: true, by: 'هالة عيد' }).catch(() => undefined);
+    await api(o, 'POST', `/api/v1/repairs/${gone.repair.id}/status`, { status: 'repairing' }).catch(() => undefined);
+    await api(o, 'POST', `/api/v1/repairs/${gone.repair.id}/status`, { status: 'ready' }).catch(() => undefined);
+    await api(o, 'POST', `/api/v1/repairs/${gone.repair.id}/deliver`, { register_id: s.till?.register || null, payments: [{ method: 'cash', amount: 100 }] }).catch(() => undefined);
+  }
+
+  // a warranty written by hand, for something sold before the system existed
+  await api(o, 'POST', '/api/v1/warranties', {
+    item_label: 'تلاجة توشيبا 18 قدم', serial: 'TSH-2024-77120', months: 24,
+    customer_label: 'مدحت السيد', phone: '01099001177', terms: 'الضمان على الكومبروسر فقط، والنقل على العميل.',
+  }).catch(() => undefined);
+
+  // used devices: one priced and waiting for an answer, one accepted, one already on the shelf
+  const tins = [
+    ['iPhone XR 64 جيجا', '353917102345678', 'good', 4200, 'سامي نبيل', '01000000099', { screen: true, battery: false, camera: true, water: true, box: false }],
+    ['Redmi Note 10', '862104563217890', 'fair', 1800, 'ولاء أحمد', '01211224455', { screen: true, battery: true, charging: false, water: true }],
+    ['Galaxy S20', '351234098765432', 'excellent', 6500, 'طارق منير', '01277330099', { screen: true, battery: true, camera: true, face_id: true, water: true, box: true }],
+  ];
+  const made = [];
+  for (const [device, imei, grade, offered, label, phone, checks] of tins) {
+    const r = await api(o, 'POST', '/api/v1/trade-ins', { branch_id: branch, device, imei, grade, offered, customer_label: label, phone, checks }).catch(() => null);
+    if (r) made.push(r);
+  }
+  // the one that is paid onto an account has to be tied to one: credit is not something a walk-in can hold
+  if (made[2] && s.till?.customer) {
+    const tied = await api(o, 'POST', '/api/v1/trade-ins', {
+      branch_id: branch, device: 'Galaxy S20', imei: '351234098765999', grade: 'excellent', offered: 6500,
+      customer_id: s.till.customer, checks: { screen: true, battery: true, box: true },
+    }).catch(() => null);
+    if (tied) made[2] = tied;
+  }
+  if (made[1]) await api(o, 'POST', `/api/v1/trade-ins/${made[1].id}/answer`, { accepted: true }).catch(() => undefined);
+  if (made[2]) {
+    await api(o, 'POST', `/api/v1/trade-ins/${made[2].id}/answer`, { accepted: true }).catch(() => undefined);
+    const wh = (await api(o, 'GET', '/api/v1/inventory/meta')).warehouses[0];
+    await api(o, 'POST', `/api/v1/trade-ins/${made[2].id}/receive`, { variant_id: products[1].variants[0].id, warehouse_id: wh.id, payout: 'credit' }).catch(() => undefined);
+  }
+
+  // instalments: one being paid on time, one already late
+  let ins = null;
+  if (s.till?.customer) {
+    ins = await api(o, 'POST', '/api/v1/installments', {
+      customer_id: s.till.customer, total: 12000, down_payment: 3000, months: 6, fee_pct: 5,
+      first_due_on: day(-35), guarantor: { name: 'مصطفى مصطفى', phone: '01099887755', id_number: '28801011234567', address: 'المعادي' },
+      note: 'تلاجة وغسالة',
+    }).catch(() => null);
+    if (ins) await api(o, 'POST', `/api/v1/installments/${ins.plan.id}/pay`, { amount: Number(ins.plan.monthly), method: 'cash', from_drawer: true }).catch(() => undefined);
+  }
+  if (s.orders?.customer) {
+    await api(o, 'POST', '/api/v1/installments', {
+      customer_id: s.orders.customer, total: 4800, down_payment: 0, months: 4, fee_pct: 0, first_due_on: day(10), note: 'موبايل',
+    }).catch(() => undefined);
+  }
+
+  // something going back to a supplier: written as a draft, so the screen shows both states
+  if (s.supply?.supplier) {
+    const wh = (await api(o, 'GET', '/api/v1/inventory/meta')).warehouses[0];
+    const back = await api(o, 'POST', '/api/v1/supplier-returns', {
+      supplier_id: s.supply.supplier, warehouse_id: wh.id, reason: 'كرتونة مبلولة من الشيلمان',
+      lines: [{ variant_id: products[0].variants[0].id, qty: 2 }],
+    }).catch(() => null);
+    const back2 = await api(o, 'POST', '/api/v1/supplier-returns', {
+      supplier_id: s.supply.supplier, warehouse_id: wh.id, reason: 'الصلاحية قربت وهما قبلوا يستبدلوها',
+      lines: [{ variant_id: products[1].variants[0].id, qty: 3 }],
+    }).catch(() => null);
+    if (back2) await api(o, 'POST', `/api/v1/supplier-returns/${back2.doc.id}/send`, {}).catch(() => undefined);
+    if (back) s.returns = back.doc.id;
+  }
+
+  // the weekly basket, saved the only way a customer can save one: from their own phone
+  if (s.orders?.phone) {
+    const jar = {};
+    const start = await api(jar, 'POST', `/api/v1/shop/${s.slug}/login/start`, { phone: s.orders.phone, name: 'منى العميلة' }).catch(() => null);
+    if (start) {
+      await api(jar, 'POST', `/api/v1/shop/${s.slug}/login/verify`, { pending_id: start.pending_id, code: '123456' }).catch(() => undefined);
+      const front = await api(jar, 'GET', `/api/v1/shop/${s.slug}`).catch(() => null);
+      if (front?.branches?.[0]) {
+        await api(jar, 'PUT', `/api/v1/shop/${s.slug}/baskets`, {
+          branch_id: front.branches[0].id, name: 'طلب الجمعة', type: 'pickup', weekday: 5, at_time: '10:00',
+          lines: products.slice(0, 3).map((p) => ({ variant_id: p.variants[0].id, qty: 2 })),
+        }).catch(() => undefined);
+      }
+    }
+  }
+
+  return {
+    services: svc.map((p) => p.id), repair: repairs[1] || repairs[0] || null,
+    membership: mem?.membership?.id || null, plan: plan?.id || null, instalment: ins?.plan?.id || null,
+  };
+}
+
 async function seedStock(o, s, products, piece) {
   const meta = await api(o, 'GET', '/api/v1/inventory/meta');
   const wh = meta.warehouses[0].id;
@@ -504,6 +742,14 @@ async function ownerJar(slug) { const o = {}; await api(o, 'POST', '/api/v1/auth
       await shot(pc3, `/po/${s.supply.portal}`, 1440, `${s.look}_portal`);
       await pc3.close();
     }
+    if (s.services) {
+      const svcPages = [['/today', 'today'], ['/appointments', 'appointments'], ['/queue', 'queue'], ['/packages', 'packages'],
+        ['/repairs', 'repairs'], ['/warranties', 'warranties'], ['/trade-ins', 'trade_ins'], ['/installments', 'installments'],
+        ['/settings/services', 'settings_services'], ...(s.supply ? [['/supplier-returns', 'supplier_returns']] : []),
+        ...(s.services.repair ? [[`/repairs/${s.services.repair}`, 'repair']] : [])];
+      for (const [p, n] of svcPages) await shot(ctx, p, 1440, `${s.look}_${n}`);
+      for (const [p, n] of [['/today', 'today'], ['/queue', 'queue'], ['/repairs', 'repairs'], ['/packages', 'packages']]) await shot(ctx, p, 390, `${s.look}_${n}`);
+    }
     for (const [p, n] of [['/whatsapp', 'whatsapp'], ['/orders', 'orders'], ['/driver', 'driver'], ['/loyalty', 'loyalty'], ['/feedback', 'feedback']]) await shot(ctx, p, 390, `${s.look}_${n}`);
     // the customer's own file, opened: the points, the ledger and the gift buttons live in the drawer
     const cu = await open(ctx, '/customers', 1440);
@@ -556,6 +802,10 @@ async function ownerJar(slug) { const o = {}; await api(o, 'POST', '/api/v1/auth
     await new Promise((r) => setTimeout(r, 400));
     await home.close();
     await shot(cx, `/s/${s.slug}/cart`, 390, `${s.look}_shop_cart`);
+    if (s.services) {
+      await shot(cx, `/s/${s.slug}/book`, 390, `${s.look}_shop_book`);
+      await shot(cx, `/s/${s.slug}/basket`, 390, `${s.look}_shop_basket`);
+    }
     await cx.close();
   }
 
@@ -565,7 +815,10 @@ async function ownerJar(slug) { const o = {}; await api(o, 'POST', '/api/v1/auth
   const lp = await en.newPage(); await lp.goto(BASE + '/login', { waitUntil: 'domcontentloaded' }); await lp.evaluate(() => localStorage.setItem('ros.locale', 'en')); await lp.close();
   for (const [p, n] of [['/', 'en_home'], ['/products', 'en_products'], ['/products/new', 'en_product_new'], ['/modules', 'en_modules'], ['/whatsapp', 'en_whatsapp'], ['/whatsapp/messages', 'en_wa_messages'],
     ['/loyalty', 'en_loyalty'], ['/coupons', 'en_coupons'], ['/feedback', 'en_feedback'],
-    ['/suppliers', 'en_suppliers'], ['/purchases', 'en_purchases'], ['/promotions', 'en_promotions'], ['/price-lists', 'en_price_lists']]) await shot(en, p, 1440, n);
+    ['/suppliers', 'en_suppliers'], ['/purchases', 'en_purchases'], ['/promotions', 'en_promotions'], ['/price-lists', 'en_price_lists'],
+    ['/today', 'en_today'], ['/appointments', 'en_appointments'], ['/packages', 'en_packages'], ['/repairs', 'en_repairs'],
+    ['/warranties', 'en_warranties'], ['/trade-ins', 'en_trade_ins'], ['/installments', 'en_installments'],
+    ['/supplier-returns', 'en_supplier_returns'], ['/settings/services', 'en_settings_services']]) await shot(en, p, 1440, n);
   await shot(en, '/products', 390, 'en_products');
   await en.close();
   const pc2 = await browser.createBrowserContext();

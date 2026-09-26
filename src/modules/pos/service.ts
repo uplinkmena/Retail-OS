@@ -250,7 +250,9 @@ export async function registerWarehouse(c: PoolClient, tenantId: string, reg: { 
   if (reg.warehouse_id) return reg.warehouse_id;
   const w = await row<any>(c, `
     SELECT id FROM warehouses WHERE tenant_id=$1 AND status='active' AND (branch_id=$2 OR branch_id IS NULL)
-     ORDER BY (branch_id = $2) DESC, is_default DESC, created_at LIMIT 1`, [tenantId, reg.branch_id]);
+     -- a branchless central warehouse compares NULL, and NULLs sort first under DESC: coalesce keeps the
+     -- branch's own shelf ahead of it, which is the whole point of the ordering
+     ORDER BY coalesce(branch_id = $2, false) DESC, is_default DESC, created_at LIMIT 1`, [tenantId, reg.branch_id]);
   if (!w) throw errors.state('This branch has no warehouse', 'الفرع ده مالوش مخزن — ضيف مخزن من صفحة الفروع');
   return w.id;
 }

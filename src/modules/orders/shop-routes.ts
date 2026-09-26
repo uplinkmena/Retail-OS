@@ -7,11 +7,13 @@ import { mediaUrl } from '../../platform/media';
 import { like, optText, page } from '../../platform/http';
 import { invSettings, num } from '../inventory/service';
 import { taxConfig } from '../pos/service';
+import { serviceSettings } from '../services/service';
 import { DELIVERY_SKU, orderSettings, orderView, priceOrder, zonesFor } from './service';
 import { OrderCtx, cancelOrder, markArrived, placeOrder } from './orders';
 import { shopperAuthRoutes, shopperGuard, shopper } from './customer-auth';
 import { buyerFor } from '../pricing/lists';
 import { shopLoyaltyRoutes, shopReviewRoutes } from '../loyalty/shop-routes';
+import { shopBookingPublicRoutes, shopBookingRoutes } from '../services/shop-routes';
 
 /**
  * The shop as the customer sees it: one store, by its own link, in its own colours.
@@ -38,6 +40,9 @@ function publicStore(t: ShopCtx, branches: any[], zones: any[]) {
     // what the customer's own app may show them: points, coupons, an invite code, a voice
     loyalty: t.modules.has('loyalty'), promotions: t.modules.has('promotions'), referrals: t.modules.has('referrals'),
     reviews: t.modules.has('reviews'), requests: t.modules.has('customer_requests'), back_in_stock: t.modules.has('back_in_stock'),
+    // what else the customer's own app may offer: booking an hour, and a basket that repeats
+    appointments: t.modules.has('appointments') && serviceSettings(t.settings).online_booking,
+    recurring: t.modules.has('recurring_orders'),
     tax_inclusive: tax.enabled ? tax.inclusive : true,
     branches: branches.map((b) => ({ id: b.id, name: b.name, city: b.city, address: b.address, phone: b.phone, location: b.location, opening_hours: b.opening_hours })),
     zones: zones.map((z) => ({ id: z.id, name: z.name, fee: num(z.fee), min_order: num(z.min_order), free_over: z.free_over === null ? null : num(z.free_over), eta_minutes: z.eta_minutes })),
@@ -167,6 +172,7 @@ export async function shopRoutes(app: FastifyInstance) {
   });
 
   await app.register(shopReviewRoutes);
+  await app.register(shopBookingPublicRoutes);
   await app.register(shopperAuthRoutes);
 
   /* ---------------- signed in ---------------- */
@@ -174,6 +180,7 @@ export async function shopRoutes(app: FastifyInstance) {
   await app.register(async (mine) => {
     mine.addHook('preHandler', shopperGuard(app));
     await mine.register(shopLoyaltyRoutes);
+    await mine.register(shopBookingRoutes);
 
     mine.get('/:slug/me', async (req) => {
       const t = shop(req), s = shopper(req);

@@ -2,6 +2,12 @@
   <div class="stack lg">
     <UiInput v-model="q" icon="search" :placeholder="$t('دوّر على اللي إنت عايزه')" @enter="load" />
 
+    <!-- a shop that sells hours says so on its front page, not from behind a menu -->
+    <div v-if="shop?.appointments || shop?.recurring" class="row wrap">
+      <UiButton v-if="shop?.appointments" variant="primary" icon="calendar" :to="`/s/${slug}/book`">{{ $t('احجز ميعاد') }}</UiButton>
+      <UiButton v-if="shop?.recurring" variant="outline" icon="refresh" :to="`/s/${slug}/basket`">{{ $t('السلة الأسبوعية') }}</UiButton>
+    </div>
+
     <div v-if="categories.length" class="sh-cats">
       <button type="button" class="sh-cat" :class="{ on: !cat }" @click="pick(null)">{{ $t('الكل') }}</button>
       <button v-for="k in categories" :key="k.id" type="button" class="sh-cat" :class="{ on: cat === k.id }" @click="pick(k.id)">{{ k.name }}</button>

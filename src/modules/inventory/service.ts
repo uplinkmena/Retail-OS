@@ -27,14 +27,14 @@ export const ADJUST_KINDS = ['opening', 'receive', 'found', 'damage', 'loss', 'e
 export type AdjustKind = (typeof ADJUST_KINDS)[number];
 export const KIND_DIRECTION: Record<AdjustKind, 1 | -1 | 0> = { opening: 1, receive: 1, found: 1, damage: -1, loss: -1, expired: -1, consume: -1, correction: 0 };
 
-export type MoveReason = 'opening' | 'receive' | 'found' | 'correction' | 'damage' | 'loss' | 'expired' | 'consume' | 'transfer_out' | 'transfer_in' | 'count' | 'purchase' | 'sale' | 'sale_return';
+export type MoveReason = 'opening' | 'receive' | 'found' | 'correction' | 'damage' | 'loss' | 'expired' | 'consume' | 'transfer_out' | 'transfer_in' | 'count' | 'purchase' | 'purchase_return' | 'sale' | 'sale_return' | 'repair';
 export type Ctx = { tenantId: string; actor: Actor; settings: InvSettings };
 export type MoveInput = {
   warehouseId: string; variantId: string; productId: string;
   qty: number;                       // signed; + into the warehouse, − out of it
   reason: MoveReason;
   unitCost?: number | null;          // cost of one unit for an inbound move; ignored on outbound (average is used)
-  docType?: 'adjustment' | 'transfer' | 'count' | 'purchase' | 'sale' | null;
+  docType?: 'adjustment' | 'transfer' | 'count' | 'purchase' | 'purchase_return' | 'sale' | 'repair' | 'trade_in' | null;
   docId?: string | null; docCode?: string | null;
   batchId?: string | null; serialId?: string | null; note?: string | null;
 };
@@ -184,7 +184,7 @@ export async function receiveSerials(c: PoolClient, tenantId: string, w: { wareh
 }
 
 /** Takes named pieces out of a warehouse. Returns the rows so the caller can write one ledger move per piece. */
-export async function issueSerials(c: PoolClient, tenantId: string, warehouseId: string, v: VariantInfo, serials: string[], status: 'sold' | 'scrapped' | 'in_transit'): Promise<{ id: string; serial: string; unit_cost: number | null; batch_id: string | null }[]> {
+export async function issueSerials(c: PoolClient, tenantId: string, warehouseId: string, v: VariantInfo, serials: string[], status: 'sold' | 'scrapped' | 'in_transit' | 'returned'): Promise<{ id: string; serial: string; unit_cost: number | null; batch_id: string | null }[]> {
   const out: { id: string; serial: string; unit_cost: number | null; batch_id: string | null }[] = [];
   for (const s of serials) {
     const r = await row<any>(c, `SELECT id, serial, status, warehouse_id, unit_cost, batch_id FROM stock_serials WHERE tenant_id=$1 AND upper(serial)=upper($2) AND variant_id=$3 FOR UPDATE`, [tenantId, s, v.variant_id]);

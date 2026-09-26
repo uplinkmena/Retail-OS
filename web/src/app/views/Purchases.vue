@@ -3,6 +3,7 @@
     <PageHeader :title="$t('طلبات الشراء')" :description="$t('الطلب بيروح للمورد على واتساب بلينك خاص بيه، وهو بيرد عليه صنف صنف — والاستلام بيدخل المخزن ويتحسب على حسابه.')">
       <template #actions>
         <UiButton v-if="canBuy" variant="primary" icon="plus" to="/purchases/new">{{ $t('طلب جديد') }}</UiButton>
+        <UiButton to="/supplier-returns" variant="outline" icon="refresh">{{ $t('مرتجع للمورد') }}</UiButton>
         <UiButton to="/suppliers" variant="outline" icon="building">{{ $t('الموردون') }}</UiButton>
       </template>
     </PageHeader>

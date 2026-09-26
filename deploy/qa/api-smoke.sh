@@ -4,7 +4,9 @@
 #   (the 4th argument is the stand-in UPLINK WA from deploy/qa/wa-stub.js; nothing is ever sent to a real phone)
 # Covers: platform login + store creation, forced password change, RBAC, anti-escalation, store isolation,
 # module dependencies, branch gating, CSRF, lockout, session revocation, logo upload/serving, audit chain,
-# the catalogue, stock, the till and the drawer, and WhatsApp end to end.
+# the catalogue, stock, the till and the drawer, WhatsApp end to end, and the service side of a shop:
+# the diary and its free times, the walk-in queue, packages, repairs, warranties, used devices bought in,
+# instalments and returns to a supplier.
 set -uo pipefail
 B=${1:?base url}; PE=${2:?email}; PP=${3:?password}; WA=${4:-http://retail-qa-wa:3000}
 T=$(mktemp -d); trap 'rm -rf $T' EXIT
@@ -18,6 +20,9 @@ expect() { [ "$CODE" = "$2" ] && ok "$1 ($CODE)" || bad "$1" "HTTP $CODE $(echo 
 j() { echo "$BODY" | jq -r "$1"; }
 # chk <jq filter> <label> : the filter must be true for the check to pass (numbers come back as strings from pg)
 chk() { echo "$BODY" | jq -e "$1" >/dev/null 2>&1 && ok "$2" || bad "$2" "$(echo "$BODY" | head -c 200)"; }
+# A date N days from now, written the way the API wants it. busybox date has no "-d +2 days", so the day is
+# counted from the epoch, which every date on every image understands.
+day_ahead() { date -u -d "@$(( $(date -u +%s) + $1 * 86400 ))" +%F; }
 
 echo "== platform"
 req p POST /api/v1/platform/auth/login "{\"email\":\"$PE\",\"password\":\"wrong-password\"}"; expect "platform bad password rejected" 401
@@ -657,7 +662,7 @@ req m GET /api/v1/suppliers/$SUP/ledger; chk '[.items[]|select(.balance_after !=
 req m GET /api/v1/suppliers; chk '(.owed|tonumber) == 250' "the page adds up what is owed"
 
 echo "== supply: a purchase order goes out, and comes back"
-req m POST /api/v1/products "{\"name\":\"دقيق QA\",\"base_unit_id\":\"$PIECE\",\"variants\":[{\"price\":100,\"cost\":60}]}"; expect "something worth ordering" 201; FL=$(j '.variants[0].id')
+req m POST /api/v1/products "{\"name\":\"دقيق QA\",\"base_unit_id\":\"$PIECE\",\"variants\":[{\"price\":100,\"cost\":60}]}"; expect "something worth ordering" 201; FL=$(j '.variants[0].id'); FLP=$(j .id)
 req m POST /api/v1/purchase-orders "{\"supplier_id\":\"$SUP\",\"warehouse_id\":\"$WH1\",\"expected_on\":\"2026-12-01\",\"note\":\"محتاجينها الصبح\",\"lines\":[{\"variant_id\":\"$FL\",\"qty\":10,\"unit_cost\":60},{\"variant_id\":\"$TV\",\"qty\":5,\"unit_cost\":6}]}"; expect "the buyer writes the order" 201; PO=$(j .order.id)
 chk '(.order.total|tonumber) == 630 and .order.status == "draft"' "which adds itself up"
 req m PUT /api/v1/purchase-orders/$PO/lines "{\"lines\":[{\"variant_id\":\"$FL\",\"qty\":10,\"unit_cost\":60},{\"variant_id\":\"$FL\",\"qty\":1}]}"; expect "the same item twice is refused" 400
@@ -751,6 +756,168 @@ req m PUT /api/v1/modules/purchasing '{"enabled":false}'; expect "purchasing can
 req m GET /api/v1/purchase-orders; expect "and then there are no purchase orders" 403
 req m PUT /api/v1/modules/purchasing '{"enabled":true}'; expect "and back on" 200
 req m GET /api/v1/purchase-orders; chk '(.items|length) >= 1' "with the same orders still there"
+
+echo "== services: switching the service side on"
+req m GET /api/v1/appointments; expect "without the module there is no diary" 403
+req m PUT /api/v1/modules/appointments '{"enabled":true}'; expect "appointments are switched on" 200
+chk '[.changed[]|select(.=="services")]|length == 1' "and service items come with them, because a booking needs something to book"
+for M in queue memberships repairs warranty trade_in installments recurring_orders; do
+  req m PUT /api/v1/modules/$M '{"enabled":true}'; expect "$M is switched on" 200
+done
+req m GET /api/v1/services/meta; expect "the service side has a shape" 200
+chk '(.settings.slot_minutes|tonumber) > 0 and (.branches|length) >= 1' "with a slot size and the branches it runs in"
+req m PUT /api/v1/settings/services '{"slot_minutes":30,"lead_minutes":0,"horizon_days":30,"buffer_minutes":0,"reminder_hours":6,"online_booking":true,"deposit_pct":20,"queue_notify_ahead":1}'; expect "the shop sets how its diary behaves" 200
+chk '(.settings.deposit_pct|tonumber) == 20 and .settings.online_booking == true' "and it sticks"
+
+echo "== services: an hour is a thing the shop sells"
+req m POST /api/v1/products "{\"name\":\"قص شعر QA\",\"kind\":\"service\",\"base_unit_id\":\"$PIECE\",\"duration_minutes\":30,\"variants\":[{\"price\":100}]}"; expect "a service with a length and a price" 201; SVC=$(j .id); SVCV=$(j '.variants[0].id')
+req m POST /api/v1/products "{\"name\":\"صبغة QA\",\"kind\":\"service\",\"base_unit_id\":\"$PIECE\",\"duration_minutes\":60,\"variants\":[{\"price\":300}]}"; expect "and a longer one" 201; SVC2=$(j .id)
+req m PUT /api/v1/work-hours "{\"branch_id\":\"$BR\",\"days\":[{\"weekday\":0,\"from_time\":\"10:00\",\"to_time\":\"22:00\"},{\"weekday\":1,\"from_time\":\"10:00\",\"to_time\":\"22:00\"},{\"weekday\":2,\"from_time\":\"10:00\",\"to_time\":\"22:00\"},{\"weekday\":3,\"from_time\":\"10:00\",\"to_time\":\"22:00\"},{\"weekday\":4,\"from_time\":\"10:00\",\"to_time\":\"22:00\"},{\"weekday\":5,\"from_time\":\"10:00\",\"to_time\":\"22:00\"},{\"weekday\":6,\"from_time\":\"10:00\",\"to_time\":\"22:00\"}]}"; expect "the shop writes down when it is open" 200
+req m PUT /api/v1/work-hours "{\"branch_id\":\"$BR\",\"days\":[{\"weekday\":0,\"from_time\":\"22:00\",\"to_time\":\"10:00\"}]}"; expect "a day that ends before it starts is refused" 400
+req m PUT /api/v1/service-staff "{\"product_id\":\"$SVC\",\"staff\":[{\"user_id\":\"$OWNER_ID\",\"duration_minutes\":30}]}"; expect "and who does that service" 200
+req m PUT /api/v1/service-staff "{\"product_id\":\"$FLP\",\"staff\":[{\"user_id\":\"$OWNER_ID\"}]}"; expect "a bag of flour is not a service" 400
+
+echo "== services: the free times, and booking one"
+D1=$(day_ahead 2)
+req m GET "/api/v1/appointments/slots?branch_id=$BR&date=$D1&product_ids=$SVC"; expect "what is free that day" 200
+chk '(.slots|length) >= 2 and (.duration_minutes|tonumber) == 30' "half-hour slots inside the working day"
+SLOT=$(j '.slots[0].at'); SLOT2=$(j '.slots[1].at')
+req m GET "/api/v1/appointments/slots?branch_id=$BR&date=$D1&product_ids=$SVC,$SVC2"; chk '(.duration_minutes|tonumber) == 90' "two services asked for together need both their times"
+req m POST /api/v1/appointments "{\"branch_id\":\"$BR\",\"starts_at\":\"$SLOT\",\"product_ids\":[\"$SVC\"],\"staff_id\":\"$OWNER_ID\",\"customer_id\":\"$CUST\"}"; expect "the hour is booked" 201; APT=$(j .appointment.id)
+chk '(.appointment.total|tonumber) == 100 and (.appointment.duration_minutes|tonumber) == 30' "at the price and length of the service"
+chk '.appointment.code | test("^APT-[0-9]{6}$")' "with a number the customer can be told"
+chk '[.events[]|select(.status=="booked")]|length == 1' "and a first line in its own history"
+req m POST /api/v1/appointments "{\"branch_id\":\"$BR\",\"starts_at\":\"$SLOT\",\"product_ids\":[\"$SVC\"],\"staff_id\":\"$OWNER_ID\",\"customer_label\":\"حد تاني\"}"; expect "the same hour cannot be sold twice" 409
+req m GET "/api/v1/appointments/slots?branch_id=$BR&date=$D1&product_ids=$SVC&staff_id=$OWNER_ID"; chk "[.slots[]|select(.at==\"$SLOT\")]|length == 0" "and it is gone from what is free"
+req m GET "/api/v1/appointments/slots?branch_id=$BR&date=$D1&product_ids=$SVC&staff_id=$OWNER_ID&ignore=$APT"; chk "[.slots[]|select(.at==\"$SLOT\")]|length == 1" "unless you are moving that very booking"
+req m POST /api/v1/appointments/$APT/reschedule "{\"starts_at\":\"$SLOT2\"}"; expect "moving it to another hour" 200
+chk '[.events[]|select(.status=="rescheduled")]|length == 1' "is written down as a move, not a new booking"
+req c POST /api/v1/appointments "{\"branch_id\":\"$BR\",\"starts_at\":\"$SLOT\",\"product_ids\":[\"$SVC\"]}"; expect "a cashier can look at the diary but not write in it" 403
+
+echo "== services: the deposit that holds an hour"
+req m POST /api/v1/appointments/$APT/deposit '{"amount":20,"from_drawer":true}'; expect "a deposit comes in at the counter" 201
+chk '(.appointment.deposit_paid|tonumber) == 20' "and sits against the booking"
+req m GET /api/v1/pos/shifts/$SH3; chk '[.movements[]|select(.kind=="in" and (.amount|tonumber)==20)]|length == 1' "in the drawer, today, not on an invoice"
+req m POST /api/v1/appointments/$APT/status '{"status":"arrived"}'; expect "the customer turns up" 200
+req m POST /api/v1/appointments/$APT/status '{"status":"done"}'; expect "and cannot be marked done before the work starts" 409
+req m POST /api/v1/appointments/$APT/status '{"status":"in_progress"}'; expect "the work starts" 200
+req m POST /api/v1/appointments/$APT/finish "{\"register_id\":\"$REG1\",\"payments\":[{\"method\":\"cash\",\"amount\":50}]}"; expect "fifty does not cover the eighty that is left" 400
+req m POST /api/v1/appointments/$APT/finish "{\"register_id\":\"$REG1\",\"payments\":[{\"method\":\"cash\",\"amount\":80}]}"; expect "the rest is paid and the invoice closes" 200
+chk '.appointment.status == "done" and (.sale.total|tonumber) == 100' "one invoice for the whole hundred"
+req m GET /api/v1/sales/$(j .sale.id); chk '[.payments[]|select(.method=="deposit" and (.amount|tonumber)==20)]|length == 1' "with the deposit on it as money already taken"
+
+echo "== services: the walk-in queue"
+req m GET "/api/v1/queue?branch_id=$BR"; expect "the queue board" 200
+chk '(.waiting|length) == 0' "which starts empty"
+req m POST /api/v1/queue "{\"branch_id\":\"$BR\",\"customer_label\":\"عم رجب\",\"phone\":\"01000000088\",\"product_id\":\"$SVC\"}"; expect "somebody walks in" 201; TK1=$(j .id)
+chk '(.number|tonumber) == 1 and (.est_minutes|tonumber) == 30' "and gets number one, with roughly how long it takes"
+req m POST /api/v1/queue "{\"branch_id\":\"$BR\",\"customer_label\":\"أم هاني\"}"; expect "and the next one" 201; TK2=$(j .id)
+chk '(.number|tonumber) == 2' "gets number two, in the order they came"
+req c POST /api/v1/queue "{\"branch_id\":\"$BR\",\"customer_label\":\"حد\"}"; expect "a cashier cannot hand out numbers" 403
+req m GET "/api/v1/queue?branch_id=$BR"; chk '(.waiting|length) == 2' "two people waiting"
+req m POST /api/v1/queue/call "{\"branch_id\":\"$BR\"}"; expect "the next one is called" 200
+chk '(.number|tonumber) == 1 and .status == "called"' "and it is the one who came first"
+req m POST /api/v1/queue/$TK1/status '{"status":"serving"}'; expect "they sit down" 200
+req m POST /api/v1/queue/$TK1/status '{"status":"done"}'; expect "and are finished with" 200
+req m POST /api/v1/queue/$TK2/book "{\"starts_at\":\"$SLOT\",\"product_ids\":[\"$SVC\"],\"staff_id\":\"$OWNER_ID\"}"; expect "the other one agrees to come back later" 200
+chk '.appointment.code != null and .appointment.source == "queue"' "so the ticket becomes a booking, and says where it came from"
+req m GET "/api/v1/queue?branch_id=$BR"; chk '(.counts.waiting|tonumber) == 0 and (.counts.done|tonumber) == 2' "and nobody is left standing"
+req m GET "/api/v1/day?branch_id=$BR"; expect "the day board pulls it together" 200
+chk '(.totals|has("booked")) and (.queue|has("waiting"))' "the diary and the queue on one screen"
+
+echo "== services: a package is paid for once and drawn down"
+req m POST /api/v1/membership-plans "{\"code\":\"QAPKG\",\"name\":\"٤ جلسات قص\",\"kind\":\"sessions\",\"sessions\":4,\"price\":300,\"validity_days\":180,\"product_ids\":[\"$SVC\"]}"; expect "the shop writes a package on the wall" 201; PLAN=$(j .id)
+req m POST /api/v1/membership-plans '{"code":"QABAD","name":"ناقصة","kind":"sessions","price":100}'; expect "a package with no sessions in it is refused" 400
+req m POST /api/v1/memberships "{\"customer_id\":\"$CUST\",\"plan_id\":\"$PLAN\"}"; expect "a customer buys one" 201; MEM=$(j .membership.id)
+chk '(.membership.sessions_total|tonumber) == 4 and (.membership.sessions_used|tonumber) == 0' "four in, none used"
+chk '.membership.code | test("^MEM-[0-9]{6}$")' "with its own number"
+chk '(.services|length) == 1' "and the services it may be spent on"
+req m POST /api/v1/memberships/$MEM/use '{"sessions":1,"note":"QA: جلسة بإيدنا"}'; expect "one session is taken by hand" 201
+chk '(.membership.sessions_used|tonumber) == 1 and (.uses|length) == 2 and .uses[0].kind == "use"' "and the book says who took it, under the line that opened it"
+req m POST /api/v1/memberships/$MEM/use '{"sessions":9,"note":"QA: أكتر من اللي فيها"}'; expect "more than the package holds is refused" 409
+req m GET "/api/v1/appointments/slots?branch_id=$BR&date=$D1&product_ids=$SVC&staff_id=$OWNER_ID"; SLOT3=$(j '.slots[0].at')
+req m POST /api/v1/appointments "{\"branch_id\":\"$BR\",\"starts_at\":\"$SLOT3\",\"product_ids\":[\"$SVC\"],\"staff_id\":\"$OWNER_ID\",\"customer_id\":\"$CUST\"}"; expect "she books again" 201; APT2=$(j .appointment.id)
+req m GET /api/v1/customers/$CUST/memberships; chk '[.items[]|select(.id=="'"$MEM"'")]|length == 1' "the till can see what she may pay with"
+req m POST /api/v1/appointments/$APT2/status '{"status":"arrived"}' >/dev/null
+req m POST /api/v1/appointments/$APT2/status '{"status":"in_progress"}' >/dev/null
+req m POST /api/v1/appointments/$APT2/finish "{\"register_id\":\"$REG1\",\"membership_id\":\"$MEM\"}"; expect "and the package pays for the whole hour" 200
+chk '(.sale.total|tonumber) == 0' "so there is nothing left to hand over"
+req m GET /api/v1/memberships/$MEM; chk '(.membership.sessions_used|tonumber) == 2' "and exactly one more session is gone"
+chk '[.uses[]|select(.appointment_id != null)]|length == 1' "with the hour it paid for written next to it"
+
+echo "== services: a device comes in for repair"
+req m POST /api/v1/repairs "{\"branch_id\":\"$BR\",\"device\":\"iPhone 11\",\"fault\":\"الشاشة مكسورة\",\"customer_id\":\"$CUST\",\"imei\":\"356938035643809\",\"accessories\":\"شاحن وجراب\",\"unlock_note\":\"1234\",\"warranty_days\":30}"; expect "the ticket is opened at the counter" 201; REP=$(j .repair.id)
+chk '(.repair.code | test("^REP-[0-9]{6}$")) and .repair.status == "received"' "with its own number, and nothing promised yet"
+req m POST /api/v1/repairs/$REP/deliver "{\"register_id\":\"$REG1\"}"; expect "nothing is handed back before it is ready" 409
+req m POST /api/v1/repairs/$REP/quote "{\"diagnosis\":\"الشاشة محتاجة تغيير\",\"quote_amount\":900,\"labour_amount\":150,\"technician_id\":\"$OWNER_ID\"}"; expect "the technician looks and says a price" 200
+chk '.repair.status == "waiting_approval" and (.repair.quote_amount|tonumber) == 900' "and the device waits for the customer, not the bench"
+req m POST /api/v1/repairs/$REP/status '{"status":"repairing"}'; expect "nobody opens it while the customer has not answered" 409
+req m POST /api/v1/repairs/$REP/answer '{"approved":true,"by":"الحاج سيد"}'; expect "the customer says yes" 200
+chk '.repair.status == "approved" and .repair.approved_by != null and .repair.approved_at != null' "and who said so, and when, is written down"
+req m POST /api/v1/repairs/$REP/parts "{\"variant_id\":\"$FL\",\"qty\":1,\"unit_price\":700}"; expect "a part goes onto the ticket" 201
+chk '(.repair.parts_total|tonumber) == 700 and (.parts|length) == 1' "and the ticket adds itself up"
+req m GET /api/v1/inventory/stock/$FL; STOCK_BEFORE=$(j '[.levels[]|select(.warehouse_id=="'"$WH1"'").on_hand][0]')
+req m POST /api/v1/repairs/$REP/status '{"status":"repairing"}'; expect "now the work starts" 200
+req m POST /api/v1/repairs/$REP/status '{"status":"ready"}'; expect "and it is ready" 200
+req m POST /api/v1/repairs/$REP/deliver "{\"register_id\":\"$REG1\",\"payments\":[{\"method\":\"cash\",\"amount\":850}]}"; expect "the device goes home and is paid for" 200
+chk '.repair.status == "delivered" and .sale.id != null' "and the ticket closes against one invoice"
+req m GET /api/v1/sales/$(j .sale.id); chk '((.sale.subtotal|tonumber) + (.sale.discount_total|tonumber)) == 850' "the parts and the labour, once — with this customer's own tier discount beside them"
+req m GET /api/v1/inventory/stock/$FL; chk '[.levels[]|select(.warehouse_id=="'"$WH1"'" and (.on_hand|tonumber) == ('"$STOCK_BEFORE"' - 1))]|length == 1' "and the part left the shelf when the device did, not before"
+req m GET "/api/v1/warranties?status=active"; expect "the repair carries a warranty out with it" 200
+chk '[.items[]|select(.source=="repair")]|length == 1' "issued by itself, with the repair named as its source"
+WCODE=$(j '[.items[]|select(.source=="repair")][0].code')
+req m GET "/api/v1/warranties/check?code=$WCODE"; expect "and the counter can ask about it later" 200
+chk '.covered == true' "answered with a date, not a guess"
+req m GET "/api/v1/warranties/check?code=NOPE-000000"; chk '.covered == false and (.items|length) == 0' "and a number nobody has is simply not covered"
+req m POST /api/v1/warranties "{\"item_label\":\"تلاجة QA\",\"serial\":\"QA-FRIDGE-1\",\"months\":12,\"customer_label\":\"عميل الكاش\"}"; expect "a warranty can also be written by hand" 201
+req m GET "/api/v1/warranties/check?serial=qa-fridge-1"; chk '.covered == true' "and found however it is typed"
+
+echo "== services: buying a used device in"
+req m POST /api/v1/trade-ins "{\"branch_id\":\"$BR\",\"device\":\"iPhone XR 64\",\"imei\":\"353917102345678\",\"grade\":\"good\",\"offered\":4000,\"customer_label\":\"سامي\",\"phone\":\"01000000099\",\"checks\":{\"screen\":true,\"battery\":false,\"water\":true}}"; expect "the device is looked at and priced" 201; TIN=$(j .id)
+chk '.status == "quoted" and (.code | test("^TIN-[0-9]{6}$"))' "as an opinion with a number on it"
+req m POST /api/v1/trade-ins "{\"branch_id\":\"$BR\",\"device\":\"نفس الجهاز\",\"imei\":\"353917102345678\",\"grade\":\"good\",\"offered\":3000,\"customer_label\":\"حد تاني\"}"; expect "the same live IMEI twice is refused" 409
+req m POST /api/v1/trade-ins/$TIN/receive "{\"variant_id\":\"$FL\",\"warehouse_id\":\"$WH1\",\"payout\":\"cash\"}"; expect "nothing is paid before the customer accepts" 409
+req m POST /api/v1/trade-ins/$TIN/answer '{"accepted":true}'; expect "the customer accepts" 200
+req m GET /api/v1/inventory/stock/$FL; TSTOCK=$(j '[.levels[]|select(.warehouse_id=="'"$WH1"'").on_hand][0]')
+req m POST /api/v1/trade-ins/$TIN/receive "{\"variant_id\":\"$FL\",\"warehouse_id\":\"$WH1\",\"payout\":\"cash\"}"; expect "so it is taken in and paid for" 200
+chk '.trade_in.status == "received" and .trade_in.received_at != null' "and the day it came in is recorded"
+req m GET /api/v1/inventory/stock/$FL; chk '[.levels[]|select(.warehouse_id=="'"$WH1"'" and (.on_hand|tonumber) == ('"$TSTOCK"' + 1))]|length == 1' "it is on the shelf"
+req m GET /api/v1/pos/shifts/$SH3; chk '[.movements[]|select(.kind=="expense" and (.amount|tonumber)==4000)]|length == 1' "and the four thousand left the drawer"
+
+echo "== instalments: the same debt, with a schedule beside it"
+req m POST /api/v1/installments "{\"customer_id\":\"$CUST\",\"total\":1200,\"down_payment\":300,\"months\":3,\"first_due_on\":\"$(day_ahead 30)\",\"guarantor\":{\"name\":\"أخوه\",\"phone\":\"01000000055\"}}"; expect "a plan is written" 201; INS=$(j .plan.id)
+chk '(.plan.monthly|tonumber) == 400 and (.dues|length) == 3' "three months that add up to the whole thing"
+chk '[.dues[]|(.amount|tonumber)]|add == 1200' "with no piastre lost to rounding"
+req m POST /api/v1/installments/$INS/pay '{"amount":400,"method":"cash","from_drawer":true}'; expect "the first one is collected" 201
+chk '([.dues[]|select(.status=="paid")]|length) == 1 and (.plan.remaining|tonumber) == 800' "the oldest one first, and the rest still owed"
+req m GET /api/v1/pos/shifts/$SH3; chk '[.movements[]|select(.kind=="in" and (.amount|tonumber)==400)]|length == 1' "and the cash is in the drawer"
+req m POST /api/v1/installments/$INS/pay '{"amount":900,"method":"cash","from_drawer":false}'; expect "more than the whole plan is refused" 400
+req m POST /api/v1/installments/$INS/pay '{"amount":800,"method":"cash","from_drawer":false}'; expect "and the last two together" 201
+chk '.plan.status == "settled" and (.plan.remaining|tonumber) <= 0' "which settles the plan"
+req m GET "/api/v1/installments/calendar?days=60"; expect "the month ahead is a list somebody works from" 200
+req m GET "/api/v1/installments?late=true"; chk '(.items|length) == 0' "with nothing late in it"
+req c GET /api/v1/installments; expect "a cashier does not open the credit book" 403
+
+echo "== supply: goods that go back to the supplier"
+req m GET /api/v1/inventory/stock/$FL; RSTOCK=$(j '[.levels[]|select(.warehouse_id=="'"$WH1"'").on_hand][0]')
+req m GET /api/v1/suppliers/$SUP; RBAL=$(j '.supplier.balance')
+req m POST /api/v1/supplier-returns "{\"supplier_id\":\"$SUP\",\"warehouse_id\":\"$WH1\",\"reason\":\"الكرتونة كانت مبلولة\",\"lines\":[{\"variant_id\":\"$FL\",\"qty\":2,\"unit_cost\":60}]}"; expect "the shop writes what is going back" 201; SRET=$(j .doc.id)
+chk '.doc.status == "draft" and (.doc.total|tonumber) == 120' "as a draft first, with a value on it"
+req m POST /api/v1/supplier-returns/$SRET/send '{}'; expect "and then it actually goes" 200
+chk '.doc.status == "sent"' "once"
+req m GET /api/v1/inventory/stock/$FL; chk '[.levels[]|select(.warehouse_id=="'"$WH1"'" and (.on_hand|tonumber) == ('"$RSTOCK"' - 2))]|length == 1' "the goods left the shelf"
+req m GET /api/v1/suppliers/$SUP; chk '(.supplier.balance|tonumber) == ('"$RBAL"' - 120)' "and came off what the shop owes"
+chk '[.ledger[]|select(.kind=="return")]|length == 1' "as one line in the supplier's book"
+
+echo "== the weekly basket, from the customer's own phone"
+req x GET /api/v1/shop/qa-market; expect "the shop front is open" 200
+chk '.appointments == true and .recurring == true' "and says it takes bookings and keeps a weekly basket"
+
+echo "== whatsapp: the new events exist, and only when their feature is on"
+req m GET /api/v1/whatsapp; expect "the message catalogue" 200
+chk '[.events[]|select(.key=="appointment_booked" and .ready == true and .module_on == true)]|length == 1' "booking confirmation is ready to send"
+chk '[.events[]|select(.since == 9)]|length >= 10' "with every message this milestone added"
+chk '[.events[]|select(.key=="sale_receipt")][0].vars|map(.key)|index("offers") != null' "and the receipt can list the offers that came off it"
 
 echo "== platform controls"
 req p POST /api/v1/platform/tenants/$MKT/status '{"status":"suspended","reason":"QA suspend test"}'; expect "platform suspends store" 200

@@ -35,6 +35,11 @@ import { supplyRoutes } from './modules/supply/routes';
 import { purchasePortalRoutes } from './modules/supply/portal-routes';
 import { pricingRoutes } from './modules/pricing/routes';
 import { repRoutes } from './modules/reps/routes';
+import { serviceRoutes } from './modules/services/routes';
+import { careRoutes } from './modules/services/care-routes';
+import { membershipRoutes } from './modules/services/membership-routes';
+import { financeRoutes } from './modules/finance/routes';
+import { appointmentReminderTick, installmentTick, membershipTick, recurringBasketTick, warrantyTick } from './modules/services/ticks';
 import { backInStockTick } from './modules/loyalty/hooks';
 import { waWebhookRoutes } from './modules/messaging/webhook-routes';
 import { pollReceiptsTick, startDispatcher, stopDispatcher } from './modules/messaging/outbox';
@@ -119,6 +124,10 @@ async function main() {
       await store.register(pricingRoutes);
       await store.register(supplyRoutes);
       await store.register(repRoutes);
+      await store.register(serviceRoutes);
+      await store.register(careRoutes);
+      await store.register(membershipRoutes);
+      await store.register(financeRoutes);
     });
   }, { prefix: '/api/v1' });
   app.all('/api/*', async (_req, reply) => reply.code(404).send({ error: 'not_found', message: 'Unknown API route' }));
@@ -147,7 +156,8 @@ async function main() {
   if (boot.created) app.log.warn('created the first platform owner from BOOTSTRAP_PLATFORM_* (email: %s). Change its password now.', config.bootstrapPlatformEmail);
 
   // the only sender in the system, plus the jobs that run on a clock (receipts, the daily report, stock sweeps)
-  startDispatcher(app.log, [pollReceiptsTick, dailyReportTick, stockSweepTick, backInStockTick].map((f) => async () => { await f(); }));
+  startDispatcher(app.log, [pollReceiptsTick, dailyReportTick, stockSweepTick, backInStockTick,
+    appointmentReminderTick, warrantyTick, membershipTick, installmentTick, recurringBasketTick].map((f) => async () => { await f(); }));
 
   await app.listen({ port: config.port, host: '0.0.0.0' });
   const stop = async () => { app.log.info('shutting down'); stopDispatcher(); await app.close(); await pool.end(); redis.disconnect(); process.exit(0); };

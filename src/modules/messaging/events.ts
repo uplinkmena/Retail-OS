@@ -57,12 +57,14 @@ export const EVENTS: EventDef[] = [
     descEn: 'As soon as an invoice closes on a customer who has a number.',
     audience: 'customer', since: 5, urgent: true, manual: true,
     vars: [V.store, V.branch, V.customer, V.code, V.date, V.items, V.subtotal, V.discount, V.tax, V.total, V.paid, V.change, V.currency, V.store_phone, V.cashier,
-      { key: 'credit', ar: 'اللي اتحط على الحساب', en: 'What went on the account', sample: '50.00' }],
+      { key: 'credit', ar: 'اللي اتحط على الحساب', en: 'What went on the account', sample: '50.00' },
+      { key: 'offers', ar: 'العروض اللي نزلت من الفاتورة (فاضي لو مفيش)', en: 'The offers that came off (empty when there are none)', sample: 'اشترِ ٢ خُد ١ — 36.50' }],
     body: `*{{store}}*
 فاتورة {{code}} — {{date}}
 
 {{items}}
 
+{{offers}}
 الخصم: {{discount}} {{currency}}
 الضريبة: {{tax}} {{currency}}
 *الإجمالي: {{total}} {{currency}}*
@@ -444,6 +446,201 @@ export const EVENTS: EventDef[] = [
 الباقي: {{balance}} {{currency}}
 
 {{store}}`,
+  },
+  {
+    key: 'appointment_booked',
+    ar: 'تأكيد الحجز',
+    en: 'Booking confirmed',
+    desc: 'أول ما حجز يتسجل للعميل.',
+    descEn: 'As soon as a booking is written for a customer.',
+    audience: 'customer', since: 9, urgent: true, module: 'appointments',
+    vars: [V.store, V.customer, V.code, V.currency, V.store_phone,
+      { key: 'date', ar: 'ميعاد الحجز', en: 'The appointment time', sample: '24 سبتمبر 2026، 6:30 م' },
+      { key: 'services', ar: 'الخدمات', en: 'The services', sample: '• قص شعر\n• صبغة' },
+      { key: 'staff', ar: 'مع مين (فاضي لو مش محدد)', en: 'With whom (empty when nobody was picked)', sample: 'سارة' },
+      { key: 'branch', ar: 'الفرع', en: 'Branch', sample: 'الفرع الرئيسي' },
+      { key: 'address', ar: 'عنوان الفرع', en: 'Branch address', sample: 'شارع ٩، المعادي' },
+      { key: 'minutes', ar: 'المدة بالدقايق', en: 'How long it takes', sample: '45' },
+      { key: 'total', ar: 'الإجمالي', en: 'Total', sample: '350.00' },
+      { key: 'deposit', ar: 'العربون المدفوع (فاضي لو مفيش)', en: 'Deposit paid (empty when there is none)', sample: '100.00' }],
+    body: `{{customer}}، حجزك في *{{store}}* اتسجل ✅
+*{{date}}*{{staff}}
+
+{{services}}
+
+المدة: {{minutes}} دقيقة · الإجمالي: {{total}} {{currency}}
+{{branch}} — {{address}}
+
+لو حصل ظرف كلمنا على {{store_phone}}`,
+  },
+  {
+    key: 'appointment_reminder',
+    ar: 'تذكير بالحجز',
+    en: 'Appointment reminder',
+    desc: 'قبل الميعاد بالمدة اللي تحددها في إعدادات المواعيد.',
+    descEn: 'Before the appointment, by the number of hours set in the appointment settings.',
+    audience: 'customer', since: 9, module: 'appointments',
+    vars: [V.store, V.customer, V.code, V.store_phone,
+      { key: 'date', ar: 'ميعاد الحجز', en: 'The appointment time', sample: '24 سبتمبر 2026، 6:30 م' },
+      { key: 'services', ar: 'الخدمات', en: 'The services', sample: '• قص شعر' },
+      { key: 'staff', ar: 'مع مين (فاضي لو مش محدد)', en: 'With whom', sample: 'سارة' },
+      { key: 'branch', ar: 'الفرع', en: 'Branch', sample: 'الفرع الرئيسي' },
+      { key: 'address', ar: 'عنوان الفرع', en: 'Branch address', sample: 'شارع ٩، المعادي' },
+      { key: 'minutes', ar: 'المدة بالدقايق', en: 'How long it takes', sample: '45' },
+      { key: 'total', ar: 'الإجمالي', en: 'Total', sample: '350.00' },
+      { key: 'deposit', ar: 'العربون المدفوع (فاضي لو مفيش)', en: 'Deposit paid', sample: '100.00' }],
+    body: `{{customer}}، فاكر ميعادك في *{{store}}*؟
+*{{date}}*{{staff}}
+{{branch}} — {{address}}
+
+لو مش هتقدر تيجي، رد علينا على {{store_phone}} 🙏`,
+  },
+  {
+    key: 'appointment_moved',
+    ar: 'تغيير ميعاد الحجز',
+    en: 'Appointment moved',
+    desc: 'لما تنقل حجز لميعاد تاني.',
+    descEn: 'When a booking is moved to another time.',
+    audience: 'customer', since: 9, urgent: true, module: 'appointments',
+    vars: [V.store, V.customer, V.code, V.store_phone,
+      { key: 'date', ar: 'الميعاد الجديد', en: 'The new time', sample: '25 سبتمبر 2026، 7:00 م' },
+      { key: 'services', ar: 'الخدمات', en: 'The services', sample: '• قص شعر' },
+      { key: 'staff', ar: 'مع مين', en: 'With whom', sample: 'سارة' },
+      { key: 'branch', ar: 'الفرع', en: 'Branch', sample: 'الفرع الرئيسي' },
+      { key: 'address', ar: 'عنوان الفرع', en: 'Branch address', sample: 'شارع ٩' },
+      { key: 'minutes', ar: 'المدة', en: 'Length', sample: '45' },
+      { key: 'total', ar: 'الإجمالي', en: 'Total', sample: '350.00' },
+      { key: 'deposit', ar: 'العربون', en: 'Deposit', sample: '100.00' },
+      { key: 'reason', ar: 'السبب (فاضي لو مفيش)', en: 'The reason', sample: 'ظرف طارئ' }],
+    body: `{{customer}}، ميعادك في *{{store}}* اتنقل.
+الميعاد الجديد: *{{date}}*{{staff}}
+{{reason}}
+
+لو مش مناسب كلمنا على {{store_phone}}`,
+  },
+  {
+    key: 'appointment_cancelled',
+    ar: 'إلغاء الحجز',
+    en: 'Booking cancelled',
+    desc: 'لما حجز يتلغي من المحل أو من العميل.',
+    descEn: 'When a booking is cancelled, by the shop or by the customer.',
+    audience: 'customer', since: 9, urgent: true, module: 'appointments',
+    vars: [V.store, V.customer, V.code, V.store_phone,
+      { key: 'date', ar: 'الميعاد اللي اتلغى', en: 'The time that was cancelled', sample: '24 سبتمبر 2026، 6:30 م' },
+      { key: 'services', ar: 'الخدمات', en: 'The services', sample: '• قص شعر' },
+      { key: 'staff', ar: 'مع مين', en: 'With whom', sample: 'سارة' },
+      { key: 'branch', ar: 'الفرع', en: 'Branch', sample: 'الفرع الرئيسي' },
+      { key: 'address', ar: 'العنوان', en: 'Address', sample: 'شارع ٩' },
+      { key: 'minutes', ar: 'المدة', en: 'Length', sample: '45' },
+      { key: 'total', ar: 'الإجمالي', en: 'Total', sample: '350.00' },
+      { key: 'deposit', ar: 'العربون المدفوع (فاضي لو مفيش)', en: 'Deposit paid', sample: '100.00' },
+      { key: 'reason', ar: 'السبب (فاضي لو مفيش)', en: 'The reason', sample: 'ظرف طارئ' }],
+    body: `{{customer}}، حجزك في *{{store}}* يوم {{date}} اتلغى.
+{{reason}}
+
+تحب تحجز ميعاد تاني؟ كلمنا على {{store_phone}}`,
+  },
+  {
+    key: 'queue_nearly_up',
+    ar: 'دورك قرّب',
+    en: 'You are nearly up',
+    desc: 'للي واقف في الدور، لما يفضل قدامه العدد اللي حددته.',
+    descEn: 'To somebody in the queue, once the number of people in front of them drops to the figure you set.',
+    audience: 'customer', since: 9, urgent: true, module: 'queue',
+    vars: [V.store,
+      { key: 'customer', ar: 'اسم الزبون', en: 'Their name', sample: 'أحمد' },
+      { key: 'number', ar: 'رقم الدور', en: 'Ticket number', sample: '14' },
+      { key: 'ahead', ar: 'عدد اللي قدامه', en: 'How many are in front', sample: '1' }],
+    body: `{{customer}}، دورك قرّب في *{{store}}* ⏰
+رقمك {{number}} — فاضل قدامك {{ahead}}.
+تعالى دلوقتي عشان متفوتش دورك.`,
+  },
+  {
+    key: 'repair_quote',
+    ar: 'تشخيص وسعر الصيانة',
+    en: 'Repair diagnosis and quote',
+    desc: 'بعد الفحص: التشخيص والسعر، عشان العميل يوافق قبل ما حد يفتح الجهاز.',
+    descEn: 'After the check: the diagnosis and the price, so the customer agrees before anybody opens the device.',
+    audience: 'customer', since: 9, urgent: true, module: 'repairs',
+    vars: [V.store, V.customer, V.code, V.currency, V.store_phone,
+      { key: 'device', ar: 'الجهاز', en: 'The device', sample: 'iPhone 12 أسود' },
+      { key: 'diagnosis', ar: 'التشخيص', en: 'The diagnosis', sample: 'الشاشة محتاجة تغيير' },
+      { key: 'amount', ar: 'السعر', en: 'The price', sample: '1,450.00' },
+      { key: 'note', ar: 'ملاحظة (فاضي لو مفيش)', en: 'A note', sample: 'الإصلاح ياخد يومين' }],
+    body: `{{customer}}، كشفنا على *{{device}}* — تذكرة {{code}}
+
+{{diagnosis}}
+
+التكلفة: *{{amount}} {{currency}}*
+{{note}}
+
+رد علينا بالموافقة على {{store_phone}} وهنبدأ فورًا.`,
+  },
+  {
+    key: 'repair_ready',
+    ar: 'جهازك جاهز',
+    en: 'Your device is ready',
+    desc: 'لما تذكرة الصيانة تبقى جاهزة للتسليم.',
+    descEn: 'When a repair ticket is ready to be collected.',
+    audience: 'customer', since: 9, urgent: true, module: 'repairs',
+    vars: [V.store, V.customer, V.code, V.currency, V.store_phone,
+      { key: 'device', ar: 'الجهاز', en: 'The device', sample: 'iPhone 12 أسود' },
+      { key: 'amount', ar: 'المستحق (فاضي لو مفيش)', en: 'What is owed (empty when there is none)', sample: '1,450.00' }],
+    body: `{{customer}}، *{{device}}* جاهز ✅
+تذكرة {{code}} — المستحق: {{amount}} {{currency}}
+
+تقدر تعدّي تستلمه في أي وقت. {{store_phone}}`,
+  },
+  {
+    key: 'warranty_ending',
+    ar: 'الضمان قرب يخلص',
+    en: 'Warranty ending',
+    desc: 'قبل ما ضمان جهاز ينتهي بالمدة اللي في إعدادات الخدمات.',
+    descEn: 'Before a device warranty runs out, by the number of days in the service settings.',
+    audience: 'customer', since: 9, module: 'warranty',
+    vars: [V.store, V.customer, V.code, V.store_phone,
+      { key: 'item', ar: 'الجهاز أو الصنف', en: 'The item', sample: 'iPhone 12' },
+      { key: 'days', ar: 'الأيام الباقية', en: 'Days left', sample: '14' },
+      { key: 'ends', ar: 'تاريخ الانتهاء', en: 'End date', sample: '2026-10-11' }],
+    body: `{{customer}}، ضمان *{{item}}* من *{{store}}* بيخلص بعد {{days}} يوم ({{ends}}).
+لو في أي مشكلة، عدّي علينا قبل كده. {{store_phone}}`,
+  },
+  {
+    key: 'installment_due',
+    ar: 'تذكير بقسط',
+    en: 'Installment reminder',
+    desc: 'قبل ميعاد القسط بالمدة اللي تحددها، ومرة تانية لو فات.',
+    descEn: 'Before an installment is due, and once more if it passes.',
+    audience: 'customer', since: 9, module: 'installments',
+    vars: [V.store, V.customer, V.code, V.currency, V.store_phone,
+      { key: 'no', ar: 'رقم القسط', en: 'Installment number', sample: '3' },
+      { key: 'months', ar: 'عدد الأقساط', en: 'How many in total', sample: '12' },
+      { key: 'amount', ar: 'قيمة القسط', en: 'The amount', sample: '850.00' },
+      { key: 'due', ar: 'تاريخ الاستحقاق', en: 'Due date', sample: '2026-10-01' },
+      { key: 'days', ar: 'الأيام لحد الاستحقاق', en: 'Days until it is due', sample: '3' },
+      { key: 'remaining', ar: 'الباقي على الخطة', en: 'What is left on the plan', sample: '8,500.00' }],
+    body: `{{customer}}، قسط رقم {{no}} من {{months}} مستحق يوم {{due}}.
+القيمة: *{{amount}} {{currency}}* — الباقي بعده: {{remaining}} {{currency}}
+
+{{store}} — {{store_phone}}`,
+  },
+  {
+    key: 'recurring_basket',
+    ar: 'سلتك الأسبوعية',
+    en: 'Your weekly basket',
+    desc: 'في ميعاد السلة المتكررة: نفس الطلب، بلينك يأكده العميل بضغطة.',
+    descEn: 'On the recurring basket\'s day: the same order, with a link the customer confirms in one tap.',
+    audience: 'customer', since: 9, module: 'recurring_orders',
+    vars: [V.store, V.customer,
+      { key: 'items', ar: 'اللي في السلة', en: 'What is in the basket', sample: '• عيش بلدي ×5\n• لبن ٢ لتر' },
+      { key: 'name', ar: 'اسم السلة (فاضي لو مفيش)', en: 'The basket name', sample: 'طلب البيت' },
+      { key: 'link', ar: 'لينك التأكيد', en: 'The confirmation link', sample: 'https://retail.uplink/s/market/cart' }],
+    body: `{{customer}}، ميعاد سلتك من *{{store}}* 🛒
+
+{{items}}
+
+أكّدها بضغطة من هنا:
+{{link}}`,
   },
   {
     key: 'test',

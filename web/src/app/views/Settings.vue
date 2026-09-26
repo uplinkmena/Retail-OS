@@ -182,6 +182,79 @@
       </template>
     </div>
 
+    <!-- services -->
+    <div v-else-if="tab === 'services'" class="stack lg settle">
+      <UiSkeleton v-if="!sv" :lines="6" />
+      <template v-else>
+        <section class="panel">
+          <div class="panel-head"><h2>{{ $t('الحجز والمواعيد') }}</h2></div>
+          <div class="panel-body stack">
+            <div class="form-grid">
+              <UiField :label="$t('الميعاد كل كام دقيقة')" :hint="$t('المقاسات اللي الأوقات بتتعرض بيها: 15 دقيقة معناها 10:00، 10:15، 10:30…')" v-slot="x">
+                <UiSelect :id="x.id" v-model.number="sv.slot_minutes" :options="[5, 10, 15, 20, 30, 60].map((n) => ({ value: n, label: $t('{0} دقيقة', [n]) }))" />
+              </UiField>
+              <UiField :label="$t('فاصل بين الميعاد واللي بعده (دقيقة)')" :hint="$t('وقت التنضيف والتحضير. بيتحسب جوه الأوقات المتاحة.')" v-slot="x">
+                <UiInput :id="x.id" v-model.number="sv.buffer_minutes" type="number" min="0" max="240" />
+              </UiField>
+              <UiField :label="$t('أقرب ميعاد بعد كام دقيقة من دلوقتي')" :hint="$t('عشان محدش يحجز ميعاد بعد خمس دقايق.')" v-slot="x">
+                <UiInput :id="x.id" v-model.number="sv.lead_minutes" type="number" min="0" max="20160" />
+              </UiField>
+              <UiField :label="$t('الحجز متاح لقدام كام يوم')" v-slot="x">
+                <UiInput :id="x.id" v-model.number="sv.horizon_days" type="number" min="1" max="365" />
+              </UiField>
+            </div>
+            <UiSwitch v-model="sv.online_booking" :label="$t('العميل يحجز بنفسه من المتجر')" :hint="$t('لو مقفول، الحجز من جوه المحل بس.')" />
+            <UiField :label="$t('العربون % من قيمة الحجز')" :hint="$t('صفر = مفيش عربون. العربون بيدخل الدرج يوم الحجز وبيتخصم من الفاتورة يوم الخدمة.')" v-slot="x">
+              <UiInput :id="x.id" v-model.number="sv.deposit_pct" type="number" min="0" max="100" />
+            </UiField>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="panel-head"><h2>{{ $t('التنبيهات') }}</h2></div>
+          <div class="panel-body stack">
+            <UiField :label="$t('فكّر العميل بميعاده قبله بكام ساعة')" :hint="$t('صفر = مفيش تفكير. بيتبعت على واتساب لو القالب مفعّل.')" v-slot="x">
+              <UiInput :id="x.id" v-model.number="sv.reminder_hours" type="number" min="0" max="168" />
+            </UiField>
+            <UiField :label="$t('نبّه اللي في الدور قبل دوره بكام واحد')" :hint="$t('صفر = مفيش تنبيه.')" v-slot="x">
+              <UiInput :id="x.id" v-model.number="sv.queue_notify_ahead" type="number" min="0" max="10" />
+            </UiField>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="panel-head">
+            <h2>{{ $t('الإجازات والغياب') }}</h2>
+            <UiButton v-if="can('user.manage')" size="sm" icon="plus" @click="openOff">{{ $t('إجازة') }}</UiButton>
+          </div>
+          <div class="panel-body flush">
+            <UiEmpty v-if="!timeOff.length" icon="calendar" :title="$t('مفيش إجازات مسجّلة')" :text="$t('الإجازة بتشيل الأوقات من الحجز، للمحل كله أو لواحد بعينه.')" />
+            <div v-for="o in timeOff" :key="o.id" class="p-row">
+              <span class="stack grow" style="gap:0">
+                <strong class="sm">{{ o.user_name || $t('المحل كله') }}<span v-if="o.branch_name" class="t-3"> — {{ o.branch_name }}</span></strong>
+                <span class="caption t-3">{{ fmtDate(o.starts_at, true) }} → {{ fmtDate(o.ends_at, true) }}<template v-if="o.reason"> · {{ o.reason }}</template></span>
+              </span>
+              <UiButton v-if="can('user.manage')" size="sm" variant="ghost" icon="trash" :aria-label="$t('حذف')" @click="dropOff(o)" />
+            </div>
+          </div>
+        </section>
+        <div class="row" v-if="can('settings.manage')"><UiButton variant="primary" :loading="busy" @click="saveServices">{{ $t('حفظ') }}</UiButton></div>
+      </template>
+
+      <UiModal :open="offOpen" :title="$t('إجازة أو غياب')" @close="offOpen = false">
+        <div class="stack">
+          <UiField :label="$t('مين')" v-slot="x"><UiSelect :id="x.id" v-model="off.user_id" :options="[{ value: '', label: $t('المحل كله') }, ...svStaff.map((u) => ({ value: u.id, label: u.name }))]" /></UiField>
+          <div class="form-grid">
+            <UiField :label="$t('من')" required v-slot="x"><UiInput :id="x.id" v-model="off.from" type="datetime-local" /></UiField>
+            <UiField :label="$t('لحد')" required v-slot="x"><UiInput :id="x.id" v-model="off.to" type="datetime-local" /></UiField>
+          </div>
+          <UiField :label="$t('السبب')" v-slot="x"><UiInput :id="x.id" v-model="off.reason" /></UiField>
+        </div>
+        <template #footer>
+          <UiButton variant="primary" :loading="busy" :disabled="!off.from || !off.to" @click="saveOff">{{ $t('تسجيل') }}</UiButton>
+          <UiButton variant="ghost" @click="offOpen = false">{{ $t('إلغاء') }}</UiButton>
+        </template>
+      </UiModal>
+    </div>
+
     <!-- tax -->
     <section v-else-if="tab === 'tax'" class="panel settle">
       <div class="panel-head"><h2>{{ $t('الضريبة') }}</h2></div>
@@ -200,7 +273,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import PageHeader from '../../shell/PageHeader.vue';
-import { UiTabs, UiField, UiInput, UiSelect, UiTextarea, UiSwitch, UiButton, UiIcon, UiSkeleton, UiError, currencyLabel, toast, confirm } from '../../ui';
+import { UiTabs, UiField, UiInput, UiSelect, UiTextarea, UiSwitch, UiButton, UiIcon, UiSkeleton, UiError, UiEmpty, UiModal, currencyLabel, fmtDate, toast, confirm } from '../../ui';
 import { api, errText } from '../../api';
 import { can, hasModule, loadMe, me } from '../session';
 import ChipsInput from '../components/ChipsInput.vue';
@@ -208,7 +281,7 @@ import { applyTheme, LOOK_DEFAULTS, theme } from '../../theme';
 import { t, L, locale } from '../../i18n';
 
 const route = useRoute(); const router = useRouter();
-const tabs = computed(() => [{ key: 'branding', label: t('الشكل والهوية') }, { key: 'profile', label: t('بيانات المتجر') }, { key: 'localization', label: t('العملة واللغة') }, { key: 'tax', label: t('الضريبة') }, { key: 'catalog', label: t('الكتالوج والباركود') }, ...(hasModule('inventory') ? [{ key: 'inventory', label: t('المخزون') }] : []), ...(hasModule('pos') ? [{ key: 'pos', label: t('الكاشير') }] : [])]);
+const tabs = computed(() => [{ key: 'branding', label: t('الشكل والهوية') }, { key: 'profile', label: t('بيانات المتجر') }, { key: 'localization', label: t('العملة واللغة') }, { key: 'tax', label: t('الضريبة') }, { key: 'catalog', label: t('الكتالوج والباركود') }, ...(hasModule('inventory') ? [{ key: 'inventory', label: t('المخزون') }] : []), ...(hasModule('pos') ? [{ key: 'pos', label: t('الكاشير') }] : []), ...(hasModule('appointments') ? [{ key: 'services', label: t('الخدمات والمواعيد') }] : [])]);
 const tab = ref((route.params.section as string) || 'branding');
 watch(tab, (v) => router.replace(`/settings/${v}`));
 const s = ref<any>(null); const loading = ref(true); const error = ref<any>(null); const busy = ref(false); const uploading = ref(false);
@@ -278,6 +351,55 @@ async function saveInventory() {
     inv.value = await api.put('/api/v1/inventory/settings', { allow_negative: !!inv.value.allow_negative, approval_value: Number(inv.value.approval_value) || 0, near_expiry_days: Number(inv.value.near_expiry_days), dead_stock_days: Number(inv.value.dead_stock_days) });
     toast.success(t('تم الحفظ'));
   } catch (e) { toast.error(errText(e)); } finally { busy.value = false; }
+}
+
+// ---- services settings
+const sv = ref<any>(null); const timeOff = ref<any[]>([]); const svStaff = ref<any[]>([]);
+const offOpen = ref(false);
+const off = reactive({ user_id: '', from: '', to: '', reason: '' });
+watch(tab, async (v) => {
+  if (v !== 'services' || sv.value) return;
+  try {
+    const m = await api.get('/api/v1/services/meta');
+    sv.value = { ...m.settings }; svStaff.value = m.staff || [];
+    await loadOff();
+  } catch (e) { toast.error(errText(e)); }
+}, { immediate: true });
+async function loadOff() {
+  try { timeOff.value = (await api.get('/api/v1/time-off')).items; } catch { timeOff.value = []; }
+}
+async function saveServices() {
+  busy.value = true;
+  try {
+    const r = await api.put('/api/v1/settings/services', {
+      slot_minutes: Number(sv.value.slot_minutes), lead_minutes: Number(sv.value.lead_minutes) || 0,
+      horizon_days: Number(sv.value.horizon_days), buffer_minutes: Number(sv.value.buffer_minutes) || 0,
+      reminder_hours: Number(sv.value.reminder_hours) || 0, online_booking: !!sv.value.online_booking,
+      deposit_pct: Number(sv.value.deposit_pct) || 0, queue_notify_ahead: Number(sv.value.queue_notify_ahead) || 0,
+    });
+    sv.value = { ...r.settings }; toast.success(t('تم الحفظ'));
+  } catch (e) { toast.error(errText(e)); } finally { busy.value = false; }
+}
+function openOff() {
+  const now = new Date(); now.setMinutes(0, 0, 0);
+  const iso = (d: Date) => new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  const end = new Date(now.getTime() + 8 * 3600000);
+  Object.assign(off, { user_id: '', from: iso(now), to: iso(end), reason: '' });
+  offOpen.value = true;
+}
+async function saveOff() {
+  busy.value = true;
+  try {
+    await api.post('/api/v1/time-off', {
+      user_id: off.user_id || null, starts_at: new Date(off.from).toISOString(), ends_at: new Date(off.to).toISOString(),
+      reason: off.reason.trim() || null,
+    });
+    offOpen.value = false; toast.success(t('اتسجلت')); await loadOff();
+  } catch (e) { toast.error(errText(e)); } finally { busy.value = false; }
+}
+async function dropOff(o: any) {
+  if (!(await confirm({ title: t('تحذف الإجازة دي؟'), message: t('الأوقات هترجع متاحة للحجز.'), danger: true }))) return;
+  try { await api.del(`/api/v1/time-off/${o.id}`); await loadOff(); } catch (e) { toast.error(errText(e)); }
 }
 
 async function saveCatalog() {

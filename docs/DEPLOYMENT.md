@@ -12,6 +12,7 @@
 | DNS | AdGuard rewrite `retail.uplink → 192.168.1.100` (added by the owner in AdGuard) |
 | WhatsApp | UPLINK WA on the same `proxy` network: `WA_BASE_URL` (default `http://uplink-otp:3000`). Each store pastes its own `sk_live_…` key in the app; `SECRET_KEY` (optional, falls back to `JWT_SECRET`) encrypts it at rest. |
 | Customer app | `https://retail.uplink/s/<slug>` — one link per store, public. A store must have `online_store` on and its WhatsApp linked (the sign-in code comes from the store's own number). |
+| Booking from the phone | `https://retail.uplink/s/<slug>/book` — needs `appointments` on **and** «العميل يحجز بنفسه من المتجر» switched on in Settings → الخدمات والمواعيد; the weekly basket lives at `/s/<slug>/basket` and needs `recurring_orders`. |
 | Supplier portal | `https://retail.uplink/po/<key>` — one link per purchase order, sent on the store's WhatsApp; it is built from `PUBLIC_URL`, so that must be the address suppliers can actually open. |
 | Platform owner | created on first start from `BOOTSTRAP_PLATFORM_*`; credentials handed over in `/root/retail-os-platform-owner.txt` (600) |
 
@@ -39,3 +40,6 @@ Rollback: `docker tag uplink-retail-os:previous uplink-retail-os:latest && bash 
 - The test files each migrate the throwaway database, so they must run one at a time (`--test-concurrency=1`); in parallel they race on `CREATE TYPE` and most of them fail for that reason alone.
 - The throwaway instance: build `uplink-retail-os:qa` from the checkout, write a 600 env file outside the repo from `.env` with `DATABASE_URL` set to the `TEST_DATABASE_URL` value, `REDIS_URL=redis://retail-qa-redis:6379`, `PUBLIC_URL=http://retail-qa:3000`, `WA_BASE_URL=http://retail-qa-wa:3000` and throwaway `BOOTSTRAP_PLATFORM_*`, then `docker run -d --name retail-qa --network retail-qa --env-file <that file> -p 127.0.0.1:3900:3000 uplink-retail-os:qa`. Both QA scripts create stores with fixed links, so reset `retail_os_test` (drop and recreate the `public` schema — the unit tests refuse any other database name) before each full run. Remove the containers, the network and the env file afterwards.
 - A rebuilt image needs a new container: `docker restart retail-qa` keeps the old image and silently tests stale code — always `docker rm -f retail-qa` and `docker run` again.
+- `api-smoke.sh` needs `bash curl jq` **and `python3`** in the runner image (it builds a PNG to test the upload path): `apk add -q bash curl jq python3`. Without python3 the media checks fail for a reason that has nothing to do with the code.
+- The dates in `api-smoke.sh` go through `day_ahead()`, which counts from the epoch — busybox `date` has no `-d '+2 days'`, and a GNU-only date silently fails every booking check.
+- Reading the throwaway database by hand needs `PGOPTIONS='-c app.bypass_rls=on'`; without it every store table looks empty (FORCE row-level security), which reads exactly like a seeding failure and is not one.

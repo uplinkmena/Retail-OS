@@ -93,14 +93,14 @@
 </template>
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import ProductThumb from '../../app/components/ProductThumb.vue';
 import { UiAlert, UiButton, UiEmpty, UiField, UiInput, UiModal, UiSelect, fmtMoney, fmtNum, toast } from '../../ui';
 import { api, errText } from '../../api';
-import { cart, clearCart, goods, setQty, shop, shopper, slug } from '../store';
+import { add, cart, clearCart, goods, setQty, shop, shopper, slug } from '../store';
 import { t } from '../../i18n';
 
-const router = useRouter();
+const router = useRouter(); const route = useRoute();
 const type = ref<'delivery' | 'pickup'>(shop.value?.pickup ? 'pickup' : 'delivery');
 const branchId = ref(shop.value?.branches?.[0]?.id || '');
 const addresses = ref<any[]>([]); const addressId = ref('');
@@ -173,7 +173,24 @@ watch([type, addressId, branchId, () => cart.lines.map((l) => `${l.variant_id}:$
   clearTimeout(repriceTimer);
   repriceTimer = setTimeout(reprice, 300);
 });
-loadMine().then(reprice);
+/**
+ * The weekly message links straight here with a basket on it. Filling the cart from it is one tap for the
+ * customer and still a fresh price for every line: the basket only remembers what and how many.
+ */
+async function fromBasket() {
+  const id = String(route.query.basket || '');
+  if (!id) return;
+  if (!shopper.value) { router.replace({ path: `/s/${slug.value}/login`, query: { next: route.fullPath } }); return; }
+  try {
+    const r = await api.get(`/api/v1/shop/${slug.value}/baskets/${id}`);
+    if (!r.items.length) return;
+    clearCart();
+    for (const l of r.items) add({ variant_id: l.variant_id, name: l.name, price: l.price }, Number(l.qty));
+    toast.success(t('جبنا لك سلتك الأسبوعية — راجعها وأكّد'));
+  } catch (e) { toast.error(errText(e)); }
+  router.replace({ path: route.path });
+}
+loadMine().then(fromBasket).then(reprice);
 </script>
 <style>
 .sh-h1{font-size:22px;font-family:var(--display)}

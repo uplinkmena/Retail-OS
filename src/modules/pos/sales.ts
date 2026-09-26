@@ -1,5 +1,5 @@
 import { PoolClient } from 'pg';
-import { row, rows } from '../../platform/db';
+import { attempt, row, rows } from '../../platform/db';
 import { errors } from '../../platform/errors';
 import { Actor, auditIn } from '../../platform/audit';
 import { InvSettings, allocateFefo, applyMove, issueSerials, itemLabel, normalizeSerials, num, q4, receiveSerials, syncReserved, variantInfo } from '../inventory/service';
@@ -8,6 +8,7 @@ import { onSaleCompleted, onSaleReturned } from '../messaging/hooks';
 import { Allowance, allowanceFor, useCoupon } from '../loyalty/coupons';
 import { Buyer, buyerFor } from '../pricing/lists';
 import { recordPromotions, releasePromotions } from '../pricing/promotions';
+import { warrantiesForSale } from '../services/warranty';
 import { loyaltySettings, movePoints, pointsFor, settleReferral, tierByKey } from '../loyalty/service';
 import { onReferralPaid, onTierChanged } from '../loyalty/hooks';
 
@@ -41,7 +42,8 @@ export type PosCtx = {
 };
 export const allows = (ctx: PosCtx, perm: string) => ctx.can(perm) || !!ctx.authorized?.actions.has(perm);
 
-export type PaymentIn = { method: 'cash' | 'card' | 'wallet' | 'transfer' | 'credit'; amount: number; reference?: string | null };
+/** 'deposit' is money already in the drawer from a booking — it pays for the job, it is not new cash. */
+export type PaymentIn = { method: 'cash' | 'card' | 'wallet' | 'transfer' | 'credit' | 'deposit'; amount: number; reference?: string | null };
 export type SaleIn = {
   lines: CartLineIn[];
   discount_amount?: number | null;
@@ -54,6 +56,10 @@ export type SaleIn = {
   order_id?: string | null;            // the order this invoice is the handover of
   coupon_code?: string | null;         // the shop's own offer, not the cashier's judgement
   redeem_points?: number | null;       // the customer spending what they earned
+  appointment_id?: string | null;      // the booking this invoice closes
+  repair_id?: string | null;           // the repair ticket this invoice closes
+  /** What a prepaid package covers of this bill — revenue taken the day it was sold, not today. */
+  membership?: { id: string; amount: number } | null;
 };
 
 async function priced(c: PoolClient, ctx: PosCtx, input: { lines: CartLineIn[]; discount_amount?: number | null; discount_pct?: number | null }, buyer?: Buyer | null): Promise<PricedCart> {
@@ -64,9 +70,10 @@ async function priced(c: PoolClient, ctx: PosCtx, input: { lines: CartLineIn[]; 
 }
 
 /** A discount past the store's limit needs someone who may override it — or a manager standing there. */
-function checkDiscount(ctx: PosCtx, cart: PricedCart) {
-  // an automatic offer is the shop's own rule, not this cashier's decision, so it is not measured against them
-  if (m2(cart.discount_total - cart.promotions_total) <= 0) return;
+function checkDiscount(ctx: PosCtx, cart: PricedCart, shopOwn = 0) {
+  // an automatic offer, or a session already paid for on a package, is the shop's own rule and not this
+  // cashier's decision, so neither is measured against them
+  if (m2(cart.discount_total - cart.promotions_total - shopOwn) <= 0) return;
   if (!allows(ctx, 'pos.discount')) throw errors.forbidden('Discounts are not allowed for this user', 'pos.discount');
   const pct = discountPct(cart);
   if (pct > ctx.pos.max_discount_pct && !allows(ctx, 'pos.discount_override')) {
@@ -110,10 +117,35 @@ function settle(payments: PaymentIn[], total: number) {
   const paid = m2(clean.reduce((n, p) => n + p.amount, 0));
   const cash = m2(clean.filter((p) => p.method === 'cash').reduce((n, p) => n + p.amount, 0));
   const credit = m2(clean.filter((p) => p.method === 'credit').reduce((n, p) => n + p.amount, 0));
+  const deposit = m2(clean.filter((p) => p.method === 'deposit').reduce((n, p) => n + p.amount, 0));
   if (paid + 0.004 < total) throw errors.validation('Payment is short', `ناقص ${m2(total - paid)}`);
   const change = m2(paid - total);
   if (change > cash + 0.004) throw errors.validation('Only cash can give change', 'الباقي بيترد كاش بس — راجع المبالغ');
-  return { clean, paid, cash, credit, change };
+  return { clean, paid, cash, credit, deposit, change };
+}
+
+/**
+ * A deposit can only be spent once, and only on the booking that took it. Without this, "already paid" would
+ * be a word a browser could type.
+ */
+async function checkDeposit(c: PoolClient, ctx: PosCtx, input: SaleIn, amount: number): Promise<void> {
+  if (!input.appointment_id) throw errors.validation('A deposit belongs to a booking', 'العربون لازم يكون على حجز');
+  const a = await row<any>(c, `SELECT code, deposit_paid, sale_id FROM appointments WHERE tenant_id=$1 AND id=$2 FOR UPDATE`, [ctx.tenantId, input.appointment_id]);
+  if (!a) throw errors.notFound('Appointment');
+  if (a.sale_id) throw errors.state('That booking is already invoiced', 'الحجز ده اتحاسب خلاص');
+  if (amount > num(a.deposit_paid) + 0.004) throw errors.validation('More than the deposit that was taken', `العربون المدفوع ${num(a.deposit_paid)} بس`);
+}
+
+/** A package must belong to this customer, be alive, and really have what the caller says it covers. */
+async function checkMembership(c: PoolClient, ctx: PosCtx, input: SaleIn): Promise<number> {
+  if (!input.membership?.id) return 0;
+  const amount = m2(input.membership.amount);
+  if (amount <= 0) return 0;
+  if (!input.customer_id) throw errors.validation('A package needs a customer', 'الباقة لازم تكون على عميل');
+  const m = await row<any>(c, `SELECT id, name, status, customer_id FROM memberships WHERE tenant_id=$1 AND id=$2 FOR UPDATE`, [ctx.tenantId, input.membership.id]);
+  if (!m || m.customer_id !== input.customer_id) throw errors.notFound('Membership');
+  if (m.status !== 'active') throw errors.state('This package is not active', `الباقة «${m.name}» مش شغالة`);
+  return amount;
 }
 
 /** The customer's credit book: a sale on account adds to the balance and never passes the limit. */
@@ -176,7 +208,9 @@ export async function completeSale(c: PoolClient, ctx: PosCtx, input: SaleIn): P
   // the cashier's own discount is judged first, on its own, so an offer can never hide one behind it
   const buyer = await buyerFor(c, ctx.tenantId, input.customer_id, ctx.modules);
   const manual = await priced(c, ctx, input, buyer);
-  checkDiscount(ctx, manual);
+  // a package pays for whole services; the caller works out which, and here we only check it is really theirs
+  const cover = await checkMembership(c, ctx, input);
+  checkDiscount(ctx, manual, cover);
 
   const allowance: Allowance = await allowanceFor(c, ctx.tenantId, ctx.settings, {
     goods: manual.total, customerId: input.customer_id ?? null, branchId: ctx.branchId, channel: 'pos',
@@ -185,7 +219,13 @@ export async function completeSale(c: PoolClient, ctx: PosCtx, input: SaleIn): P
   const cart = allowance.total > 0
     ? await priced(c, ctx, { ...input, discount_amount: m2(manual.invoice_discount + allowance.total), discount_pct: null }, buyer)
     : manual;
-  const money = settle(input.payments, cart.total);
+  // a deposit is checked as a deposit first: "you never left one" is the truthful answer, not "you are short"
+  const claimed = m2(input.payments.filter((p) => p.method === 'deposit').reduce((n, p) => n + Number(p.amount || 0), 0));
+  if (claimed > 0) await checkDeposit(c, ctx, input, claimed);
+  // a bill a package paid for in full has nothing left to settle; asking for a payment method would be noise
+  const money = cart.total <= 0.004 && !input.payments.length
+    ? { clean: [] as PaymentIn[], paid: 0, cash: 0, credit: 0, deposit: 0, change: 0 }
+    : settle(input.payments, cart.total);
   if (money.credit > 0 && !input.customer_id) throw errors.validation('A credit sale needs a customer', 'البيع الآجل لازم يكون على عميل');
 
   let id = input.sale_id || null;
@@ -221,12 +261,14 @@ export async function completeSale(c: PoolClient, ctx: PosCtx, input: SaleIn): P
     UPDATE sales SET status='completed', completed_at=now(), shift_id=$3, customer_id=$4, customer_label=$5, note=$6,
       lines_count=$7, qty_total=$8, subtotal=$9, discount_total=$10, discount_reason=$11, tax_total=$12, total=$13,
       paid_total=$14, change_given=$15, credit_total=$16, cost_total=$17, authorized_by=$18, order_id=$19,
-      points_spent=$20, coupon_id=$21, allowance_total=$22, promotions_total=$23, price_list_id=$24, park_label=NULL
+      points_spent=$20, coupon_id=$21, allowance_total=$22, promotions_total=$23, price_list_id=$24,
+      appointment_id=$25, repair_id=$26, deposit_total=$27, membership_id=$28, membership_discount=$29, park_label=NULL
      WHERE tenant_id=$1 AND id=$2 RETURNING *`,
     [ctx.tenantId, id, ctx.shiftId, input.customer_id ?? null, cust ? `${cust.name}${cust.phone ? ` · ${cust.phone}` : ''}` : null, input.note ?? null,
      cart.lines.length, cart.qty_total, cart.subtotal, cart.discount_total, input.discount_reason ?? null, cart.tax_total, cart.total,
      money.paid, money.change, money.credit, costTotal, ctx.authorized?.userId ?? null, input.order_id ?? null,
-     allowance.points?.points ?? 0, allowance.coupon?.coupon.id ?? null, allowance.total, cart.promotions_total, buyer.list?.id ?? null]);
+     allowance.points?.points ?? 0, allowance.coupon?.coupon.id ?? null, allowance.total, cart.promotions_total, buyer.list?.id ?? null,
+     input.appointment_id ?? null, input.repair_id ?? null, money.deposit, input.membership?.id ?? null, cover]);
   if (cart.promotions.length) {
     await recordPromotions(c, ctx.tenantId, cart.promotions.map((p) => ({ promotion: { id: p.id }, amount: p.amount })), { customerId: input.customer_id ?? null, saleId: id! });
   }
@@ -236,6 +278,10 @@ export async function completeSale(c: PoolClient, ctx: PosCtx, input: SaleIn): P
       [ctx.tenantId, input.customer_id, cart.total]);
   }
   await applyLoyalty(c, ctx, sale, input, allowance, cart);
+  // a product that carries a warranty issues one the moment it is sold, with the piece's own serial on it
+  if (ctx.modules.has('warranty')) {
+    await attempt(c, (cc) => warrantiesForSale(cc, { tenantId: ctx.tenantId, actor: ctx.actor, userId: ctx.userId || null, modules: ctx.modules }, sale));
+  }
   if (ctx.shiftId) await c.query(`UPDATE shifts SET sales_count = sales_count + 1, sales_total = sales_total + $3 WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, ctx.shiftId, cart.total]);
   await auditIn(c, {
     tenantId: ctx.tenantId, actor: ctx.actor, action: 'sale.completed', branchId: ctx.branchId,

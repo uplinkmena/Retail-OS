@@ -22,7 +22,13 @@ export async function branchName(c: PoolClient, tenantId: string, branchId: stri
 export async function saleVars(c: PoolClient, tenantId: string, sale: any, timezone: string, cashier: string) {
   const lines = await rows<any>(c, `SELECT name, qty, total FROM sale_lines WHERE tenant_id=$1 AND sale_id=$2 ORDER BY sort`, [tenantId, sale.id]);
   const cust = sale.customer_id ? await row<any>(c, `SELECT name, balance FROM customers WHERE tenant_id=$1 AND id=$2`, [tenantId, sale.customer_id]) : null;
+  // the offers by name: a customer reading a receipt should see «اشترِ ٢ خُد ١», not only a smaller number
+  const offers = await rows<any>(c, `
+    SELECT p.name, r.amount FROM promotion_redemptions r
+      JOIN promotions p ON p.id=r.promotion_id AND p.tenant_id=r.tenant_id
+     WHERE r.tenant_id=$1 AND r.sale_id=$2 ORDER BY r.id`, [tenantId, sale.id]);
   return {
+    offers: offers.map((o) => `• ${o.name} — ${money(o.amount)}`).join('\n'),
     branch: await branchName(c, tenantId, sale.branch_id),
     customer: cust?.name || '',
     code: sale.code,

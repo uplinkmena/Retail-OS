@@ -43,6 +43,10 @@ const menu = computed(() => [
   { label: t('طلباتي'), icon: 'receipt', action: () => router.push(`/s/${slug.value}/orders`) },
   ...(shop.value?.loyalty || shop.value?.promotions || shop.value?.referrals
     ? [{ label: t('مكافآتي'), icon: 'gift', action: () => router.push(`/s/${slug.value}/rewards`) }] : []),
+  ...(shop.value?.appointments
+    ? [{ label: t('حجوزاتي'), icon: 'calendar', action: () => router.push(`/s/${slug.value}/book`) }] : []),
+  ...(shop.value?.recurring
+    ? [{ label: t('السلة الأسبوعية'), icon: 'refresh', action: () => router.push(`/s/${slug.value}/basket`) }] : []),
   ...(shop.value?.requests || shop.value?.back_in_stock
     ? [{ label: t('كلمنا'), icon: 'message', action: () => router.push(`/s/${slug.value}/ask`) }] : []),
   { sep: true },

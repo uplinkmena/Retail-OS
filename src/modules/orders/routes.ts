@@ -38,9 +38,9 @@ export async function orderRoutes(app: FastifyInstance) {
       branches: await rows<any>(c, `
         SELECT b.id, b.name,
                (SELECT w.id FROM warehouses w WHERE w.tenant_id=b.tenant_id AND w.status='active' AND (w.branch_id=b.id OR w.branch_id IS NULL)
-                 ORDER BY (w.branch_id = b.id) DESC, w.is_default DESC, w.created_at LIMIT 1) AS warehouse_id,
+                 ORDER BY coalesce(w.branch_id = b.id, false) DESC, w.is_default DESC, w.created_at LIMIT 1) AS warehouse_id,
                (SELECT w.name FROM warehouses w WHERE w.tenant_id=b.tenant_id AND w.status='active' AND (w.branch_id=b.id OR w.branch_id IS NULL)
-                 ORDER BY (w.branch_id = b.id) DESC, w.is_default DESC, w.created_at LIMIT 1) AS warehouse_name
+                 ORDER BY coalesce(w.branch_id = b.id, false) DESC, w.is_default DESC, w.created_at LIMIT 1) AS warehouse_name
           FROM branches b WHERE b.tenant_id=$1 AND b.status='active' ORDER BY b.is_main DESC, b.name`, [t.id]),
       zones: await zonesFor(c, t.id),
       drivers: await rows<any>(c, `

@@ -4,7 +4,7 @@
  * has not shipped yet can still be enabled — the choice is stored and takes effect when it ships —
  * but the UI labels it honestly as "under construction" and nothing pretends it works.
  */
-export const BUILT_MILESTONE = 8;
+export const BUILT_MILESTONE = 9;
 
 export type ModuleDef = { key: string; ar: string; en: string; desc: string; group: string; since: number; core?: boolean; requires?: string[] };
 
@@ -26,7 +26,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'cash_register', ar: 'الخزنة والورديات', en: 'Cash register & shifts', desc: 'رصيد افتتاحي، إيداع وسحب ومصروفات، تقفيل الوردية وفرق الخزنة.', group: 'sell', since: 4, requires: ['pos'] },
   { key: 'promotions', ar: 'العروض والكوبونات', en: 'Promotions & coupons', desc: 'خصم نسبة أو مبلغ، اشترِ واحصل، باقات، عروض بالوقت أو اليوم أو الفرع أو المستوى، وكوبونات بميعاد وحد.', group: 'sell', since: 7 },
   { key: 'credit_accounts', ar: 'البيع الآجل (دفتر الشُكك)', en: 'Customer credit book', desc: 'حساب آجل لكل عميل بحد ائتماني وتذكير بالسداد على واتساب ولينك دفع.', group: 'sell', since: 4, requires: ['crm'] },
-  { key: 'installments', ar: 'التقسيط', en: 'Installments', desc: 'خطط أقساط للأجهزة والموبايلات، جدول سداد وتذكير قبل الميعاد وبيانات الضامن.', group: 'sell', since: 7, requires: ['crm'] },
+  { key: 'installments', ar: 'التقسيط', en: 'Installments', desc: 'خطة أقساط بجدول شهور وتذكير قبل كل قسط، والدين نفسه على دفتر الآجل مش دفتر تاني.', group: 'sell', since: 9, requires: ['crm', 'credit_accounts'] },
   { key: 'e_invoice', ar: 'الفاتورة والإيصال الإلكتروني (ETA)', en: 'ETA e-invoice & e-receipt', desc: 'إرسال الفواتير والإيصالات لمنظومة مصلحة الضرائب المصرية.', group: 'sell', since: 12 },
   { key: 'customer_display', ar: 'شاشة العميل والأجهزة', en: 'Customer display & hardware', desc: 'شاشة للعميل عند الكاشير، طابعات حرارية، درج نقود، أجهزة Sunmi، الموبايل كسكانر.', group: 'sell', since: 4, requires: ['pos'] },
   { key: 'offline_pos', ar: 'الكاشير بدون إنترنت', en: 'Offline POS', desc: 'البيع يستمر وقت انقطاع الإنترنت ويتزامن بدون تكرار لما يرجع.', group: 'sell', since: 10, requires: ['pos'] },
@@ -53,17 +53,17 @@ export const MODULES: ModuleDef[] = [
   { key: 'online_store', ar: 'الطلب أونلاين وتطبيق العميل', en: 'Online ordering & customer app', desc: 'تطبيق للعميل بهوية محلك: تصفح وسلة وطلب وتتبع. الدخول بكود واتساب، فمحتاج الواتساب مربوط.', group: 'orders', since: 6, requires: ['crm', 'whatsapp'] },
   { key: 'pickup', ar: 'الاستلام من الفرع', en: 'Click & collect', desc: 'العميل يطلب ويستلم من الفرع بكود استلام، وزر «أنا وصلت».', group: 'orders', since: 6, requires: ['online_store'] },
   { key: 'delivery', ar: 'التوصيل والمناديب', en: 'Delivery & drivers', desc: 'مناطق ورسوم وحد أدنى، توزيع على المناديب، تطبيق المندوب، إثبات التسليم، عهدة الكاش.', group: 'orders', since: 6, requires: ['online_store'] },
-  { key: 'recurring_orders', ar: 'الطلبات المتكررة', en: 'Recurring orders', desc: 'سلة تتكرر أسبوعيًا بتأكيد من العميل على واتساب.', group: 'orders', since: 6, requires: ['online_store'] },
+  { key: 'recurring_orders', ar: 'الطلبات المتكررة', en: 'Recurring orders', desc: 'سلة تتكرر أسبوعيًا: رسالة في ميعادها بلينك العميل يأكد منه بضغطة، والأسعار بتتحسب يوم التأكيد.', group: 'orders', since: 9, requires: ['online_store', 'whatsapp'] },
   { key: 'orchestration', ar: 'توجيه الطلبات بين الفروع', en: 'Order orchestration', desc: 'كل الطلبات في محرك واحد يختار أنسب فرع أو مخزن للتجهيز.', group: 'orders', since: 11, requires: ['inventory'] },
   { key: 'endless_aisle', ar: 'الرف اللانهائي (Endless Aisle)', en: 'Endless aisle', desc: 'لو الصنف مش موجود في الفرع، الموظف يحجزه أو يحوّله أو يوصّله من فرع تاني.', group: 'orders', since: 11, requires: ['inventory'] },
   { key: 'mall_mode', ar: 'وضع المول', en: 'Mall mode', desc: 'سلة واحدة من أكثر من محل وتوصيل واحد.', group: 'orders', since: 12 },
   // services
-  { key: 'appointments', ar: 'المواعيد والحجوزات', en: 'Appointments', desc: 'حجز بخدمة وموظف ووقت، أوقات متاحة محسوبة تلقائيًا، تذكير على واتساب.', group: 'services', since: 9 },
-  { key: 'queue', ar: 'دور الانتظار', en: 'Walk-in queue', desc: 'قائمة انتظار للزبائن بدون حجز ورسالة «دورك قرّب».', group: 'services', since: 9 },
-  { key: 'memberships', ar: 'الاشتراكات والباقات', en: 'Memberships & packages', desc: 'باقات بجلسات أو زيارات أو رصيد، تجديد وإيقاف ومتابعة المتبقي.', group: 'services', since: 9, requires: ['crm'] },
-  { key: 'repairs', ar: 'الصيانة', en: 'Repairs', desc: 'تذكرة صيانة بالجهاز والسيريال/IMEI والتشخيص وموافقة العميل والقطع والحالة.', group: 'services', since: 9, requires: ['crm'] },
+  { key: 'appointments', ar: 'المواعيد والحجوزات', en: 'Appointments', desc: 'حجز بخدمة وموظف ووقت، الأوقات المتاحة بتتحسب من مواعيد العمل والإجازات، عربون وتذكير وحجز من تطبيق العميل.', group: 'services', since: 9, requires: ['services'] },
+  { key: 'queue', ar: 'دور الانتظار', en: 'Walk-in queue', desc: 'أرقام بتبدأ من أول كل يوم، ترتيب مايتغيّرش، ورسالة «دورك قرّب» مرة واحدة.', group: 'services', since: 9, requires: ['appointments'] },
+  { key: 'memberships', ar: 'الاشتراكات والباقات', en: 'Memberships & packages', desc: 'باقات بجلسات أو برصيد، بتتخصم جلسة جلسة في دفتر مايتعدلش، والمتبقي دايمًا مفهوم.', group: 'services', since: 9, requires: ['crm'] },
+  { key: 'repairs', ar: 'الصيانة', en: 'Repairs', desc: 'تذكرة بالجهاز والـIMEI، تشخيص وسعر العميل يوافق عليه، قطع بتخرج من المخزن وقت التسليم، وضمان.', group: 'services', since: 9, requires: ['crm'] },
   { key: 'warranty', ar: 'الضمان', en: 'Warranty', desc: 'ضمان رقمي لكل جهاز وتنبيه قبل انتهائه.', group: 'services', since: 9 },
-  { key: 'trade_in', ar: 'شراء المستعمل', en: 'Trade-in', desc: 'شراء أجهزة مستعملة بفحص IMEI وتقييم الحالة.', group: 'services', since: 9 },
+  { key: 'trade_in', ar: 'شراء المستعمل', en: 'Trade-in', desc: 'تقييم بفحص وIMEI، والجهاز بيدخل المخزن برقمه، والدفع كاش من الدرج أو رصيد على حساب العميل.', group: 'services', since: 9, requires: ['inventory'] },
   // supply
   { key: 'suppliers', ar: 'الموردون', en: 'Suppliers', desc: 'بيانات الموردين ومناديبهم، أصنافهم بأكوادهم وأسعارهم، ودفتر حساب لكل مورد بالسداد والمرتجع.', group: 'supply', since: 8 },
   { key: 'purchasing', ar: 'طلبات الشراء على واتساب', en: 'Purchase requests via WhatsApp', desc: 'طلب مفصل للمورد يوصله واتساب، وبوابة برابط آمن يرد منها بحالة لكل صنف، والاستلام بيدخل المخزن ويتحسب على حساب المورد.', group: 'supply', since: 8, requires: ['suppliers', 'inventory'] },

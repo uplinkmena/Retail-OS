@@ -83,8 +83,19 @@ const groups = computed(() => [
   { label: t('الشراء والجملة'), items: [
     { to: '/suppliers', label: t('الموردون'), icon: 'building', perm: 'supplier.view', mod: 'suppliers' },
     { to: '/purchases', label: t('طلبات الشراء'), icon: 'truck', perm: 'supplier.view', mod: 'purchasing' },
+    { to: '/supplier-returns', label: t('مرتجع للمورد'), icon: 'refresh', perm: 'supplier.view', mod: 'purchasing' },
     { to: '/price-lists', label: t('الجملة وقوائم الأسعار'), icon: 'tag', perm: 'product.view', mod: 'wholesale' },
-    { to: '/rep', label: t('يومي'), icon: 'pin', perm: 'customer.view', mod: 'representatives' },
+    { to: '/rep', label: t('خط سيري'), icon: 'pin', perm: 'customer.view', mod: 'representatives' },
+  ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
+  { label: t('الخدمات'), items: [
+    { to: '/today', label: t('اليوم'), icon: 'calendar', perm: 'appointment.view', mod: 'appointments' },
+    { to: '/appointments', label: t('المواعيد'), icon: 'clock', perm: 'appointment.view', mod: 'appointments' },
+    { to: '/queue', label: t('الدور'), icon: 'users', perm: 'appointment.view', mod: 'queue' },
+    { to: '/packages', label: t('الباكدجات والعضويات'), icon: 'star', perm: 'membership.manage', mod: 'memberships' },
+    { to: '/repairs', label: t('الصيانة'), icon: 'tool', perm: 'repair.view', mod: 'repairs' },
+    { to: '/warranties', label: t('الضمانات'), icon: 'shield_check', perm: 'warranty.manage', mod: 'warranty' },
+    { to: '/trade-ins', label: t('شراء المستعمل'), icon: 'package', perm: 'trade_in.manage', mod: 'trade_in' },
+    { to: '/installments', label: t('التقسيط'), icon: 'credit_card', perm: 'customer.credit', mod: 'installments' },
   ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
   { label: t('التواصل'), items: [
     { to: '/whatsapp', label: t('الواتساب'), icon: 'whatsapp', perm: 'whatsapp.manage', mod: 'whatsapp' },

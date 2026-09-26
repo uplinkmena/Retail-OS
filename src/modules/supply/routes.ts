@@ -11,6 +11,7 @@ import { addMovement } from '../pos/shifts';
 import { PoCtx, ReceiveIn, answerPo, cancelPo, closePo, createPo, receivePo, savePoLines, sendPo } from './purchasing';
 import { PO_STATUSES, SupplyCtx, moveSupplierBalance, nextSupplierCode, poView, recalcPo, suggestions } from './service';
 import { onSupplierPayment } from './hooks';
+import { createReturn, returnView, sendReturn } from './returns';
 
 /**
  * The shop's side of buying: who it buys from, what it owes them, and the orders it sends.
@@ -383,6 +384,56 @@ export async function supplyRoutes(app: FastifyInstance) {
     const b = z.object({ reason: z.string().trim().min(2).max(200) }).parse(req.body || {});
     const t = tenant(req);
     return withTenant(t.id, async (c) => { await closePo(c, poCtx(req), id, b.reason); return poView(c, t.id, id, { events: true }); });
+  });
+
+  /* ================= sending goods back ================= */
+
+  app.get('/supplier-returns', { preHandler: [need('supplier.view'), needModule('purchasing')] }, async (req) => {
+    const q = z.object({ supplier_id: z.string().uuid().nullish(), status: z.enum(['draft', 'sent', 'cancelled']).nullish() }).parse(req.query || {});
+    const { limit, offset } = page(req.query);
+    const t = tenant(req);
+    return withTenant(t.id, async (c) => {
+      const where = `r.tenant_id=$1 AND ($2::uuid IS NULL OR r.supplier_id=$2) AND ($3::text IS NULL OR r.status=$3)`;
+      const args = [t.id, q.supplier_id ?? null, q.status ?? null];
+      const items = await rows<any>(c, `
+        SELECT r.*, s.name AS supplier_name FROM supplier_returns r
+          JOIN suppliers s ON s.id=r.supplier_id AND s.tenant_id=r.tenant_id
+         WHERE ${where} ORDER BY r.created_at DESC LIMIT $4 OFFSET $5`, [...args, limit, offset]);
+      const n = await row<any>(c, `SELECT count(*)::int AS n FROM supplier_returns r WHERE ${where}`, args);
+      return { items, total: n!.n, limit, offset };
+    });
+  });
+
+  app.post('/supplier-returns', { preHandler: [need('purchase.request'), needModule('purchasing')] }, async (req, reply) => {
+    const b = z.object({
+      supplier_id: z.string().uuid(), warehouse_id: z.string().uuid(), purchase_order_id: z.string().uuid().nullish(),
+      reason: z.string().trim().min(2).max(300),
+      lines: z.array(z.object({
+        variant_id: z.string().uuid(), qty: z.coerce.number().positive().max(1e6),
+        unit_cost: z.coerce.number().min(0).max(1e9).nullish(),
+        serials: z.array(z.string().trim().min(1).max(64)).max(500).default([]), note: optText(200),
+      })).min(1).max(300),
+    }).parse(req.body);
+    const t = tenant(req);
+    const out = await withTenant(t.id, async (c) => {
+      const doc = await createReturn(c, poCtx(req), b);
+      return returnView(c, t.id, doc.id);
+    });
+    reply.code(201);
+    return out;
+  });
+
+  app.get('/supplier-returns/:id', { preHandler: [need('supplier.view'), needModule('purchasing')] }, async (req) => {
+    const { id } = idParam.parse(req.params);
+    const t = tenant(req);
+    return withTenant(t.id, (c) => returnView(c, t.id, id));
+  });
+
+  /** Sending it: the goods leave the shelf and the debt comes off the supplier, in one transaction. */
+  app.post('/supplier-returns/:id/send', { preHandler: [need('purchase.approve'), needModule('purchasing')] }, async (req) => {
+    const { id } = idParam.parse(req.params);
+    const t = tenant(req);
+    return withTenant(t.id, async (c) => { await sendReturn(c, poCtx(req), id); return returnView(c, t.id, id); });
   });
 
   /** The shop answering on the supplier's behalf — the phone call they made instead of opening the link. */

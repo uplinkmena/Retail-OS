@@ -98,7 +98,7 @@ export type OrderIn = {
 async function branchWarehouse(c: PoolClient, tenantId: string, branchId: string): Promise<string> {
   const w = await row<any>(c, `
     SELECT id FROM warehouses WHERE tenant_id=$1 AND status='active' AND (branch_id=$2 OR branch_id IS NULL)
-     ORDER BY (branch_id = $2) DESC, is_default DESC, created_at LIMIT 1`, [tenantId, branchId]);
+     ORDER BY coalesce(branch_id = $2, false) DESC, is_default DESC, created_at LIMIT 1`, [tenantId, branchId]);
   if (!w) throw errors.state('This branch has no warehouse', 'الفرع ده مالوش مخزن');
   return w.id as string;
 }
