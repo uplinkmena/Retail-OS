@@ -51,6 +51,10 @@ import { platformRoutes } from './modules/platform/routes';
 import { bootstrapPlatform, syncOwnerRoles } from './modules/platform/service';
 import { loadPublicUrl } from './platform/public-url';
 import { backupHealth, backupTick } from './platform/backup';
+import { intelRoutes } from './modules/intel/routes';
+import { smartAlertTick } from './modules/intel/alerts';
+import { automationTick } from './modules/intel/automation';
+import { autoPurchaseTick } from './modules/intel/purchasing';
 
 async function main() {
   const app = Fastify({ logger: { level: config.logLevel }, trustProxy: true, bodyLimit: 512 * 1024, genReqId: (req) => (req.headers['x-request-id'] as string) || randomUUID() });
@@ -132,6 +136,7 @@ async function main() {
       await store.register(careRoutes);
       await store.register(membershipRoutes);
       await store.register(financeRoutes);
+      await store.register(intelRoutes);
     });
   }, { prefix: '/api/v1' });
   app.all('/api/*', async (_req, reply) => reply.code(404).send({ error: 'not_found', message: 'Unknown API route' }));
@@ -163,7 +168,8 @@ async function main() {
 
   // the only sender in the system, plus the jobs that run on a clock (receipts, the daily report, stock sweeps)
   startDispatcher(app.log, [pollReceiptsTick, dailyReportTick, stockSweepTick, backInStockTick,
-    appointmentReminderTick, warrantyTick, membershipTick, installmentTick, recurringBasketTick, backupTick].map((f) => async () => { await f(); }));
+    appointmentReminderTick, warrantyTick, membershipTick, installmentTick, recurringBasketTick, backupTick,
+    smartAlertTick, automationTick, autoPurchaseTick].map((f) => async () => { await f(); }));
 
   await app.listen({ port: config.port, host: '0.0.0.0' });
   const stop = async () => { app.log.info('shutting down'); stopDispatcher(); await app.close(); await pool.end(); redis.disconnect(); process.exit(0); };

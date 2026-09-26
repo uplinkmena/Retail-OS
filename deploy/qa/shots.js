@@ -1,4 +1,4 @@
-// Visual QA (M1–M10) against a THROWAWAY instance: seeds three stores (one per look) through the API, then screenshots
+// Visual QA (M1–M11) against a THROWAWAY instance: seeds three stores (one per look) through the API, then screenshots
 // the platform console and each store's back office at desktop and phone widths, collecting console errors and overflow.
 // docker run --rm --network retail-qa -e BASE=http://retail-qa:3000 -e QA_EMAIL=… -e QA_PASSWORD=… \
 //   -v $PWD/deploy/qa:/qa:ro -v $PWD/qa-shots:/out --entrypoint node zenika/alpine-chrome:with-puppeteer /qa/shots.js
@@ -99,6 +99,7 @@ async function seed() {
     s.supply = await seedSupply(o, s, made);
     s.services = await seedServices(o, s, made);
     s.offline = await seedOffline(o, s, made);
+    s.intel = await seedIntel(o, s, made);
   }
   return stores;
 }
@@ -652,6 +653,40 @@ async function seedOffline(o, s, products) {
   return { register: reg.id, applied: r?.applied || 0, refused: r?.refused || 0, items: snap.total };
 }
 
+
+/**
+ * The operational-intelligence screens read what everything else already wrote, so there is almost nothing
+ * to seed — only the rules a shop would have written for itself, so the automation screen is showing real
+ * ones with a real history rather than an empty table.
+ */
+async function seedIntel(o, s, products) {
+  for (const m of ['analytics', 'smart_alerts', 'automation', 'cashier_risk', 'auto_purchase', 'orchestration', 'endless_aisle']) {
+    await api(o, 'PUT', `/api/v1/modules/${m}`, { enabled: true }).catch(() => undefined);
+  }
+  const meta = await api(o, 'GET', '/api/v1/automation/meta').catch(() => null);
+  if (!meta) return null;
+  const rules = [
+    { code: 'GHAYEB', name: 'رجّع العميل الغايب', trigger: 'customer_quiet', params: { days: 45 },
+      action: 'coupon', action_params: { kind: 'percent', value: 15, days: 30 }, cooldown_days: 90, max_per_run: 20, status: 'active' },
+    { code: 'RAAY', name: 'اسأله رأيه بعد يومين', trigger: 'after_sale', params: { days: 2 },
+      action: 'whatsapp', action_params: { text: 'إزيك يا {اسم} 👋 عاملين إيه في اللي اشتريته؟ رأيك يفرق معانا.' }, cooldown_days: 30, max_per_run: 25, status: 'active' },
+    { code: 'NAQS', name: 'نبّهني قبل ما يخلص', trigger: 'stock_cover', params: { days: 7 },
+      action: 'notify', action_params: { title: 'أصناف على وشك تخلص', permission: 'inventory.view' }, cooldown_days: 7, max_per_run: 20, status: 'active' },
+    { code: 'KEBIRA', name: 'اشكر صاحب الفاتورة الكبيرة', trigger: 'big_basket', params: { amount: 500, days: 7 },
+      action: 'points', action_params: { points: 100 }, cooldown_days: 30, max_per_run: 10, status: 'paused' },
+  ];
+  const made = [];
+  for (const r of rules) {
+    const one = await api(o, 'POST', '/api/v1/automation', { ...r, branch_ids: [] }).catch(() => null);
+    if (one) made.push(one);
+  }
+  // one of them has actually done something, so the history is not empty either
+  const naqs = made.find((r) => r.code === 'NAQS');
+  if (naqs) await api(o, 'POST', `/api/v1/automation/${naqs.id}/run`, {}).catch(() => undefined);
+  await api(o, 'PUT', '/api/v1/auto-purchase/settings', { enabled: true, horizon_days: 10, send: false, max_value: 0 }).catch(() => undefined);
+  return { rules: made.length, rule: naqs?.id || made[0]?.id || null };
+}
+
 async function seedStock(o, s, products, piece) {
   const meta = await api(o, 'GET', '/api/v1/inventory/meta');
   const wh = meta.warehouses[0].id;
@@ -780,6 +815,12 @@ async function ownerJar(slug) { const o = {}; await api(o, 'POST', '/api/v1/auth
       await pc3.close();
     }
     if (s.offline) await shot(ctx, '/offline', 1440, `${s.look}_offline`);
+    if (s.intel) {
+      for (const [p, n] of [['/analytics', 'analytics'], ['/automation', 'automation'], ['/risk', 'risk'], ['/auto-purchase', 'auto_purchase']]) {
+        await shot(ctx, p, 1440, `${s.look}_${n}`);
+      }
+      await shot(ctx, '/analytics', 390, `${s.look}_analytics`);
+    }
     if (s.services) {
       const svcPages = [['/today', 'today'], ['/appointments', 'appointments'], ['/queue', 'queue'], ['/packages', 'packages'],
         ['/repairs', 'repairs'], ['/warranties', 'warranties'], ['/trade-ins', 'trade_ins'], ['/installments', 'installments'],
@@ -856,7 +897,8 @@ async function ownerJar(slug) { const o = {}; await api(o, 'POST', '/api/v1/auth
     ['/suppliers', 'en_suppliers'], ['/purchases', 'en_purchases'], ['/promotions', 'en_promotions'], ['/price-lists', 'en_price_lists'],
     ['/today', 'en_today'], ['/appointments', 'en_appointments'], ['/packages', 'en_packages'], ['/repairs', 'en_repairs'],
     ['/warranties', 'en_warranties'], ['/trade-ins', 'en_trade_ins'], ['/installments', 'en_installments'],
-    ['/supplier-returns', 'en_supplier_returns'], ['/settings/services', 'en_settings_services'], ['/offline', 'en_offline']]) await shot(en, p, 1440, n);
+    ['/supplier-returns', 'en_supplier_returns'], ['/settings/services', 'en_settings_services'], ['/offline', 'en_offline'],
+    ['/analytics', 'en_analytics'], ['/automation', 'en_automation'], ['/risk', 'en_risk']]) await shot(en, p, 1440, n);
   await shot(en, '/products', 390, 'en_products');
   await en.close();
   const pc2 = await browser.createBrowserContext();

@@ -102,6 +102,12 @@ const groups = computed(() => [
     { to: '/whatsapp', label: t('الواتساب'), icon: 'whatsapp', perm: 'whatsapp.manage', mod: 'whatsapp' },
     { to: '/whatsapp/messages', label: t('سجل الرسايل'), icon: 'send', perm: 'campaign.send', mod: 'whatsapp' },
   ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
+  { label: t('الذكاء التشغيلي'), items: [
+    { to: '/analytics', label: t('التحليلات'), icon: 'activity', perm: 'report.view', mod: 'analytics' },
+    { to: '/automation', label: t('الأتمتة'), icon: 'modules', perm: 'settings.view', mod: 'automation' },
+    { to: '/risk', label: t('مؤشر المخاطر'), icon: 'shield', perm: 'report.view', mod: 'cashier_risk' },
+    { to: '/auto-purchase', label: t('الطلب التلقائي'), icon: 'truck', perm: 'purchase.request', mod: 'auto_purchase' },
+  ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
   { label: t('المخزون'), items: [
     { to: '/stock', label: t('الأرصدة'), icon: 'box', perm: 'inventory.view', mod: 'inventory' },
     { to: '/stock/adjustments', label: t('التسويات'), icon: 'layers', perm: 'inventory.view', mod: 'inventory' },

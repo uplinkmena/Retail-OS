@@ -224,6 +224,17 @@ export const EVENTS: EventDef[] = [
 لو في استفسار كلمنا على {{store_phone}} — {{store}}`,
   },
   {
+    key: 'automation',
+    ar: 'رسالة من قاعدة تلقائية',
+    en: 'A message from an automation rule',
+    desc: 'النص بيتكتب في القاعدة نفسها من صفحة الأتمتة، مش هنا — ده المكان اللي تقفلها منه لو حبيت.',
+    descEn: 'The words are written in the rule itself on the automation screen, not here — this is where you switch the whole thing off.',
+    audience: 'customer', since: 11, module: 'automation',
+    vars: [V.store, V.customer, V.store_phone],
+    body: `{{customer}} 👋
+{{store}}`,
+  },
+  {
     key: 'owner_daily_report',
     ar: 'تقرير آخر اليوم',
     en: 'Owner daily report',

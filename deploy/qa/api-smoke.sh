@@ -992,6 +992,82 @@ chk '.ok == true and (.tables|tonumber) >= 20' "the file really carries the data
 CODE=$(curl -s -o /dev/null -w '%{http_code}' -b $T/p "$B/api/v1/platform/backups/$BKID/download"); [ "$CODE" = 200 ] && ok "an owner can take the file away (200)" || bad "download" "$CODE"
 req m GET /api/v1/platform/backups; expect "a store's own staff cannot read the platform's backups" 401
 
+echo "== the shop noticing things"
+req m PUT /api/v1/modules/analytics '{"enabled":false}'; expect "analytics can be switched off" 200
+req m GET /api/v1/analytics; expect "and then the shop has no analytics at all" 403
+for M in analytics smart_alerts automation cashier_risk auto_purchase orchestration endless_aisle; do
+  req m PUT /api/v1/modules/$M '{"enabled":true}'; expect "$M is switched on" 200
+done
+
+req m GET /api/v1/analytics; expect "the shop's own numbers" 200
+chk '(.totals.revenue|tonumber) > 0 and (.totals.invoices|tonumber) > 0' "added up from the invoices themselves"
+chk '(.totals.basket|tonumber) == ((.totals.revenue|tonumber) / (.totals.invoices|tonumber) * 100 | round / 100)' "and the average is the division a person would do"
+chk '.can_see_profit == true and (.totals|has("profit"))' "an owner sees what was left over"
+chk '(.series|length) >= 28 and (.previous|has("revenue"))' "a row for every day, and the period before it to compare with"
+req c GET /api/v1/analytics; expect "a cashier does not open the shop's books" 403
+
+req m GET "/api/v1/analytics/cover?within=90"; expect "what will run out, and when" 200
+chk '[.items[]|select(.days_left != null and .rate > 0)]|length >= 1' "worked out from how fast it actually sells"
+req m GET "/api/v1/analytics/dead-stock?days=7"; chk '(.items|length) >= 1' "and what has not moved at all"
+
+echo "== the risk score, which accuses nobody"
+req m GET /api/v1/risk; expect "the board" 200
+chk '.comparable == false or ((.items|length) >= 1)' "a shop with one cashier has no normal to compare against"
+chk '[.items[]|select(.flags|length > 0)]|length == 0 or .comparable == true' "and nothing is flagged unless there is a crowd"
+req c GET /api/v1/risk; expect "and a cashier cannot read it about themselves or anybody else" 403
+
+echo "== if this, then that"
+req m GET /api/v1/automation/meta; expect "what a rule can watch for and do" 200
+chk '([.triggers[]|select(.available)]|length) >= 3 and ([.actions[]|select(.key=="notify" and .available)]|length) == 1' "with the ones this store cannot use marked"
+req m POST /api/v1/automation '{"code":"QAR1","name":"عميل غاب","trigger":"customer_quiet","params":{"days":30},"action":"tag","action_params":{"tag":"غايب"},"cooldown_days":0,"max_per_run":5,"status":"active"}'; expect "a rule is written" 201; RULE=$(j .id)
+req m POST /api/v1/automation '{"code":"QABAD","name":"غلط","trigger":"stock_cover","params":{},"action":"coupon","action_params":{"value":10},"cooldown_days":0,"max_per_run":5,"status":"active"}'; expect "an action that needs a customer on a trigger that has none is refused" 400
+req m POST /api/v1/automation '{"code":"QABAD2","name":"غلط","trigger":"customer_quiet","params":{},"action":"whatsapp","action_params":{},"cooldown_days":0,"max_per_run":5,"status":"active"}'; expect "and a message with no words is refused" 400
+req m POST /api/v1/automation/$RULE/preview '{}'; expect "who it would touch, without touching them" 200
+PREVIEW=$(j '.found')
+req m GET /api/v1/automation/$RULE/runs; chk '(.items|length) == 0' "a preview really does touch nobody"
+req m POST /api/v1/automation/$RULE/run '{}'; expect "and then it really runs" 200
+chk '(.found|tonumber) == '"$PREVIEW"'' "on exactly who the preview said"
+req m POST /api/v1/automation/$RULE/run '{}'; chk '(.fired|tonumber) == 0' "a second pass touches nobody a second time"
+req c GET /api/v1/automation; expect "a cashier does not write the shop's rules" 403
+
+echo "== where an order should come from"
+req m POST /api/v1/routing/plan "{\"lines\":[{\"variant_id\":\"$FL\",\"qty\":2}]}"; expect "which branch can fill this basket" 200
+chk '.route.branch_id != null and (.route.reason|length) > 0' "with the reason in words, not a guess"
+chk '[.candidates[]|select(.complete)]|length >= 1' "and every branch scored on what it really has"
+
+echo "== the shelf in the other branch"
+req m GET "/api/v1/endless-aisle?variant_id=$FL"; expect "where else this thing is" 200
+chk '(.items|length) >= 1' "with what is really available there"
+WH_FAR=$(j '.items[0].warehouse_id')
+req m POST /api/v1/endless-aisle/hold "{\"variant_id\":\"$FL\",\"warehouse_id\":\"$WH_FAR\",\"qty\":1,\"customer_label\":\"عميل الرف اللانهائي\"}"; expect "one is held for a named customer" 201
+req m GET /api/v1/inventory/stock/$FL; chk '[.levels[]|select(.warehouse_id=="'"$WH_FAR"'" and (.reserved|tonumber) >= 1)]|length == 1' "and the shelf there stops being sellable"
+req m POST /api/v1/endless-aisle/hold "{\"variant_id\":\"$FL\",\"warehouse_id\":\"$WH_FAR\",\"qty\":9999,\"customer_label\":\"طماع\"}"; expect "a promise bigger than the shelf is refused" 409
+
+echo "== the order that writes itself"
+# A suggestion is only worth testing against a shop that really is about to be short and really has
+# somebody to buy from, so both are arranged first: the supplier is marked as the one we buy this from,
+# some of it is sold so it has a speed, and the rest is written off so the shelf is nearly bare.
+req m PUT /api/v1/suppliers/$SUP/items "{\"items\":[{\"variant_id\":\"$FL\",\"supplier_sku\":\"NL-FL\",\"cost\":60,\"pack_size\":10,\"lead_time_days\":2,\"is_preferred\":true}]}"; expect "the shop says who it buys the flour from" 200
+req m POST /api/v1/inventory/adjustments "{\"warehouse_id\":\"$WH1\",\"kind\":\"receive\",\"reason\":\"QA: رصيد معروف\",\"lines\":[{\"variant_id\":\"$FL\",\"qty\":40,\"unit_cost\":60}],\"post\":true}"; expect "a known amount is on the shelf" 201
+req m POST /api/v1/pos/sales "{\"register_id\":\"$REG1\",\"lines\":[{\"variant_id\":\"$FL\",\"qty\":8}],\"payments\":[{\"method\":\"cash\",\"amount\":1000}]}"; expect "some of it sells, so it has a speed" 201
+req m GET /api/v1/inventory/stock/$FL; LEFT=$(j '[.levels[]|select(.warehouse_id=="'"$WH1"'").on_hand][0]')
+req m POST /api/v1/inventory/adjustments "{\"warehouse_id\":\"$WH1\",\"kind\":\"damage\",\"reason\":\"QA: تفريغ الرف\",\"lines\":[{\"variant_id\":\"$FL\",\"qty\":$(python3 -c "print(max(1, int(float('$LEFT')) - 6))")}],\"post\":true}"; expect "and the rest is written off so the shelf is nearly bare" 201
+req m GET /api/v1/auto-purchase; expect "what the machine would order" 200
+chk '(.groups|length) >= 1' "something really is about to run out, from a supplier who sells it"
+req m PUT /api/v1/auto-purchase/settings '{"enabled":true,"horizon_days":14,"send":false,"max_value":0}'; expect "and the shop sets how far ahead it looks" 200
+chk '.settings.horizon_days == 14 and .settings.send == false' "sending stays off: that is a person's job"
+req m POST /api/v1/auto-purchase/draft '{}'; expect "the drafts are prepared" 201
+chk '(.created|length) >= 1' "at least one supplier had something worth ordering"
+req m GET "/api/v1/purchase-orders?status=draft"; chk '(.items|length) >= 1' "and it is a draft, waiting for a person"
+AUTOPO=$(j '.items[0].id')
+req m GET /api/v1/purchase-orders/$AUTOPO; chk '.order.status == "draft" and (.order.note|test("لوحده"))' "with a note saying the machine wrote it, not a buyer"
+req m POST /api/v1/auto-purchase/draft '{}'; chk '(.created|length) == 0 and (.skipped|length) >= 1' "a second pass does not pile drafts on drafts"
+
+echo "== the alert settings"
+req m GET /api/v1/intel/settings; expect "how jumpy the alerts should be" 200
+req m PUT /api/v1/intel/settings '{"cover_days":10,"po_silent_days":2,"order_stuck_hours":4}'; expect "and the shop decides" 200
+chk '.alerts.cover_days == 10' "and it sticks"
+
 echo "== platform controls"
 req p POST /api/v1/platform/tenants/$MKT/status '{"status":"suspended","reason":"QA suspend test"}'; expect "platform suspends store" 200
 req m GET /api/v1/me; expect "suspended store staff blocked" 403
