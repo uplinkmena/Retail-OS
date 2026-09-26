@@ -423,13 +423,16 @@ export async function backupTick(): Promise<void> {
   const s = backupSettings(raw);
   if (!s.enabled) return;
   const now = new Date();
-  const day = now.toISOString().slice(0, 10);
+  // the machine's own day, not the UTC one: with the hour set to 01:00 in a +03 timezone those are two
+  // different dates, and a backup that runs twice on one day while skipping the next is not a schedule
+  const day = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   const [hh, mm] = s.at.split(':').map(Number);
   const due = now.getHours() > hh || (now.getHours() === hh && now.getMinutes() >= mm);
   if (!due || lastRunDay === day) return;
   // the day is marked before the work starts, so a slow backup is never started twice
   lastRunDay = day;
-  const already = await pone<any>(`SELECT id FROM backups WHERE trigger='schedule' AND started_at >= date_trunc('day', now())`);
+  const midnight = new Date(now); midnight.setHours(0, 0, 0, 0);
+  const already = await pone<any>(`SELECT id FROM backups WHERE trigger='schedule' AND started_at >= $1`, [midnight]);
   if (already) return;
   await runBackup({ trigger: 'schedule' });
 }
