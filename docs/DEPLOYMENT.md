@@ -39,10 +39,12 @@ media folder, and a manifest — and sends it to up to three places, each succee
   one entry per destination with its error if it refused. `/health` carries `backup: { enabled, last, ok,
   age_hours }` so anything watching the box notices a backup that quietly stopped happening.
 - **A backup nobody restored is a guess:** «جرّب استرجاعها» restores a copy and counts what came back. It
-  needs somewhere to restore *into* — either the database role may `CREATEDB` (best; the installer for a
-  customer's own machine grants it) or `BACKUP_VERIFY_DATABASE_URL` names a spare database. On web01 the
-  `retail` role has neither today, so a verify reports that it could only open and read the file. Granting
-  `CREATEDB` to `retail` on db01 turns on the full test restore.
+  needs somewhere to restore *into*, and tries two things in order: a scratch database it creates (the role
+  needs `CREATEDB`), then `BACKUP_VERIFY_DATABASE_URL`. **On web01 the scratch route cannot work whatever
+  the role may do**, because `pg_hba.conf` names the databases `retail` may connect to one by one
+  (`retail_os,retail_os_test`) — a database it creates would be one it cannot then open. So the deployment
+  points `BACKUP_VERIFY_DATABASE_URL` at `retail_os_test`, which is disposable by definition (the unit tests
+  wipe it too). On a customer's own machine the installer grants `CREATEDB` and the scratch route is used.
 - **Restoring for real** (into an empty database):
   ```bash
   # if it is encrypted, open it first with the passphrase, then:

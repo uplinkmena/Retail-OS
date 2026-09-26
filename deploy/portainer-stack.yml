@@ -14,6 +14,10 @@ x-env: &env
   # UPLINK WA on the same proxy network; a store may still be pointed at another base URL from its own screen
   WA_BASE_URL: ${WA_BASE_URL:-http://uplink-otp:3000}
   MEDIA_DIR: /data/media
+  # A spare database a test restore may use. On db01 the app role may not connect to any database it likes
+  # (pg_hba names them one by one), so a scratch database it creates would be unreachable — the disposable
+  # test database is the one place a backup can actually be restored into and counted.
+  BACKUP_VERIFY_DATABASE_URL: ${TEST_DATABASE_URL:-}
   BOOTSTRAP_PLATFORM_EMAIL: ${BOOTSTRAP_PLATFORM_EMAIL:-owner@uplink.local}
   BOOTSTRAP_PLATFORM_PASSWORD: ${BOOTSTRAP_PLATFORM_PASSWORD}
   LOG_LEVEL: ${LOG_LEVEL:-info}
