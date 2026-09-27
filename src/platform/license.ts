@@ -3,7 +3,7 @@ import { pone, pq } from './db';
 import { VERSION } from '../config';
 import { ApiError } from './errors';
 import { decodeLicenseToken, verifyLicenseToken, type LicensePayload, type VerifierState } from './uplink-license-verifier';
-import { ccConfigured, ccEntitlements, ccKeys, ccSettings, ccToken } from './control-center';
+import { ccConfigured, ccEntitlements, ccKeys, ccSettings, ccToken, ccActivate, ccLease, ccInstallation } from './control-center';
 
 /**
  * The licence a copy of this system runs under.
@@ -410,14 +410,21 @@ export async function installId(): Promise<string> {
 /* ------------------------------------------------------------------ the Control Center, when it answers */
 
 /** First contact for one shop: hand over the customer's key, come back with a leased licence. */
-export async function activate(key: string, o: { tenantId?: string | null; actor?: string | null } = {}): Promise<LicenseState> {
+export async function activate(key: string, o: { tenantId?: string | null; actor?: string | null; label?: string | null } = {}): Promise<LicenseState> {
   const tenantId = o.tenantId ?? null;
-  const cc = await ccSettings();
-  const answer = await ccToken({ license_key: key.trim(), instance_id: cc.instance_id }, `activate:${tenantId || 'install'}:${key.trim().slice(-8)}`);
+  // /licenses/activate registers this machine and this copy, and enforces the activation limit while it is at
+  // it — so "you have used both your machines" arrives here, with a number, instead of as a puzzle later.
+  const answer = await ccActivate(key.trim(), { label: o.label ?? null });
   const token = answer?.token;
   if (!token) throw new ApiError(502, 'cc_error', 'The Control Center did not send a licence', 'مركز التحكم مابعتش ترخيص');
   const state = await saveLicense(token, { tenantId, source: 'control-center', actor: o.actor ?? null });
-  await logLicense('activated', { license_id: state.license_id, status: state.status, detail: { tenant_id: tenantId }, actor: o.actor });
+  await logLicense('activated', {
+    license_id: state.license_id, status: state.status,
+    // never the key and never the installation bearer: a licence log is not a place to keep credentials
+    detail: { tenant_id: tenantId, installation: answer?.installation?.code ?? null, device: answer?.device?.code ?? null,
+              outcome: answer?.installation?.outcome ?? null, capacity: answer?.capacity ?? null },
+    actor: o.actor,
+  });
   return state;
 }
 
@@ -425,13 +432,29 @@ export async function activate(key: string, o: { tenantId?: string | null; actor
 export async function renewLease(tenantId: string | null, actor: string | null): Promise<LicenseState> {
   const row = await rowFor(tenantId);
   if (!row || row.format !== 'ulc1') throw new ApiError(400, 'no_lease', 'This licence has no lease to renew', 'الترخيص ده مالوش تجديد — ده مفتاح مكتوب بالإيد');
-  const cc = await ccSettings();
-  const ref = tenantId || (await pone<any>(`SELECT id FROM tenants ORDER BY created_at LIMIT 1`))?.id;
-  const answer = await ccToken({ tenant: String(ref), instance_id: cc.instance_id }, `lease:${tenantId || 'install'}:${row.lease_seq}`);
+
+  // The installation code is the only thing we keep — the customer's key is never stored — so it is what we
+  // renew by. A copy activated before this existed has no code yet and keeps using the tenant reference until
+  // its next activation; neither path is allowed to be the reason a shop stops selling.
+  const { installation } = await ccInstallation();
+  let answer: any;
+  if (installation) {
+    answer = await ccLease(installation);
+  } else {
+    const cc = await ccSettings();
+    const ref = tenantId || (await pone<any>(`SELECT id FROM tenants ORDER BY created_at LIMIT 1`))?.id;
+    if (!ref) throw new ApiError(400, 'no_lease', 'There is no shop to renew a licence for', 'مفيش محل نجدّد له الترخيص');
+    answer = await ccToken({ tenant: String(ref), instance_id: cc.instance_id }, `lease:${tenantId || 'install'}:${row.lease_seq}`);
+  }
+
   const token = answer?.token;
   if (!token) throw new ApiError(502, 'cc_error', 'The Control Center did not send a licence', 'مركز التحكم مابعتش ترخيص');
   const state = await saveLicense(token, { tenantId, source: 'control-center', actor });
-  await logLicense('refreshed', { license_id: state.license_id, status: state.status, detail: { tenant_id: tenantId }, actor });
+  await logLicense('refreshed', {
+    license_id: state.license_id, status: state.status,
+    detail: { tenant_id: tenantId, installation: answer?.installation?.code ?? installation ?? null, by: installation ? 'installation' : 'tenant' },
+    actor,
+  });
   return state;
 }
 

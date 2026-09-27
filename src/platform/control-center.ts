@@ -1,4 +1,5 @@
 import { randomUUID } from 'crypto';
+import os from 'node:os';
 import { pone, pq } from './db';
 import { ApiError } from './errors';
 import { VERSION } from '../config';
@@ -125,6 +126,76 @@ export const ccValidate = (licenseKey: string) => call('POST', '/licenses/valida
 export const ccToken = (body: { license_key?: string; tenant?: string; instance_id?: string | null }, idempotencyKey?: string) =>
   call('POST', '/licenses/token', body, { idempotencyKey });
 
+/**
+ * What this installation is, as three named parts the Control Center can hash and compare. Never a raw serial,
+ * and nothing from inside the shop's books.
+ *
+ *   installation_id     — `install_id`, minted by our own migration and never changed. It is OURS, so it is
+ *                         reissued by a fresh install: that is precisely how the Control Center tells a
+ *                         reinstall from a new machine.
+ *   platform_machine_id — the Postgres cluster's `system_identifier`. For a server product this is the truest
+ *                         anchor there is: it survives a container being rebuilt or moved, and only changes
+ *                         when the database itself is created anew — which IS a different installation.
+ *   hardware_hint       — the CPU as the host reports it. The weakest of the three and deliberately so; it is
+ *                         the part allowed to change when a shop's server is replaced under a restored backup.
+ *
+ * Two of the three must still agree for the machine to be recognised, so replacing any one of them keeps the
+ * shop's activation slot instead of silently consuming a second one.
+ */
+export async function machineFingerprint(): Promise<Record<string, string>> {
+  const fp: Record<string, string> = {};
+  const seed = await pone<any>(`SELECT value FROM platform_settings WHERE key='install_id'`);
+  if (seed?.value?.id) fp.installation_id = String(seed.value.id);
+  try {
+    const r = await pone<any>(`SELECT system_identifier::text AS id FROM pg_control_system()`);
+    if (r?.id) fp.platform_machine_id = r.id;
+  } catch { /* an older or restricted server: two parts are still enough */ }
+  try {
+    const cpus = os.cpus();
+    if (cpus.length) fp.hardware_hint = `${cpus[0].model}/${cpus.length}`;
+  } catch { /* not fatal */ }
+  return fp;
+}
+
+/** Where the Control Center's answer about this copy is kept: the codes it gave us, and when. */
+export async function ccInstallation(): Promise<{ installation: string | null; device: string | null; activated_at: string | null }> {
+  const row = await pone<any>(`SELECT value FROM platform_settings WHERE key='cc_installation'`);
+  const v = row?.value || {};
+  return { installation: v.installation || null, device: v.device || null, activated_at: v.activated_at || null };
+}
+
+async function rememberInstallation(answer: any): Promise<void> {
+  const ins = answer?.installation?.code, dev = answer?.device?.code;
+  if (!ins) return;
+  await pq(`INSERT INTO platform_settings(key, value) VALUES ('cc_installation', $1)
+            ON CONFLICT (key) DO UPDATE SET value=$1, updated_at=now()`,
+    [JSON.stringify({ installation: ins, device: dev || null, activated_at: new Date().toISOString(),
+                      // the ucc_ins_ bearer is shown once; kept for the auth ring the Control Center adds next
+                      token: answer?.installation?.token || null })]);
+}
+
+/**
+ * Register this machine and this copy against the customer's key, and come back with a leased licence.
+ * The Control Center enforces the activation limit here, so a shop that has used its machines is told so
+ * now — with a number — rather than discovering it as a silent failure later.
+ */
+export async function ccActivate(licenseKey: string, o: { label?: string | null; appVersion?: string } = {}): Promise<any> {
+  const answer = await call('POST', '/licenses/activate', {
+    license_key: licenseKey,
+    fingerprint: await machineFingerprint(),
+    os: `${os.type()} ${os.release()}`.slice(0, 60),
+    device_type: 'server',
+    app_version: o.appVersion ?? VERSION,
+    ...(o.label ? { label: o.label } : {}),
+  }, { idempotencyKey: `activate:${licenseKey.trim().slice(-8)}` });
+  await rememberInstallation(answer);
+  return answer;
+}
+
+/** Renew by installation code — the only thing we keep. The customer's key is never stored. */
+export const ccLease = (installation: string, appVersion?: string) =>
+  call('POST', '/licenses/lease', { installation, app_version: appVersion ?? VERSION });
+
 export const ccEntitlements = (tenantRef: string) => call('GET', `/entitlements?tenant=${encodeURIComponent(tenantRef)}`);
 
 /**
@@ -134,7 +205,10 @@ export const ccEntitlements = (tenantRef: string) => call('GET', `/entitlements?
  */
 export async function ccHeartbeat(payload: { status: string; license: any; counts: any }): Promise<{ sent: boolean; reason?: string; answer?: any }> {
   try {
-    const answer = await call('POST', '/heartbeat', { product: 'retail-os', version: VERSION, ...payload }, { timeoutMs: 10000 });
+    const { installation } = await ccInstallation();
+    const answer = await call('POST', '/heartbeat',
+      { product: 'retail-os', version: VERSION, app_version: VERSION, ...(installation ? { installation } : {}), ...payload },
+      { timeoutMs: 10000 });
     return { sent: true, answer };
   } catch (e: any) {
     return { sent: false, reason: e?.status === 404 ? 'not_supported_yet' : String(e?.message || e).slice(0, 120) };
