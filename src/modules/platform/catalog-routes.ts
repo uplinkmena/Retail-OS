@@ -11,7 +11,8 @@ import { fallbackUrl, publicUrl, setPublicUrl } from '../../platform/public-url'
 import fs from 'fs';
 import path from 'path';
 import * as lic from '../../platform/license';
-import { ccKeys, ccWhoami, publicCcSettings, setCcSettings } from '../../platform/control-center';
+import { endSupport, listSupport, openSupport } from '../../platform/support';
+import { ccKeys, ccWhoami, publicCcSettings, setCcSettings, updateNews } from '../../platform/control-center';
 import { backupSettings, findRemovable, publicBackupSettings, runBackup, safeDir, testWebdav, verifyBackup } from '../../platform/backup';
 
 /** UPLINK review of the shared barcode catalogue (name + photo only; stores never see who contributed). */
@@ -109,7 +110,7 @@ export async function platformCatalogRoutes(p: FastifyInstance) {
                                   FROM tenants t LEFT JOIN licenses l ON l.tenant_id = t.id
                                   WHERE t.status <> 'deleted' ORDER BY t.code`);
     const events = await pq<any>(`SELECT at, event, license_id, status, detail FROM license_events ORDER BY at DESC LIMIT 20`);
-    return { state, token, install_id: install, fingerprint: lic.fingerprint(install), control_center: cc, used, stores, events };
+    return { state, token, install_id: install, fingerprint: lic.fingerprint(install), control_center: cc, update: await updateNews(), used, stores, events };
   });
 
   const licenseBody = z.object({ key: z.string().trim().min(20).max(8000), tenant_id: z.string().uuid().nullish() });
@@ -164,6 +165,23 @@ export async function platformCatalogRoutes(p: FastifyInstance) {
   p.post('/license/renew', { preHandler: platformRole('owner', 'admin') }, async (req) => {
     const b = z.object({ tenant_id: z.string().uuid().nullish() }).parse(req.body || {});
     return { state: await lic.renewLease(b.tenant_id ?? null, actorOf(req).id ?? null) };
+  });
+
+  /* ---------------- letting UPLINK in, on purpose ---------------- */
+
+  p.get('/support', { preHandler: platformRole('owner', 'admin') }, async () => listSupport());
+
+  /** Only an owner may open the door, and the code comes back exactly once. */
+  p.post('/support', { preHandler: platformRole('owner') }, async (req) => {
+    const b = z.object({ hours: z.coerce.number().int().min(1).max(72).default(8), note: z.string().trim().max(200).nullish() }).parse(req.body || {});
+    const r = await openSupport({ hours: b.hours, note: b.note ?? null, by: actorOf(req).id ?? null, actor: actorOf(req) });
+    return { session: r.session, code: r.code };
+  });
+
+  p.delete('/support/:id', { preHandler: platformRole('owner') }, async (req) => {
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    await endSupport(id, actorOf(req).id ?? null, actorOf(req));
+    return listSupport();
   });
 
   /* ---------------- backups ---------------- */

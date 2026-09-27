@@ -56,9 +56,14 @@ export async function issueStaffSession(reply: FastifyReply, s: { id: string; te
   const token = await reply.jwtSign({ k: 's', sub: s.id, tid: s.tenantId, sv: s.sv }, { expiresIn: `${STAFF_HOURS}h` });
   reply.setCookie(config.staffCookie, token, { path: '/', httpOnly: true, sameSite: 'lax', secure: config.secureCookies, maxAge: STAFF_HOURS * 3600 });
 }
-export async function issuePlatformSession(reply: FastifyReply, a: { id: string; sv: number }) {
-  const token = await reply.jwtSign({ k: 'p', sub: a.id, sv: a.sv }, { expiresIn: `${PLATFORM_HOURS}h` });
-  reply.setCookie(config.platformCookie, token, { path: '/', httpOnly: true, sameSite: 'strict', secure: config.secureCookies, maxAge: PLATFORM_HOURS * 3600 });
+/**
+ * `seconds` is for a support session: the cookie has to die exactly when the door the owner opened closes,
+ * rather than at the usual length and then wait for a clock to notice.
+ */
+export async function issuePlatformSession(reply: FastifyReply, a: { id: string; sv: number; seconds?: number }) {
+  const life = Math.max(60, Math.min(a.seconds ?? PLATFORM_HOURS * 3600, PLATFORM_HOURS * 3600));
+  const token = await reply.jwtSign({ k: 'p', sub: a.id, sv: a.sv }, { expiresIn: `${life}s` });
+  reply.setCookie(config.platformCookie, token, { path: '/', httpOnly: true, sameSite: 'strict', secure: config.secureCookies, maxAge: life });
 }
 
 /**

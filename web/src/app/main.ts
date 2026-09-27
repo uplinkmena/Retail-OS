@@ -97,6 +97,7 @@ const routes = [
   { path: '/platform/global-catalog', component: () => import('../platform/views/GlobalCatalog.vue'), meta: { platform: true } },
   { path: '/platform/audit', component: () => import('../platform/views/PlatformAudit.vue'), meta: { platform: true } },
   { path: '/platform/license', component: () => import('../platform/views/PlatformLicense.vue'), meta: { platform: true } },
+  { path: '/platform/support', component: () => import('../platform/views/PlatformSupport.vue'), meta: { platform: true } },
   { path: '/platform/settings', component: () => import('../platform/views/PlatformSettings.vue'), meta: { platform: true } },
   { path: '/platform/:pathMatch(.*)*', redirect: '/platform' },
   { path: '/:pathMatch(.*)*', redirect: '/' },

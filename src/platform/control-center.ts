@@ -132,11 +132,51 @@ export const ccEntitlements = (tenantRef: string) => call('GET', `/entitlements?
  * The Control Center has not shipped the endpoint yet, so a 404 here is not a problem to report — it is the
  * expected answer until it does, and the call quietly stops being made.
  */
-export async function ccHeartbeat(payload: { status: string; license: any; counts: any }): Promise<{ sent: boolean; reason?: string }> {
+export async function ccHeartbeat(payload: { status: string; license: any; counts: any }): Promise<{ sent: boolean; reason?: string; answer?: any }> {
   try {
-    await call('POST', '/heartbeat', { product: 'retail-os', version: VERSION, ...payload }, { timeoutMs: 10000 });
-    return { sent: true };
+    const answer = await call('POST', '/heartbeat', { product: 'retail-os', version: VERSION, ...payload }, { timeoutMs: 10000 });
+    return { sent: true, answer };
   } catch (e: any) {
     return { sent: false, reason: e?.status === 404 ? 'not_supported_yet' : String(e?.message || e).slice(0, 120) };
   }
+}
+
+/**
+ * Once a day: the version, whether the machine is well, what the licence says, and four counters. Nothing
+ * from inside a shop's books, ever.
+ *
+ * The answer is where "there is a newer version" will arrive from when the Control Center starts sending
+ * it — the field is read and kept now so the day it appears, the banner works and nothing here changes.
+ * What is deliberately absent is anything that applies an update: moving a shop to a new version is a
+ * person pressing `update.sh`, after a backup, with a way back. A system that updates itself overnight is
+ * a system that can break a shop overnight.
+ */
+export async function heartbeatTick(): Promise<void> {
+  if (!(await ccConfigured())) return;
+  const last = await pone<any>(`SELECT value FROM platform_settings WHERE key='cc_heartbeat'`);
+  const at = last?.value?.at ? new Date(last.value.at).getTime() : 0;
+  if (Date.now() - at < 20 * 3600 * 1000) return;
+
+  // imported here rather than at the top: the licence module imports this one, and a cycle at load time
+  // is the kind of bug that only shows up in production
+  const { licenseHealth, installationCounts } = await import('./license');
+  const [license, counts] = await Promise.all([licenseHealth().catch(() => null), installationCounts().catch(() => ({}))]);
+  const r = await ccHeartbeat({ status: 'ok', license, counts });
+  const value = {
+    at: new Date().toISOString(),
+    sent: r.sent,
+    ...(r.reason ? { reason: r.reason } : {}),
+    ...(r.answer?.latest_version ? { latest_version: String(r.answer.latest_version).slice(0, 40) } : {}),
+    ...(r.answer?.notes_url ? { notes_url: String(r.answer.notes_url).slice(0, 300) } : {}),
+  };
+  await pq(`INSERT INTO platform_settings(key, value) VALUES ('cc_heartbeat', $1)
+            ON CONFLICT (key) DO UPDATE SET value=$1, updated_at=now()`, [JSON.stringify(value)]);
+}
+
+/** What the last heartbeat learned — including, one day, that a newer version exists. */
+export async function updateNews(): Promise<{ current: string; latest: string | null; notes_url: string | null; checked_at: string | null }> {
+  const row = await pone<any>(`SELECT value FROM platform_settings WHERE key='cc_heartbeat'`);
+  const v = row?.value || {};
+  const latest = v.latest_version && v.latest_version !== VERSION ? v.latest_version : null;
+  return { current: VERSION, latest, notes_url: latest ? v.notes_url || null : null, checked_at: v.at || null };
 }

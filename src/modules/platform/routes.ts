@@ -14,6 +14,7 @@ import { LOOKS, LOOK_KEYS } from '../../catalog/themes';
 import { moduleView, templateList } from '../features/routes';
 import { platformCatalogRoutes } from './catalog-routes';
 import { publicUrlNow } from '../../platform/public-url';
+import { redeemSupport } from '../../platform/support';
 
 const RESERVED_SLUGS = new Set(['admin', 'api', 'app', 'platform', 'login', 'media', 'www', 'uplink', 'retail', 'store', 'shop', 'health', 'static', 'assets']);
 
@@ -36,6 +37,19 @@ export async function platformRoutes(app: FastifyInstance) {
     await issuePlatformSession(reply, { id: a.id, sv: a.session_version });
     return { ok: true };
   });
+  /**
+   * The support door. No session is needed to walk through it — that is the point — so it is rate-limited
+   * hard by address, the code is compared as a hash in constant time, and it works exactly once.
+   */
+  app.post('/auth/support', async (req, reply) => {
+    const b = z.object({ code: z.string().trim().min(8).max(40) }).parse(req.body);
+    if (!(await hit(`rl:support:ip:${req.ip}`, 10, 900))) throw errors.rateLimited();
+    const r = await redeemSupport(b.code, req.ip);
+    const seconds = Math.max(60, Math.floor((new Date(r.expires_at).getTime() - Date.now()) / 1000));
+    await issuePlatformSession(reply, { id: r.id, sv: r.sv, seconds });
+    return { ok: true, expires_at: r.expires_at };
+  });
+
   app.post('/auth/logout', async (_req, reply) => { reply.clearCookie(config.platformCookie, { path: '/' }); return { ok: true }; });
 
   await app.register(async (p) => {

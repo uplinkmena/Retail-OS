@@ -65,6 +65,13 @@
         </div>
       </section>
 
+      <UiAlert v-if="d.update && d.update.latest" tone="info" :title="$t('في نسخة أحدث: {0}', [d.update.latest])">
+        <div class="stack sm-gap">
+          <span>{{ $t('النسخة الشغّالة دلوقتي {0}. التحديث بيتعمل بإيد بني آدم بعد نسخة احتياطية، ومعاه طريق رجوع — مافيش حاجة بتتحدّث لوحدها بالليل.', [d.update.current]) }}</span>
+          <code class="mono ltr sm">cd deploy/onprem &amp;&amp; ./update.sh</code>
+        </div>
+      </UiAlert>
+
       <section class="panel">
         <div class="panel-head"><h2>{{ $t('تركيب ترخيص') }}</h2></div>
         <div class="panel-body stack">
