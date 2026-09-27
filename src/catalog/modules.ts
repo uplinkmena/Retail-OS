@@ -4,7 +4,7 @@
  * has not shipped yet can still be enabled — the choice is stored and takes effect when it ships —
  * but the UI labels it honestly as "under construction" and nothing pretends it works.
  */
-export const BUILT_MILESTONE = 13;
+export const BUILT_MILESTONE = 14;
 
 export type ModuleDef = { key: string; ar: string; en: string; desc: string; group: string; since: number; core?: boolean; requires?: string[] };
 
@@ -27,10 +27,10 @@ export const MODULES: ModuleDef[] = [
   { key: 'promotions', ar: 'العروض والكوبونات', en: 'Promotions & coupons', desc: 'خصم نسبة أو مبلغ، اشترِ واحصل، باقات، عروض بالوقت أو اليوم أو الفرع أو المستوى، وكوبونات بميعاد وحد.', group: 'sell', since: 7 },
   { key: 'credit_accounts', ar: 'البيع الآجل (دفتر الشُكك)', en: 'Customer credit book', desc: 'حساب آجل لكل عميل بحد ائتماني وتذكير بالسداد على واتساب ولينك دفع.', group: 'sell', since: 4, requires: ['crm'] },
   { key: 'installments', ar: 'التقسيط', en: 'Installments', desc: 'خطة أقساط بجدول شهور وتذكير قبل كل قسط، والدين نفسه على دفتر الآجل مش دفتر تاني.', group: 'sell', since: 9, requires: ['crm', 'credit_accounts'] },
-  { key: 'e_invoice', ar: 'الفاتورة والإيصال الإلكتروني (ETA)', en: 'ETA e-invoice & e-receipt', desc: 'إرسال الفواتير والإيصالات لمنظومة مصلحة الضرائب المصرية.', group: 'sell', since: 13 },
+  { key: 'e_invoice', ar: 'الفاتورة والإيصال الإلكتروني (ETA)', en: 'ETA e-invoice & e-receipt', desc: 'إرسال الفواتير والإيصالات لمنظومة مصلحة الضرائب المصرية.', group: 'sell', since: 14 },
   { key: 'customer_display', ar: 'شاشة العميل والأجهزة', en: 'Customer display & hardware', desc: 'شاشة للعميل عند الكاشير، طابعات حرارية، درج نقود، أجهزة Sunmi، الموبايل كسكانر.', group: 'sell', since: 4, requires: ['pos'] },
   { key: 'offline_pos', ar: 'الكاشير بدون إنترنت', en: 'Offline POS', desc: 'البيع يستمر وقت انقطاع الإنترنت ويتزامن بدون تكرار لما يرجع.', group: 'sell', since: 10, requires: ['pos'] },
-  { key: 'kiosk', ar: 'كشك الخدمة الذاتية وفاحص الأسعار', en: 'Self-service kiosk & price checker', desc: 'شاشة يطلب منها العميل أو يعرف السعر بنفسه.', group: 'sell', since: 13 },
+  { key: 'kiosk', ar: 'كشك الخدمة الذاتية وفاحص الأسعار', en: 'Self-service kiosk & price checker', desc: 'شاشة يطلب منها العميل أو يعرف السعر بنفسه.', group: 'sell', since: 15 },
   // products & stock
   { key: 'catalog', ar: 'المنتجات والخدمات', en: 'Products & services', desc: 'المنتجات والتصنيفات والماركات والوحدات والأسعار والصور المشتركة.', group: 'stock', since: 2, core: true },
   { key: 'services', ar: 'بيع الخدمات', en: 'Service items', desc: 'خدمات بمدة وسعر وتكلفة وعمولة (قص شعر، صيانة، تركيب…).', group: 'stock', since: 2 },
@@ -56,7 +56,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'recurring_orders', ar: 'الطلبات المتكررة', en: 'Recurring orders', desc: 'سلة تتكرر أسبوعيًا: رسالة في ميعادها بلينك العميل يأكد منه بضغطة، والأسعار بتتحسب يوم التأكيد.', group: 'orders', since: 9, requires: ['online_store', 'whatsapp'] },
   { key: 'orchestration', ar: 'توجيه الطلبات بين الفروع', en: 'Order orchestration', desc: 'كل الطلبات في محرك واحد يختار أنسب فرع أو مخزن للتجهيز.', group: 'orders', since: 11, requires: ['inventory'] },
   { key: 'endless_aisle', ar: 'الرف اللانهائي (Endless Aisle)', en: 'Endless aisle', desc: 'لو الصنف مش موجود في الفرع، الموظف يحجزه أو يحوّله أو يوصّله من فرع تاني.', group: 'orders', since: 11, requires: ['inventory'] },
-  { key: 'mall_mode', ar: 'وضع المول', en: 'Mall mode', desc: 'سلة واحدة من أكثر من محل وتوصيل واحد.', group: 'orders', since: 13 },
+  { key: 'mall_mode', ar: 'وضع المول', en: 'Mall mode', desc: 'سلة واحدة من أكثر من محل وتوصيل واحد.', group: 'orders', since: 15 },
   // services
   { key: 'appointments', ar: 'المواعيد والحجوزات', en: 'Appointments', desc: 'حجز بخدمة وموظف ووقت، الأوقات المتاحة بتتحسب من مواعيد العمل والإجازات، عربون وتذكير وحجز من تطبيق العميل.', group: 'services', since: 9, requires: ['services'] },
   { key: 'queue', ar: 'دور الانتظار', en: 'Walk-in queue', desc: 'أرقام بتبدأ من أول كل يوم، ترتيب مايتغيّرش، ورسالة «دورك قرّب» مرة واحدة.', group: 'services', since: 9, requires: ['appointments'] },

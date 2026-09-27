@@ -107,6 +107,27 @@ export async function publicApiRoutes(app: FastifyInstance) {
     });
   });
 
+  /**
+   * Updating a product is a MERGE, never a replace. The store's own update archives every variant and
+   * deletes every packaging unit left out of the payload — right for a screen that always sends the whole
+   * form, ruinous for a program that sends the two fields it knows about. So the current product is read,
+   * only what the caller named is changed (variants and units matched by id), and the result goes through
+   * the same writeProduct the screen uses. A variant the caller did not mention stays exactly as it was.
+   */
+  app.put('/products/:id', { preHandler: [need('product.manage'), needModule('catalog')] }, async (req) => {
+    const { id } = idParam.parse(req.params);
+    const patch = productPatch.parse(req.body);
+    const t = tenant(req); const s = staff(req);
+    return withTenant(t.id, async (c) => {
+      const cur = await productView(c, t.id, id, true);
+      if (!cur) throw errors.notFound('Product');
+      const merged = mergeProduct(cur, patch);
+      const ctx: WriteCtx = { tenantId: t.id, userId: s.id, modules: t.modules, canPrice: can(req, 'product.price'), canCost: can(req, 'product.cost'), settings: t.settings, actor: actorOf(req) };
+      await writeProduct(c, ctx, merged, id);
+      return productView(c, t.id, id, can(req, 'product.cost'));
+    });
+  });
+
   /* ---------------- stock ---------------- */
 
   app.get('/stock', { preHandler: [need('inventory.view'), needModule('inventory')] }, async (req) => {
@@ -241,8 +262,8 @@ export async function publicApiRoutes(app: FastifyInstance) {
     return withTenant(t.id, async (c) => {
       const o = await row<any>(c, `SELECT * FROM orders WHERE id=$1 AND tenant_id=$2`, [id, t.id]);
       if (!o) throw errors.notFound('Order');
-      const lines = await rows<any>(c, `SELECT id, variant_id, name, qty, unit_price, total FROM order_lines WHERE order_id=$1 AND tenant_id=$2 ORDER BY created_at`, [id, t.id]);
-      const events = await rows<any>(c, `SELECT at, kind, from_status, to_status, note, actor_label FROM order_events WHERE order_id=$1 AND tenant_id=$2 ORDER BY at`, [id, t.id]);
+      const lines = await rows<any>(c, `SELECT id, variant_id, name, qty, unit_price, total FROM order_lines WHERE order_id=$1 AND tenant_id=$2 ORDER BY sort`, [id, t.id]);
+      const events = await rows<any>(c, `SELECT at, status, note, actor_label FROM order_events WHERE order_id=$1 AND tenant_id=$2 ORDER BY at`, [id, t.id]);
       return {
         id: o.id, code: o.code, status: o.status, type: o.type, branch_id: o.branch_id,
         customer_id: o.customer_id, customer_name: o.customer_name, customer_phone: o.customer_phone,
@@ -287,7 +308,7 @@ export async function publicApiRoutes(app: FastifyInstance) {
       const w = where.join(' AND ');
       const total = Number((await row<any>(c, `SELECT count(*)::int AS n FROM sales s WHERE ${w}`, args))!.n);
       args.push(p.limit, p.offset);
-      const items = await rows<any>(c, `SELECT s.id, s.number, s.status, s.branch_id, s.register_id, s.customer_id,
+      const items = await rows<any>(c, `SELECT s.id, s.code AS number, s.status, s.branch_id, s.register_id, s.customer_id,
           s.total, s.tax_total, s.discount_total, ${cost ? 's.cost_total' : 'NULL::numeric AS cost_total'}, s.completed_at
         FROM sales s WHERE ${w} ORDER BY s.completed_at DESC NULLS LAST, s.id LIMIT $${args.length - 1} OFFSET $${args.length}`, args);
       return paged(items.map((r) => ({ ...r, total: money(r.total), tax_total: money(r.tax_total), discount_total: money(r.discount_total), cost_total: money(r.cost_total) })), total, p);
@@ -300,10 +321,10 @@ export async function publicApiRoutes(app: FastifyInstance) {
     return withTenant(t.id, async (c) => {
       const s = await row<any>(c, `SELECT * FROM sales WHERE id=$1 AND tenant_id=$2`, [id, t.id]);
       if (!s) throw errors.notFound('Sale');
-      const lines = await rows<any>(c, `SELECT id, variant_id, name, qty, unit_price, discount, total${cost ? ', unit_cost' : ''} FROM sale_lines WHERE sale_id=$1 AND tenant_id=$2 ORDER BY created_at`, [id, t.id]);
+      const lines = await rows<any>(c, `SELECT id, variant_id, name, qty, unit_price, discount_amount AS discount, total${cost ? ', unit_cost' : ''} FROM sale_lines WHERE sale_id=$1 AND tenant_id=$2 ORDER BY sort`, [id, t.id]);
       const payments = await rows<any>(c, `SELECT method, amount, at FROM sale_payments WHERE sale_id=$1 AND tenant_id=$2 ORDER BY at`, [id, t.id]);
       return {
-        id: s.id, number: s.number, status: s.status, branch_id: s.branch_id, register_id: s.register_id,
+        id: s.id, number: s.code, status: s.status, branch_id: s.branch_id, register_id: s.register_id,
         customer_id: s.customer_id, total: money(s.total), tax_total: money(s.tax_total), discount_total: money(s.discount_total),
         cost_total: cost ? money(s.cost_total) : null, completed_at: s.completed_at,
         lines: lines.map((l) => ({ ...l, qty: Number(l.qty), unit_price: money(l.unit_price), discount: money(l.discount), total: money(l.total), unit_cost: cost ? money(l.unit_cost) : undefined })),
@@ -334,3 +355,67 @@ async function write(req: FastifyRequest, reply: any, fn: (c: any) => Promise<{ 
     return out.body;
   });
 }
+
+
+/** What a program may change on a product. Everything optional; a variant or a unit is addressed by id. */
+const productPatch = z.object({
+  name: z.string().trim().min(1).max(160).optional(),
+  name_en: z.string().trim().max(160).nullish(),
+  description: z.string().trim().max(2000).nullish(),
+  sku: z.string().trim().max(40).nullish(),
+  category_id: z.string().uuid().nullish(),
+  brand_id: z.string().uuid().nullish(),
+  status: z.enum(['active', 'draft', 'archived']).optional(),
+  attributes: z.record(z.any()).optional(),
+  variants: z.array(z.object({
+    id: z.string().uuid().optional(),
+    name: z.string().trim().max(160).nullish(),
+    sku: z.string().trim().max(40).nullish(),
+    price: z.coerce.number().min(0).optional(),
+    cost: z.coerce.number().min(0).optional(),
+    wholesale_price: z.coerce.number().min(0).nullish(),
+    barcodes: z.array(z.string().trim().min(3).max(40)).max(10).optional(),
+    options: z.record(z.string()).optional(),
+  })).max(50).optional(),
+  units: z.array(z.object({
+    unit_id: z.string().uuid(),
+    factor: z.coerce.number().positive().optional(),
+    price: z.coerce.number().min(0).nullish(),
+    for_sale: z.boolean().optional(),
+    for_purchase: z.boolean().optional(),
+    barcode: z.string().trim().max(40).nullish(),
+  })).max(20).optional(),
+});
+type ProductPatch = z.infer<typeof productPatch>;
+
+/** The current product with only the named fields changed. Unmentioned variants and units survive untouched. */
+function mergeProduct(cur: any, patch: ProductPatch): ProductIn {
+  const variants = (cur.variants || []).map((v: any) => ({
+    id: v.id, name: v.name, options: v.options || {}, sku: v.sku, price: Number(v.price), cost: v.cost === null || v.cost === undefined ? undefined : Number(v.cost),
+    wholesale_price: v.wholesale_price === null || v.wholesale_price === undefined ? null : Number(v.wholesale_price), barcodes: v.barcodes || [], is_default: !!v.is_default,
+  }));
+  for (const pv of patch.variants || []) {
+    const hit = pv.id ? variants.find((v: any) => v.id === pv.id) : null;
+    if (pv.id && !hit) throw errors.notFound('Variant');
+    if (hit) Object.assign(hit, Object.fromEntries(Object.entries(pv).filter(([k, val]) => k !== 'id' && val !== undefined)));
+    else variants.push({ name: pv.name ?? null, options: pv.options || {}, sku: pv.sku ?? null, price: pv.price ?? 0, cost: pv.cost, wholesale_price: pv.wholesale_price ?? null, barcodes: pv.barcodes || [], is_default: false });
+  }
+  const units = (cur.units || []).map((u: any) => ({ unit_id: u.unit_id, factor: Number(u.factor), price: u.price === null || u.price === undefined ? null : Number(u.price), for_sale: !!u.for_sale, for_purchase: !!u.for_purchase, barcode: u.barcode ?? null }));
+  for (const pu of patch.units || []) {
+    const hit = units.find((u: any) => u.unit_id === pu.unit_id);
+    if (hit) Object.assign(hit, Object.fromEntries(Object.entries(pu).filter(([k, val]) => k !== 'unit_id' && val !== undefined)));
+    else units.push({ unit_id: pu.unit_id, factor: pu.factor ?? 1, price: pu.price ?? null, for_sale: pu.for_sale ?? true, for_purchase: pu.for_purchase ?? true, barcode: pu.barcode ?? null });
+  }
+  const top: Record<string, any> = {};
+  for (const k of ['name', 'name_en', 'description', 'sku', 'category_id', 'brand_id', 'status', 'attributes'] as const) if ((patch as any)[k] !== undefined) top[k] = (patch as any)[k];
+  return {
+    kind: cur.kind, name: cur.name, name_en: cur.name_en, description: cur.description, sku: cur.sku, category_id: cur.category_id, brand_id: cur.brand_id,
+    base_unit_id: cur.base_unit_id, tax_rate_id: cur.tax_rate_id, track_inventory: !!cur.track_inventory, sold_by_weight: !!cur.sold_by_weight, scale_plu: cur.scale_plu,
+    track_expiry: !!cur.track_expiry, serial_kind: cur.serial_kind || 'none', warranty_months: cur.warranty_months, duration_minutes: cur.duration_minutes, status: cur.status,
+    attributes: cur.attributes || {}, variant_options: cur.variant_options || [],
+    ...top, variants, units,
+  } as ProductIn;
+}
+
+/** The merge, reachable by a test without an HTTP request. Production never calls this name. */
+export const mergeProductForTests = mergeProduct;

@@ -163,3 +163,43 @@ test('one store cannot see another store keys', { skip }, async () => {
   const seen = await db!.withTenant(other.tenant.id, (c) => db!.rows<any>(c, `SELECT id FROM api_keys`));
   assert.equal(seen.length, 0, 'RLS, not a WHERE clause we remembered to write');
 });
+
+test('updating a product through the API is a merge: an unmentioned variant or unit survives', { skip }, async () => {
+  const cat = require('../src/modules/catalog/service') as typeof import('../src/modules/catalog/service');
+  const piece = (await db!.pone<any>(`SELECT id FROM units WHERE code='piece' AND tenant_id=$1`, [tenantId]))!.id;
+  const carton = (await db!.pone<any>(`SELECT id FROM units WHERE code='carton' AND tenant_id=$1`, [tenantId]))?.id
+    || (await db!.pone<any>(`INSERT INTO units(tenant_id, code, name, symbol, kind) VALUES ($1,'carton','كرتونة','ctn','count') RETURNING id`, [tenantId]))!.id;
+  await db!.pq(`INSERT INTO tenant_modules(tenant_id, module, enabled) VALUES ($1,'variants',true) ON CONFLICT (tenant_id, module) DO UPDATE SET enabled=true`, [tenantId]);
+  const ctx = { tenantId, userId: ownerId, modules: new Set(['catalog', 'inventory', 'pos', 'variants']), canPrice: true, canCost: true, settings: {}, actor: { type: 'user' as const, id: ownerId, label: 'owner' } };
+  const id = await db!.withTenant(tenantId, (c) => cat.writeProduct(c, ctx as any, {
+    kind: 'product', name: 'زيت', base_unit_id: piece, track_inventory: true, sold_by_weight: false, track_expiry: false, serial_kind: 'none', status: 'active',
+    variant_options: [{ name: 'الحجم', values: ['1ل', '2ل'] }],
+    variants: [{ name: '1ل', options: { 'الحجم': '1ل' }, price: 60, cost: 40 }, { name: '2ل', options: { 'الحجم': '2ل' }, price: 110, cost: 80 }],
+    units: [{ unit_id: carton, factor: 12, price: 650 }],
+  } as any));
+  const before = await db!.withTenant(tenantId, (c) => cat.productView(c, tenantId, id, true));
+  assert.equal(before.variants.length, 2); assert.equal(before.units.length, 1);
+  const two = before.variants.find((v: any) => v.name === '2ل');
+
+  // the merge helper is what the route calls; it is exercised here without HTTP
+  const routes = require('../src/modules/publicapi/routes') as any;
+  const merged = routes.mergeProductForTests(before, { name: 'زيت عباد الشمس', variants: [{ id: two.id, price: 120 }] });
+  await db!.withTenant(tenantId, (c) => cat.writeProduct(c, ctx as any, merged, id));
+  const after = await db!.withTenant(tenantId, (c) => cat.productView(c, tenantId, id, true));
+  assert.equal(after.name, 'زيت عباد الشمس');
+  assert.equal(after.variants.length, 2, 'the variant the caller did not mention is still there — the staff route would have archived it');
+  assert.equal(Number(after.variants.find((v: any) => v.name === '2ل').price), 120);
+  assert.equal(Number(after.variants.find((v: any) => v.name === '1ل').price), 60, 'and untouched');
+  assert.equal(after.units.length, 1, 'the carton survived too');
+});
+
+test('the order and sale detail queries run against the real schema (the columns a typo would invent)', { skip }, async () => {
+  // no rows are needed: an unknown column fails at parse time, an empty result does not
+  await db!.withTenant(tenantId, async (c) => {
+    await db!.rows<any>(c, `SELECT id, variant_id, name, qty, unit_price, total FROM order_lines WHERE order_id=$1 AND tenant_id=$2 ORDER BY sort`, ['00000000-0000-0000-0000-000000000000', tenantId]);
+    await db!.rows<any>(c, `SELECT at, status, note, actor_label FROM order_events WHERE order_id=$1 AND tenant_id=$2 ORDER BY at`, ['00000000-0000-0000-0000-000000000000', tenantId]);
+    await db!.rows<any>(c, `SELECT id, variant_id, name, qty, unit_price, discount_amount AS discount, total, unit_cost FROM sale_lines WHERE sale_id=$1 AND tenant_id=$2 ORDER BY sort`, ['00000000-0000-0000-0000-000000000000', tenantId]);
+    await db!.rows<any>(c, `SELECT method, amount, at FROM sale_payments WHERE sale_id=$1 AND tenant_id=$2 ORDER BY at`, ['00000000-0000-0000-0000-000000000000', tenantId]);
+    await db!.rows<any>(c, `SELECT s.id, s.code AS number, s.status, s.branch_id, s.register_id, s.customer_id, s.total, s.tax_total, s.discount_total, s.cost_total, s.completed_at FROM sales s WHERE s.tenant_id=$1 LIMIT 1`, [tenantId]);
+  });
+});

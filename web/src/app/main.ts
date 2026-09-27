@@ -23,6 +23,7 @@ const routes = [
   { path: '/api-keys', component: () => import('./views/ApiKeys.vue') },
   { path: '/webhooks', component: () => import('./views/Webhooks.vue') },
   { path: '/payments', component: () => import('./views/Payments.vue') },
+  { path: '/einvoice', component: () => import('./views/Einvoice.vue') },
   { path: '/audit', component: () => import('./views/Audit.vue') },
   { path: '/products', component: () => import('./views/Products.vue') },
   { path: '/products/new', component: () => import('./views/ProductEdit.vue') },

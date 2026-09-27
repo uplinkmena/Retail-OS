@@ -2,6 +2,7 @@ import { PoolClient } from 'pg';
 import { attempt, row, rows } from '../../platform/db';
 import { money, moneyOrBlank, notify, qty as qtyText, queueMessage, queueToOwners, storeInfo, whenText } from './service';
 import { emitEvent } from '../webhooks/service';
+import { enqueueReceipt } from '../einvoice/service';
 
 /**
  * Where the rest of the system tells the messaging module that something happened.
@@ -49,6 +50,7 @@ export async function saleVars(c: PoolClient, tenantId: string, sale: any, timez
 
 /** The customer's copy of the receipt, and the account line when part of it went on the book. */
 export async function onSaleCompleted(c: PoolClient, tenantId: string, sale: any, cashier: string): Promise<void> {
+  if (sale?.id) await attempt(c, (cc) => enqueueReceipt(cc, tenantId, sale.id));
   await attempt(c, (cc) => emitEvent(cc, tenantId, {
     topic: 'sale.completed', subject: { type: 'sale', id: sale?.id, label: sale?.code }, branchId: sale?.branch_id,
     payload: { id: sale?.id, code: sale?.code, branch_id: sale?.branch_id, register_id: sale?.register_id, customer_id: sale?.customer_id ?? null, total: Number(sale?.total ?? 0), completed_at: sale?.completed_at ?? null },
@@ -77,6 +79,7 @@ export async function onSaleCompleted(c: PoolClient, tenantId: string, sale: any
 
 /** The customer's copy of a return. */
 export async function onSaleReturned(c: PoolClient, tenantId: string, ret: any, originalCode: string): Promise<void> {
+  if (ret?.id) await attempt(c, (cc) => enqueueReceipt(cc, tenantId, ret.id));
   await attempt(c, (cc) => emitEvent(cc, tenantId, {
     topic: 'sale.returned', subject: { type: 'sale', id: ret?.id, label: ret?.code }, branchId: ret?.branch_id,
     payload: { id: ret?.id, code: ret?.code, original_code: originalCode, branch_id: ret?.branch_id, total: Number(ret?.total ?? 0) },

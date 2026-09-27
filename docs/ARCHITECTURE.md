@@ -186,5 +186,11 @@ Uploads are decoded and re-encoded to WebP by sharp (validates the file, strips 
 - **The first provider is a person.** With no gateway, the customer transfers to an account the shop wrote down, types the reference, attaches the receipt, and somebody holding `payment.confirm` checks the bank. That person is the whole security model, on purpose. A gateway is a second `provider` on the same row later, not a second concept.
 - **One open request per thing**, frozen instructions on the row, an expiry the shop chooses, a rejected request that can be corrected rather than duplicated, and an append-only event trail.
 
+## The tax authority's copy (M14)
+- **A receipt is built from the sale's own lines and frozen.** ETA hashes bytes, so the exact text that was hashed is stored (`payload`) beside the jsonb a screen reads — jsonb reorders keys and would make a resubmission a different document. The uuid is SHA-256 of ETA's canonical serialisation with the uuid blank, and `previousUUID` chains to the branch's last accepted receipt.
+- **What we do not know, we do not invent.** A product with no GS1/EGS code makes the document `skipped`, with the product named; the sale itself is never touched — the tax system must never be the thing that stops a shop selling.
+- **Two providers behind one seam.** `sandbox` accepts everything and mints a fake long id, so the whole flow is watchable before credentials exist; `eta` speaks the real API and is chosen only when sealed credentials are present. Everything downstream is identical.
+- **Updating a product through the public API is a merge**, because the store's own update archives what the payload leaves out.
+
 ## Integrations
 UPLINK Control Center already reserves slug `retail-os`, `https://retail.uplink` and `http://retail-os:3000/health`; licensing/SSO wiring is M12.
