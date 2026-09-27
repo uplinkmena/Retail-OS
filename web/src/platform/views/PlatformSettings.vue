@@ -84,6 +84,17 @@
               <UiField :label="$t('المجلد')" v-slot="x"><UiInput :id="x.id" v-model="b.settings.remote.dir" mono dir="ltr" /></UiField>
               <UiField :label="$t('يحتفظ بكام نسخة هناك')" v-slot="x"><UiInput :id="x.id" v-model.number="b.settings.remote.keep" type="number" min="0" /></UiField>
             </div>
+            <UiField :label="$t('شهادة CA (لو السيرفر بشهادة من عندك)')"
+                     :hint="$t('سيبها فاضية لو السيرفر بشهادة عادية من الإنترنت. الصق هنا محتوى ملف الـ CA كامل — النظام هيتأكد من السيرفر بيها بدل ما يبطّل يتأكد.')" v-slot="x">
+              <UiTextarea :id="x.id" v-model="b.settings.remote.ca_cert" mono :rows="4" placeholder="-----BEGIN CERTIFICATE-----" />
+            </UiField>
+            <div class="row" style="gap:8px;align-items:center">
+              <UiButton size="sm" variant="ghost" :loading="testing" @click="testRemote">{{ $t('جرّب الاتصال') }}</UiButton>
+              <span v-if="testResult" class="caption" :class="testResult.ok ? 't-ok' : 't-bad'">
+                {{ testResult.ok ? $t('السيرفر رد وقبل الدخول ✅') : (testResult.error_ar || testResult.error) }}
+              </span>
+              <span v-else class="caption t-3">{{ $t('احفظ الأول، وبعدين جرّب.') }}</span>
+            </div>
           </template>
         </div>
 
@@ -138,12 +149,13 @@
 </template>
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { UiAlert, UiBadge, UiButton, UiEmpty, UiField, UiInput, UiSelect, UiSkeleton, UiSwitch, UiTable, fmtDate, toast } from '../../ui';
+import { UiAlert, UiBadge, UiButton, UiEmpty, UiField, UiInput, UiSelect, UiSkeleton, UiSwitch, UiTable, UiTextarea, fmtDate, toast } from '../../ui';
 import { api, errText } from '../../api';
 import { t } from '../../i18n';
 
 const data = ref<any>(null); const url = ref(''); const busy = ref(false);
-const b = ref<any>(null); const savingBackup = ref(false); const running = ref(false); const verifying = ref('');
+const b = ref<any>(null); const savingBackup = ref(false);
+const testing = ref(false); const testResult = ref<any>(null); const running = ref(false); const verifying = ref('');
 const remotePassword = ref(''); const passphrase = ref('');
 const TRIGGER: Record<string, string> = { schedule: t('تلقائية'), manual: t('بإيدك'), deploy: t('قبل تحديث') };
 const WHERE: Record<string, string> = { local: t('الجهاز'), removable: t('فلاشة'), webdav: t('برّه') };
@@ -193,7 +205,7 @@ async function saveBackup() {
       removable: { enabled: s2.removable.enabled, marker: s2.removable.marker, roots: s2.removable.roots, keep: Number(s2.removable.keep) || 0 },
       remote: {
         kind: s2.remote.kind, url: s2.remote.url, user: s2.remote.user, dir: s2.remote.dir,
-        keep: Number(s2.remote.keep) || 0,
+        keep: Number(s2.remote.keep) || 0, ca_cert: s2.remote.ca_cert || '',
         // an empty box means "leave the one you have"; clearing it on purpose is a separate, explicit act
         password: remotePassword.value ? remotePassword.value : null,
       },
@@ -204,6 +216,11 @@ async function saveBackup() {
     toast.success(t('اتحفظ'));
     await loadBackups();
   } catch (e) { toast.error(errText(e)); } finally { savingBackup.value = false; }
+}
+async function testRemote() {
+  testing.value = true; testResult.value = null;
+  try { testResult.value = await api.post('/api/v1/platform/backups/test', {}); }
+  catch (e) { testResult.value = { ok: false, error: errText(e) }; } finally { testing.value = false; }
 }
 async function runNow() {
   running.value = true;

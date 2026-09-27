@@ -2,6 +2,7 @@ import { createHash, randomBytes, createCipheriv, createDecipheriv, scryptSync }
 import { spawn } from 'child_process';
 import fs from 'fs';
 import path from 'path';
+import os from 'os';
 import { pipeline } from 'stream/promises';
 import { pone, pq } from './db';
 import { platformAudit } from './audit';
@@ -36,7 +37,7 @@ export type BackupSettings = {
   local_dir: string;
   keep_local: number;          // 0 = keep everything; nothing is ever deleted without this being set
   removable: { enabled: boolean; marker: string; roots: string[]; keep: number };
-  remote: { kind: 'none' | 'webdav'; url: string; user: string; password: string; dir: string; keep: number };
+  remote: { kind: 'none' | 'webdav'; url: string; user: string; password: string; dir: string; keep: number; ca_cert: string };
   encrypt: boolean;
   passphrase: string;          // never returned by any route; only its presence is
 };
@@ -47,7 +48,7 @@ export const DEFAULT_BACKUP: BackupSettings = {
   local_dir: '/data/backups',
   keep_local: 0,
   removable: { enabled: false, marker: 'UPLINK-BACKUP.txt', roots: ['/media', '/run/media', '/mnt'], keep: 0 },
-  remote: { kind: 'none', url: '', user: '', password: '', dir: 'UPLINK-Retail-OS', keep: 0 },
+  remote: { kind: 'none', url: '', user: '', password: '', dir: 'UPLINK-Retail-OS', keep: 0, ca_cert: '' },
   encrypt: false,
   passphrase: '',
 };
@@ -85,6 +86,7 @@ export function backupSettings(raw: any): BackupSettings {
       password: m.password || '',
       dir: (m.dir || DEFAULT_BACKUP.remote.dir).replace(/^\/+|\/+$/g, ''),
       keep: Math.max(0, Number(m.keep) || 0),
+      ca_cert: (m.ca_cert || '').trim(),
     },
     encrypt: !!s.encrypt,
     passphrase: s.passphrase || '',
@@ -182,20 +184,62 @@ export function findRemovable(s: BackupSettings): string | null {
   return null;
 }
 
+/**
+ * A shop that runs its own Nextcloud almost always signed its certificate itself, and curl is right to
+ * refuse it — an upload that silently stops checking who it is talking to is worse than one that fails.
+ * So the answer is to hand curl the certificate that *did* sign it. The file lives only as long as the
+ * command does, and it is a public certificate, not a secret.
+ */
+function caArgs(s: BackupSettings): { args: string[]; done: () => void } {
+  const pem = s.remote.ca_cert;
+  if (!pem) return { args: [], done: () => { /* nothing was written */ } };
+  const f = path.join(os.tmpdir(), `ros-ca-${randomBytes(6).toString('hex')}.pem`);
+  fs.writeFileSync(f, pem.endsWith('\n') ? pem : `${pem}\n`, { mode: 0o600 });
+  return { args: ['--cacert', f], done: () => { try { fs.unlinkSync(f); } catch { /* already gone */ } } };
+}
+
 async function putWebdav(s: BackupSettings, file: string, name: string): Promise<string> {
   const base = `${s.remote.url}/${s.remote.dir}`.replace(/\/+$/, '');
-  // the folder may not exist yet; MKCOL on an existing one answers 405, which is not a failure
-  await run('curl', ['-sS', '--fail-with-body', '--connect-timeout', '10', '--max-time', '60', '-X', 'MKCOL', base, '--config', '-'], { stdin: `user = "${s.remote.user}:${s.remote.password}"\n` });
-  const url = `${base}/${name}`;
-  const r = await run('curl', ['-sS', '--fail-with-body', '--connect-timeout', '10', '--max-time', '1800', '-T', file, url, '--config', '-'], { stdin: `user = "${s.remote.user}:${s.remote.password}"\n` });
-  if (r.code !== 0) throw new Error(`the server refused the upload: ${(r.err || r.out).slice(0, 200)}`);
-  return url;
+  const ca = caArgs(s);
+  try {
+    // the folder may not exist yet; MKCOL on an existing one answers 405, which is not a failure
+    await run('curl', ['-sS', '--fail-with-body', '--connect-timeout', '10', '--max-time', '60', ...ca.args, '-X', 'MKCOL', base, '--config', '-'], { stdin: `user = "${s.remote.user}:${s.remote.password}"\n` });
+    const url = `${base}/${name}`;
+    const r = await run('curl', ['-sS', '--fail-with-body', '--connect-timeout', '10', '--max-time', '1800', ...ca.args, '-T', file, url, '--config', '-'], { stdin: `user = "${s.remote.user}:${s.remote.password}"\n` });
+    if (r.code !== 0) throw new Error(`the server refused the upload: ${(r.err || r.out).slice(0, 200)}`);
+    return url;
+  } finally { ca.done(); }
 }
 
 async function listWebdav(s: BackupSettings): Promise<string[]> {
   const base = `${s.remote.url}/${s.remote.dir}`.replace(/\/+$/, '');
-  const r = await run('curl', ['-sS', '--connect-timeout', '10', '--max-time', '60', '-X', 'PROPFIND', '-H', 'Depth: 1', base, '--config', '-'], { stdin: `user = "${s.remote.user}:${s.remote.password}"\n` });
-  return [...r.out.matchAll(/<d:href>([^<]*retail-os-[^<]+)<\/d:href>/gi)].map((m) => decodeURIComponent(m[1]));
+  const ca = caArgs(s);
+  try {
+    const r = await run('curl', ['-sS', '--connect-timeout', '10', '--max-time', '60', ...ca.args, '-X', 'PROPFIND', '-H', 'Depth: 1', base, '--config', '-'], { stdin: `user = "${s.remote.user}:${s.remote.password}"\n` });
+    return [...r.out.matchAll(/<d:href>([^<]*retail-os-[^<]+)<\/d:href>/gi)].map((m) => decodeURIComponent(m[1]));
+  } finally { ca.done(); }
+}
+
+/**
+ * Knock on the door before trusting it with anything. A WebDAV server that is happy answers 207; 401 means
+ * the name or the app password is wrong; a curl exit of 60 means the certificate could not be verified, which
+ * is a different problem with a different fix, and saying so saves an hour of guessing.
+ */
+export async function testWebdav(s: BackupSettings): Promise<{ ok: boolean; status?: number; error?: string; error_ar?: string }> {
+  if (s.remote.kind !== 'webdav' || !s.remote.url) return { ok: false, error: 'No WebDAV address is set', error_ar: 'مفيش عنوان WebDAV متكتب' };
+  if (!s.remote.password) return { ok: false, error: 'No app password is saved', error_ar: 'مفيش كلمة مرور محفوظة — اكتبها واحفظ الأول' };
+  const ca = caArgs(s);
+  try {
+    const r = await run('curl', ['-sS', '-o', '/dev/null', '-w', '%{http_code}', '--connect-timeout', '10', '--max-time', '30', ...ca.args,
+      '-X', 'PROPFIND', '-H', 'Depth: 0', s.remote.url, '--config', '-'], { stdin: `user = "${s.remote.user}:${s.remote.password}"\n` });
+    const status = Number(r.out.trim()) || 0;
+    if (r.code === 60) return { ok: false, error: 'The certificate could not be verified', error_ar: 'الشهادة مش موثوقة — لو السيرفر بتاعك بشهادة من عندك، الصق شهادة الـ CA تحت' };
+    if (r.code !== 0) return { ok: false, status, error: (r.err || 'curl failed').slice(0, 200), error_ar: 'مافيش وصول للسيرفر — اتأكد من العنوان' };
+    if (status === 401) return { ok: false, status, error: 'The server refused the credentials', error_ar: 'الاسم أو كلمة مرور التطبيق غلط' };
+    if (status === 404) return { ok: false, status, error: 'That address is not a WebDAV folder', error_ar: 'العنوان ده مش مجلد WebDAV — راجع آخر جزء فيه (اسم المستخدم)' };
+    if (status >= 200 && status < 300) return { ok: true, status };
+    return { ok: false, status, error: `The server answered ${status}`, error_ar: `السيرفر رد بـ ${status}` };
+  } finally { ca.done(); }
 }
 
 /** Keeps the newest `keep` files and removes the rest. Zero means keep everything, and that is the default. */
@@ -317,7 +361,8 @@ export async function runBackup(opts: { trigger?: 'schedule' | 'manual' | 'deplo
           const there = (await listWebdav(s)).sort().reverse();
           for (const href of there.slice(s.remote.keep)) {
             const one = `${s.remote.url.replace(/\/remote\.php.*$/, '')}${href}`;
-            const r = await run('curl', ['-sS', '--connect-timeout', '10', '--max-time', '60', '-X', 'DELETE', one, '--config', '-'], { stdin: `user = "${s.remote.user}:${s.remote.password}"\n` });
+            const dca = caArgs(s);
+            const r = await run('curl', ['-sS', '--connect-timeout', '10', '--max-time', '60', ...dca.args, '-X', 'DELETE', one, '--config', '-'], { stdin: `user = "${s.remote.user}:${s.remote.password}"\n` }).finally(() => dca.done());
             if (r.code === 0) pruned++;
           }
         }

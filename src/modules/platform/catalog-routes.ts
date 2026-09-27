@@ -10,7 +10,7 @@ import { approveContribution } from '../catalog/service';
 import { fallbackUrl, publicUrl, setPublicUrl } from '../../platform/public-url';
 import fs from 'fs';
 import path from 'path';
-import { backupSettings, findRemovable, publicBackupSettings, runBackup, safeDir, verifyBackup } from '../../platform/backup';
+import { backupSettings, findRemovable, publicBackupSettings, runBackup, safeDir, testWebdav, verifyBackup } from '../../platform/backup';
 
 /** UPLINK review of the shared barcode catalogue (name + photo only; stores never see who contributed). */
 export async function platformCatalogRoutes(p: FastifyInstance) {
@@ -126,6 +126,8 @@ export async function platformCatalogRoutes(p: FastifyInstance) {
         /** Absent means "keep the one you have"; an empty string means "forget it". */
         password: z.string().max(300).nullish(),
         dir: z.string().trim().max(120), keep: z.coerce.number().int().min(0).max(3650),
+        /** A certificate is public, so it round-trips like any other field — it is not a secret to hide. */
+        ca_cert: z.string().trim().max(20000).nullish(),
       }),
       encrypt: z.boolean(),
       passphrase: z.string().max(200).nullish(),
@@ -134,7 +136,11 @@ export async function platformCatalogRoutes(p: FastifyInstance) {
     const cur = backupSettings((await pone<any>(`SELECT value FROM platform_settings WHERE key='backup'`))?.value);
     const next = backupSettings({
       ...b,
-      remote: { ...b.remote, password: b.remote.password == null ? cur.remote.password : b.remote.password },
+      remote: {
+        ...b.remote,
+        password: b.remote.password == null ? cur.remote.password : b.remote.password,
+        ca_cert: b.remote.ca_cert == null ? cur.remote.ca_cert : b.remote.ca_cert,
+      },
       passphrase: b.passphrase == null ? cur.passphrase : b.passphrase,
     });
     if (next.encrypt && !next.passphrase) throw errors.validation('A passphrase is needed to encrypt', 'التشفير محتاج كلمة سرية — ومن غيرها مفيش استرجاع، فاحفظها في مكان أمان');
@@ -145,6 +151,15 @@ export async function platformCatalogRoutes(p: FastifyInstance) {
       after: { enabled: next.enabled, at: next.at, local_dir: next.local_dir, keep_local: next.keep_local, removable: next.removable.enabled, remote: next.remote.kind, encrypted: next.encrypt },
     });
     return { settings: publicBackupSettings(next) };
+  });
+
+  /**
+   * Knocks on the other server's door with what is saved, so a wrong address or a mistyped app password is
+   * found the moment it is typed rather than at three in the morning when nobody is watching.
+   */
+  p.post('/backups/test', { preHandler: platformRole('owner', 'admin') }, async () => {
+    const s = backupSettings((await pone<any>(`SELECT value FROM platform_settings WHERE key='backup'`))?.value);
+    return testWebdav(s);
   });
 
   /** Takes one now. It can take a while, so the row appears first and fills in as it goes. */

@@ -171,3 +171,24 @@ test('health carries enough for something outside to notice a backup that stoppe
   assert.equal(h.ok, true);
   assert.ok(h.age_hours !== null && h.age_hours >= 0);
 });
+
+test('the certificate of a server that signed its own is kept, and never confused with the password', { skip }, async () => {
+  const pem = '-----BEGIN CERTIFICATE-----\nMIIBkTCB+w\n-----END CERTIFICATE-----';
+  const s = bk!.backupSettings({ remote: { kind: 'webdav', url: 'https://cloud.example.com/remote.php/dav/files/x/', user: 'x', password: 'p', ca_cert: `  ${pem}  ` } });
+  assert.equal(s.remote.ca_cert, pem, 'it is stored trimmed and whole');
+  assert.equal(s.remote.url, 'https://cloud.example.com/remote.php/dav/files/x', 'the address loses its trailing slash');
+  const pub: any = bk!.publicBackupSettings(s);
+  assert.equal(pub.remote.password, undefined, 'the password never leaves the server');
+  assert.equal(pub.remote.has_password, true, 'only its presence does');
+  assert.equal(pub.remote.ca_cert, pem, 'but a certificate is public, so the screen may show it back');
+});
+
+test('the connection test says which of the two things is wrong before anything is uploaded', { skip }, async () => {
+  const none = await bk!.testWebdav(bk!.backupSettings({ remote: { kind: 'none' } }));
+  assert.equal(none.ok, false);
+  assert.match(none.error!, /No WebDAV address/);
+
+  const noPass = await bk!.testWebdav(bk!.backupSettings({ remote: { kind: 'webdav', url: 'https://cloud.example.com/dav', user: 'x' } }));
+  assert.equal(noPass.ok, false);
+  assert.match(noPass.error!, /app password/, 'a missing password is named as such, not reported as a network failure');
+});
