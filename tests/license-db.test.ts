@@ -123,6 +123,17 @@ test('a licence that names its features narrows what may be switched on', { skip
   assert.equal(await lic!.licenseAllowsModule('loyalty'), true, 'and a licence that names none narrows none');
 });
 
+test('a copy that was given a key and no licence sells, and does not grow', { skip }, async () => {
+  lic!.forgetLicense();
+  await lic!.clearLicense(null);
+  const s = await lic!.licenseState();
+  assert.equal(s.status, 'none');
+  assert.equal(s.unenforced, false, 'a build with a key is enforcing, licence or no licence');
+  assert.equal(s.blocked, true, 'otherwise a customer could simply never install one');
+  await assert.rejects(() => lic!.assertGrowthAllowed('branch'), /No licence is installed/);
+  await assert.rejects(() => lic!.assertGrowthAllowed('branch'), /Selling is unaffected/);
+});
+
 test('a build with no key of its own enforces nothing, and says that plainly', { skip }, async () => {
   const keep = process.env.LICENSE_PUBLIC_KEY;
   process.env.LICENSE_PUBLIC_KEY = '';

@@ -177,7 +177,11 @@ const NONE: LicenseState = {
 /** The current state, cached for a minute because permission checks ask for it on the way in. */
 export async function licenseState(): Promise<LicenseState> {
   if (cached && Date.now() - cached.at < TTL) return cached.state;
-  let state: LicenseState = { ...NONE, unenforced: !publicKeys().length };
+  // A build that was given a key and no licence is not an accident: it is a copy that has not been paid
+  // for yet. It still opens, still lets somebody in to paste a licence, and still sells — it simply does
+  // not grow. A build with no key at all is our own, and enforces nothing.
+  const keyed = !!publicKeys().length;
+  let state: LicenseState = { ...NONE, unenforced: !keyed, blocked: keyed };
   try {
     const row = await pone<any>(`SELECT value FROM platform_settings WHERE key='license'`);
     const token = row?.value?.key;
@@ -368,8 +372,13 @@ export async function assertGrowthAllowed(what: Growth): Promise<void> {
   const s = await licenseState();
   if (s.unenforced) return;
   if (s.blocked) {
-    throw new ApiError(403, 'license_expired', `The licence has ended, so no new ${what} can be added. Selling is unaffected.`,
-      `الترخيص خلص، فمش هينفع تضيف ${AR[what]} جديد. البيع شغّال عادي.`);
+    if (s.status === 'none') {
+      throw new ApiError(403, 'license_missing', `No licence is installed, so no new ${what} can be added. Selling is unaffected.`,
+        `مفيش ترخيص متركّب، فمش هينفع تضيف ${AR[what]} جديد. ركّب المفتاح من «الترخيص». البيع شغّال عادي.`);
+    }
+    throw new ApiError(403, s.status === 'invalid' ? 'license_invalid' : 'license_expired',
+      `The licence is not valid, so no new ${what} can be added. Selling is unaffected.`,
+      `الترخيص مش شغّال، فمش هينفع تضيف ${AR[what]} جديد. البيع شغّال عادي.`);
   }
   const limit = Number(s.limits?.[LIMIT_OF[what]] || 0);
   if (!limit) return; // nothing written down means no ceiling

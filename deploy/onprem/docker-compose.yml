@@ -37,6 +37,10 @@ services:
       BOOTSTRAP_PLATFORM_PASSWORD: ${BOOTSTRAP_PLATFORM_PASSWORD}
       TZ: ${TZ:-Africa/Cairo}
       LOG_LEVEL: ${LOG_LEVEL:-info}
+      # the key a sold copy checks its licence against is compiled in; this is for testing and for the week
+      # a key is being rotated, when two of them have to be accepted at once (separate them with |||)
+      LICENSE_PUBLIC_KEY: ${LICENSE_PUBLIC_KEY:-}
+      LICENSOR_URL: ${LICENSOR_URL:-}
     ports:
       - "${PORT:-8080}:3000"
     volumes:
