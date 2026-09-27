@@ -187,7 +187,12 @@ export async function ccActivate(licenseKey: string, o: { label?: string | null;
     device_type: 'server',
     app_version: o.appVersion ?? VERSION,
     ...(o.label ? { label: o.label } : {}),
-  }, { idempotencyKey: `activate:${licenseKey.trim().slice(-8)}` });
+  });
+  // Deliberately NO Idempotency-Key. It would have to be constant to mean anything here, and a constant key
+  // makes the Control Center replay the FIRST activation's answer for 24 hours — handing back a token whose
+  // lease sequence is older than one this copy has already seen, which the verifier correctly refuses as
+  // `stale_token`. There is nothing to protect anyway: activation is idempotent at the far end, where the
+  // same machine presenting the same fingerprint is recognised and takes no second slot.
   await rememberInstallation(answer);
   return answer;
 }
