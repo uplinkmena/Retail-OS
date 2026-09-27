@@ -1,5 +1,6 @@
 import { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { config } from '../config';
+import { PoolClient } from 'pg';
 import { pone, row, rows, withTenant } from './db';
 import { errors } from './errors';
 import { Permission } from '../catalog/permissions';
@@ -18,21 +19,39 @@ export type PlatformAdmin = { id: string; email: string; name: string; role: str
 const STAFF_HOURS = 12;
 const PLATFORM_HOURS = 8;
 
+/**
+ * The store itself, as every door needs it. Factored out because there are two doors now — a person with a
+ * cookie and a program with a key — and a second copy of this query is a second answer to "what is this
+ * shop", which would drift the first time a column is added.
+ */
+export async function tenantCtxIn(c: PoolClient, tenantId: string): Promise<TenantCtx | null> {
+  const t = await row<any>(c, `SELECT id, code, slug, name, status, business_template, currency, timezone, locale, country, branding, settings FROM tenants WHERE id=$1`, [tenantId]);
+  if (!t) return null;
+  const mods = await rows<any>(c, `SELECT module FROM tenant_modules WHERE tenant_id=$1 AND enabled`, [tenantId]);
+  return {
+    id: t.id, code: t.code, slug: t.slug, name: t.name, status: t.status, template: t.business_template,
+    currency: t.currency, timezone: t.timezone, locale: t.locale, country: t.country,
+    branding: t.branding || {}, settings: t.settings || {}, modules: new Set(mods.map((m) => m.module)),
+  };
+}
+
+/** The same, for code that has no client of its own. */
+export const loadTenantCtx = (tenantId: string) => withTenant(tenantId, (c) => tenantCtxIn(c, tenantId));
+
 /** Loads the staff member and store behind a session. Everything comes fresh from the DB on every request. */
 export async function loadStaff(tenantId: string, userId: string, sv: number): Promise<{ staff: Staff; tenant: TenantCtx } | null> {
   return withTenant(tenantId, async (c) => {
-    const t = await row<any>(c, `SELECT id, code, slug, name, status, business_template, currency, timezone, locale, country, branding, settings FROM tenants WHERE id=$1`, [tenantId]);
-    if (!t) return null;
+    const tenant = await tenantCtxIn(c, tenantId);
+    if (!tenant) return null;
     const u = await row<any>(c, `SELECT id, username, name, is_owner, all_branches, must_change_password, status, session_version, preferences FROM users WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL`, [userId, tenantId]);
     if (!u || u.status !== 'active' || u.session_version !== sv) return null;
     const roleRows = await rows<any>(c, `SELECT r.id, r.code, r.name, r.permissions FROM user_roles ur JOIN roles r ON r.id=ur.role_id AND r.tenant_id=ur.tenant_id WHERE ur.user_id=$1 AND ur.tenant_id=$2`, [userId, tenantId]);
     const branchRows = await rows<any>(c, `SELECT branch_id FROM user_branches WHERE user_id=$1 AND tenant_id=$2`, [userId, tenantId]);
-    const mods = await rows<any>(c, `SELECT module FROM tenant_modules WHERE tenant_id=$1 AND enabled`, [tenantId]);
     const permissions = new Set<string>();
     for (const r of roleRows) for (const p of r.permissions || []) permissions.add(p);
     return {
       staff: { id: u.id, tenantId, username: u.username, name: u.name, isOwner: u.is_owner, allBranches: u.all_branches || u.is_owner, branchIds: branchRows.map((b) => b.branch_id), roles: roleRows.map((r) => ({ id: r.id, code: r.code, name: r.name })), permissions, mustChangePassword: u.must_change_password, preferences: u.preferences || {} },
-      tenant: { id: t.id, code: t.code, slug: t.slug, name: t.name, status: t.status, template: t.business_template, currency: t.currency, timezone: t.timezone, locale: t.locale, country: t.country, branding: t.branding || {}, settings: t.settings || {}, modules: new Set(mods.map((m) => m.module)) },
+      tenant,
     };
   });
 }

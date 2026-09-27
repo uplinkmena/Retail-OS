@@ -4,7 +4,7 @@ import { sha256 } from './crypto';
 import { canonical, ChainRow } from './audit-chain';
 export { snapshot, stableStringify } from './audit-chain';
 
-export type Actor = { type: 'user' | 'platform' | 'system' | 'customer'; id?: string | null; label: string; ip?: string | null; ua?: string | null; requestId?: string | null };
+export type Actor = { type: 'user' | 'platform' | 'system' | 'customer' | 'api'; id?: string | null; label: string; ip?: string | null; ua?: string | null; requestId?: string | null };
 export type AuditEntry = {
   tenantId: string;
   actor: Actor;

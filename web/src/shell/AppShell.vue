@@ -117,6 +117,9 @@ const groups = computed(() => [
     { to: '/stock/serials', label: t('السيريال و IMEI'), icon: 'hash', perm: 'inventory.view', mod: 'serials' },
     { to: '/stock/moves', label: t('دفتر الحركة'), icon: 'activity', perm: 'inventory.view', mod: 'inventory' },
   ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
+  { label: t('الربط البرمجي'), items: [
+    { to: '/api-keys', label: t('مفاتيح الـ API'), icon: 'hash', perm: 'api.view', mod: 'api_access' },
+  ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
   { label: t('الإدارة'), items: [
     { to: '/staff', label: t('الموظفون'), icon: 'users', perm: 'user.view' },
     { to: '/roles', label: t('الأدوار والصلاحيات'), icon: 'shield', perm: 'role.view' },

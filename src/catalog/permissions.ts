@@ -19,6 +19,10 @@ export const PERMISSION_GROUPS = [
     ['role.view', 'عرض الأدوار', 'View roles'],
     ['role.manage', 'إنشاء وتعديل الأدوار والصلاحيات', 'Create and edit roles'],
   ] },
+  { key: 'integrations', ar: 'الربط البرمجي', en: 'Integrations', perms: [
+    ['api.view', 'عرض مفاتيح الربط والـ webhooks', 'View API keys and webhooks'],
+    ['api.manage', 'إنشاء وإلغاء مفاتيح الربط والـ webhooks', 'Create and revoke API keys and webhooks'],
+  ] },
   { key: 'audit', ar: 'سجل التدقيق', en: 'Audit log', perms: [
     ['audit.view', 'عرض سجل التدقيق', 'View audit log'],
     ['audit.export', 'تصدير سجل التدقيق', 'Export audit log'],
@@ -114,7 +118,7 @@ const only = (...keys: string[]) => ALL.filter((p) => keys.some((k) => p === k |
 /** Default roles a template can seed into a new store. Owners can edit every role except `owner`. */
 export const ROLE_PRESETS: Record<string, { ar: string; en: string; perms: Permission[] }> = {
   owner: { ar: 'المالك', en: 'Owner', perms: ALL },
-  manager: { ar: 'مدير', en: 'Manager', perms: without(['modules.manage', 'role.manage', 'audit.export']) },
+  manager: { ar: 'مدير', en: 'Manager', perms: without(['modules.manage', 'role.manage', 'audit.export', 'api.manage']) },
   branch_manager: { ar: 'مدير فرع', en: 'Branch manager', perms: only('settings.view', 'branch.view', 'user.view', 'user.password', 'role.view', 'audit.view', 'product.', 'media.manage', 'inventory.', 'pos.', 'cash.', 'customer.view', 'customer.manage', 'customer.credit', 'review.moderate', 'request.manage', 'order.', 'delivery.assign', 'supplier.view', 'purchase.request', 'appointment.', 'repair.', 'warranty.manage', 'trade_in.manage', 'membership.manage', 'report.view', 'alert.view', 'approval.decide') },
   cashier: { ar: 'كاشير', en: 'Cashier', perms: only('product.view', 'media.manage', 'inventory.view', 'pos.sell', 'pos.discount', 'pos.reprint', 'cash.shift', 'customer.view', 'customer.manage', 'order.view', 'order.manage', 'appointment.view') },
   sales: { ar: 'مبيعات', en: 'Sales', perms: only('product.view', 'media.manage', 'inventory.view', 'pos.sell', 'pos.discount', 'customer.view', 'customer.manage', 'order.view', 'order.manage', 'appointment.view', 'appointment.manage') },

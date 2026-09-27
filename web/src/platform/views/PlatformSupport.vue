@@ -85,7 +85,7 @@ const cols = [
 function stateOf(row: any) {
   if (row.ended_at) return { tone: 'neutral', label: t('اتقفلت') };
   if (new Date(row.expires_at) <= new Date()) return { tone: 'neutral', label: t('انتهت') };
-  return { tone: row.used_at ? 'warn' : 'success', label: row.used_at ? t('مفتوحة ومستخدمة') : t('مفتوحة') };
+  return { tone: row.used_at ? 'warning' : 'success', label: row.used_at ? t('مفتوحة ومستخدمة') : t('مفتوحة') };
 }
 
 async function load() {

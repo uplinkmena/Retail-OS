@@ -35,7 +35,7 @@
             <template #cell-used="{ row }"><span class="num">{{ row.used }}</span></template>
             <template #cell-cap="{ row }"><span class="num">{{ row.cap || $t('من غير حد') }}</span></template>
             <template #cell-state="{ row }">
-              <UiBadge :tone="row.cap && row.used >= row.cap ? 'danger' : row.cap && row.used >= row.cap - 1 ? 'warn' : 'neutral'" dot>
+              <UiBadge :tone="row.cap && row.used >= row.cap ? 'danger' : row.cap && row.used >= row.cap - 1 ? 'warning' : 'neutral'" dot>
                 {{ row.cap ? (row.used >= row.cap ? $t('وصل الحد') : $t('فاضل {0}', [row.cap - row.used])) : $t('مفتوح') }}
               </UiBadge>
             </template>
@@ -127,7 +127,7 @@
           <UiEmpty v-if="!d.events.length" :title="$t('لسه مافيش حاجة')" />
           <UiTable v-else :columns="eventCols" :rows="d.events" row-key="at">
             <template #cell-at="{ row }"><span class="sm">{{ fmtDate(row.at, true) }}</span></template>
-            <template #cell-event="{ row }"><UiBadge :tone="row.event === 'rejected' ? 'danger' : row.event === 'expired' ? 'warn' : 'neutral'">{{ EVENT[row.event] || row.event }}</UiBadge></template>
+            <template #cell-event="{ row }"><UiBadge :tone="row.event === 'rejected' ? 'danger' : row.event === 'expired' ? 'warning' : 'neutral'">{{ EVENT[row.event] || row.event }}</UiBadge></template>
             <template #cell-detail="{ row }"><span class="caption t-3">{{ row.license_id || '' }}<template v-if="row.detail && row.detail.reason"> · {{ row.detail.reason }}</template></span></template>
           </UiTable>
         </div>
@@ -155,7 +155,7 @@ const MODE: Record<string, string> = {
   read_only: t('قراءة بس'), suspended: t('موقوف'), blocked: t('مرفوض'), unenforced: t('مش متحقق'),
 };
 const SOURCE: Record<string, string> = { key: t('مفتاح مكتوب'), 'control-center': t('مركز التحكم') };
-const modeTone = (m: string) => (m === 'full' ? 'success' : m === 'grace' || m === 'offline_grace' ? 'warn' : 'danger');
+const modeTone = (m: string) => (m === 'full' ? 'success' : m === 'grace' || m === 'offline_grace' ? 'warning' : 'danger');
 
 const limitCols = [
   { key: 'label', label: t('الحد') },
@@ -180,7 +180,7 @@ const targets = computed(() => [{ value: '', label: t('النسخة كلها') }
 const hasLease = computed(() => d.value?.state?.format === 'ulc1');
 const tone = computed(() => {
   const m = d.value?.state?.mode;
-  return m === 'full' ? 'success' : m === 'grace' || m === 'offline_grace' ? 'warn' : m === 'unenforced' ? 'info' : 'danger';
+  return m === 'full' ? 'success' : m === 'grace' || m === 'offline_grace' ? 'warning' : m === 'unenforced' ? 'info' : 'danger';
 });
 const headline = computed(() => {
   const s = d.value?.state;

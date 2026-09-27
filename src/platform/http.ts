@@ -29,6 +29,9 @@ export const passwordSchema = z.string().min(8, 'at least 8 characters').max(128
 export function actorOf(req: FastifyRequest): Actor {
   const r = req as any;
   const base = { ip: req.ip, ua: req.headers['user-agent'] as string, requestId: req.id as string };
+  // first, because a key's guard sets req.staff too: the work is written under a person's name, but the
+  // log has to say a machine did it and which key it was
+  if (r.apiKey) return { type: 'api', id: r.apiKey.id, label: `api:${r.apiKey.name}`, ...base };
   if (r.staff) return { type: 'user', id: r.staff.id, label: r.staff.username, ...base };
   if (r.platformAdmin) return { type: 'platform', id: r.platformAdmin.id, label: `uplink:${r.platformAdmin.email}`, ...base };
   return { type: 'system', label: 'anonymous', ...base };

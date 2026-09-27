@@ -58,6 +58,8 @@ import { intelRoutes } from './modules/intel/routes';
 import { smartAlertTick } from './modules/intel/alerts';
 import { automationTick } from './modules/intel/automation';
 import { autoPurchaseTick } from './modules/intel/purchasing';
+import { publicApiRoutes } from './modules/publicapi/routes';
+import { apiKeyRoutes, apiSweepTick } from './modules/publicapi/admin-routes';
 
 async function main() {
   const app = Fastify({ logger: { level: config.logLevel }, trustProxy: true, bodyLimit: 512 * 1024, genReqId: (req) => (req.headers['x-request-id'] as string) || randomUUID() });
@@ -149,8 +151,11 @@ async function main() {
       await store.register(membershipRoutes);
       await store.register(financeRoutes);
       await store.register(intelRoutes);
+      await store.register(apiKeyRoutes);
     });
   }, { prefix: '/api/v1' });
+  // the machine door: its own version in the path, its own guard, and no cookie is read on it at all
+  await app.register(publicApiRoutes, { prefix: '/api/public/v1' });
   app.all('/api/*', async (_req, reply) => reply.code(404).send({ error: 'not_found', message: 'Unknown API route' }));
 
   // ---- web app (back office + platform console)
@@ -182,7 +187,7 @@ async function main() {
   // the only sender in the system, plus the jobs that run on a clock (receipts, the daily report, stock sweeps)
   startDispatcher(app.log, [pollReceiptsTick, dailyReportTick, stockSweepTick, backInStockTick,
     appointmentReminderTick, warrantyTick, membershipTick, installmentTick, recurringBasketTick, backupTick,
-    smartAlertTick, automationTick, autoPurchaseTick, licenseTick, supportTick, heartbeatTick].map((f) => async () => { await f(); }));
+    smartAlertTick, automationTick, autoPurchaseTick, licenseTick, supportTick, heartbeatTick, apiSweepTick].map((f) => async () => { await f(); }));
 
   await app.listen({ port: config.port, host: '0.0.0.0' });
   const stop = async () => { app.log.info('shutting down'); stopDispatcher(); await app.close(); await pool.end(); redis.disconnect(); process.exit(0); };

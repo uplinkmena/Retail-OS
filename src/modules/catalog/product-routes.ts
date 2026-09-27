@@ -16,7 +16,7 @@ const variantIn = z.object({
   sku: z.string().trim().max(40).nullish(), price: money, cost: money.nullish(), wholesale_price: money.nullish(),
   barcodes: z.array(z.string().trim().min(3).max(40)).max(10).optional(),
 });
-const productIn = z.object({
+export const productIn = z.object({
   kind: z.enum(['product', 'service']).default('product'),
   name: z.string().trim().min(1).max(160), name_en: z.string().trim().max(160).nullish(), description: z.string().trim().max(2000).nullish(),
   sku: z.string().trim().max(40).nullish(), category_id: z.string().uuid().nullish(), brand_id: z.string().uuid().nullish(),
