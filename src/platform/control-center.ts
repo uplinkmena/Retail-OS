@@ -215,31 +215,56 @@ export async function ccHeartbeat(payload: { status: string; license: any; count
   }
 }
 
+/** The beat may not be faster than this however eagerly the Control Center asks, nor slower than a day. */
+const MIN_BEAT = 300, MAX_BEAT = 24 * 3600, DEFAULT_BEAT = 20 * 3600;
+
 /**
- * Once a day: the version, whether the machine is well, what the licence says, and four counters. Nothing
- * from inside a shop's books, ever.
+ * The version, whether the machine is well, what the licence says, and four counters. Nothing from inside a
+ * shop's books, ever.
  *
- * The answer is where "there is a newer version" will arrive from when the Control Center starts sending
- * it — the field is read and kept now so the day it appears, the banner works and nothing here changes.
- * What is deliberately absent is anything that applies an update: moving a shop to a new version is a
- * person pressing `update.sh`, after a backup, with a way back. A system that updates itself overnight is
- * a system that can break a shop overnight.
+ * How often is the Control Center's call, not ours: it answers `heartbeat_seconds` and we keep to it, clamped
+ * so a misconfigured value can neither hammer it nor let a shop go a week without being heard from. Until it
+ * answers once, this stays on the old daily rhythm.
+ *
+ * The answer is also where instructions arrive. `relicense_now` means the licence this copy is holding no
+ * longer reflects what the Control Center decided — its installation was deactivated, its machine revoked —
+ * and waiting out our own lease clock would leave a till running on a licence that has been withdrawn. So we
+ * renew immediately, which replaces the token with one carrying the real verdict.
+ *
+ * What is deliberately absent is anything that applies an update: moving a shop to a new version is a person
+ * pressing `update.sh`, after a backup, with a way back. A system that updates itself overnight is a system
+ * that can break a shop overnight.
  */
 export async function heartbeatTick(): Promise<void> {
   if (!(await ccConfigured())) return;
   const last = await pone<any>(`SELECT value FROM platform_settings WHERE key='cc_heartbeat'`);
   const at = last?.value?.at ? new Date(last.value.at).getTime() : 0;
-  if (Date.now() - at < 20 * 3600 * 1000) return;
+  const every = Math.min(Math.max(Number(last?.value?.every) || DEFAULT_BEAT, MIN_BEAT), MAX_BEAT);
+  if (Date.now() - at < every * 1000) return;
 
   // imported here rather than at the top: the licence module imports this one, and a cycle at load time
   // is the kind of bug that only shows up in production
-  const { licenseHealth, installationCounts } = await import('./license');
+  const { licenseHealth, installationCounts, renewLease } = await import('./license');
   const [license, counts] = await Promise.all([licenseHealth().catch(() => null), installationCounts().catch(() => ({}))]);
   const r = await ccHeartbeat({ status: 'ok', license, counts });
+
+  const actions: string[] = Array.isArray(r.answer?.actions) ? r.answer.actions.map(String) : [];
+  let relicensed: string | null = null;
+  if (actions.includes('relicense_now')) {
+    // a failure here is not allowed to be the reason a shop stops selling: the licence it holds stays valid
+    // until its own lease runs out, and the next beat will ask again
+    try { relicensed = (await renewLease(null, null)).mode; }
+    catch (e: any) { relicensed = `failed: ${String(e?.message || e).slice(0, 80)}`; }
+  }
+
   const value = {
     at: new Date().toISOString(),
     sent: r.sent,
     ...(r.reason ? { reason: r.reason } : {}),
+    ...(r.answer?.heartbeat_seconds ? { every: Number(r.answer.heartbeat_seconds) } : {}),
+    ...(actions.length ? { actions } : {}),
+    ...(relicensed ? { relicensed } : {}),
+    ...(r.answer?.license?.state ? { license_state: String(r.answer.license.state).slice(0, 20) } : {}),
     ...(r.answer?.latest_version ? { latest_version: String(r.answer.latest_version).slice(0, 40) } : {}),
     ...(r.answer?.notes_url ? { notes_url: String(r.answer.notes_url).slice(0, 300) } : {}),
   };
