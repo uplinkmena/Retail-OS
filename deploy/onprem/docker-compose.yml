@@ -1,0 +1,78 @@
+# UPLINK Retail OS — a shop's own copy, on its own machine.
+#
+# Everything the shop needs is here and nothing else is: the app, its database, and redis. No proxy, no
+# cloud, no account with anybody. The machine can be a laptop behind the counter or a small server in the
+# back room; the till and the phones reach it over the shop's own network.
+#
+#   install.sh   sets it up the first time (and refuses to do it twice)
+#   update.sh    moves it to a newer version, taking a backup first and stepping back if it goes wrong
+#
+# The data lives in ./data next to this file — photos, backups, and the database itself — so "where is my
+# shop?" has one answer a person can point at, copy, or carry away.
+# One name for the whole thing, so the containers are retail-os-app-1, retail-os-db-1, retail-os-redis-1
+# and nothing collides with anything else the machine happens to be running.
+name: retail-os
+
+services:
+  app:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    image: uplink-retail-os:${ROS_VERSION:-local}
+    restart: unless-stopped
+    depends_on:
+      db: { condition: service_healthy }
+      redis: { condition: service_started }
+    environment:
+      PORT: "3000"
+      PUBLIC_URL: ${PUBLIC_URL}
+      DATABASE_URL: postgres://retail:${DB_PASSWORD}@db:5432/retail_os
+      # on its own machine the app owns its database, so a test restore can make itself a scratch copy
+      REDIS_URL: redis://redis:6379
+      JWT_SECRET: ${JWT_SECRET}
+      SECRET_KEY: ${SECRET_KEY}
+      MEDIA_DIR: /data/media
+      WA_BASE_URL: ${WA_BASE_URL:-}
+      BOOTSTRAP_PLATFORM_EMAIL: ${BOOTSTRAP_PLATFORM_EMAIL}
+      BOOTSTRAP_PLATFORM_PASSWORD: ${BOOTSTRAP_PLATFORM_PASSWORD}
+      TZ: ${TZ:-Africa/Cairo}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+    ports:
+      - "${PORT:-8080}:3000"
+    volumes:
+      - ./data/media:/data/media
+      - ./data/backups:/data/backups
+      # a flash drive is mounted in compose.removable.yml — a separate file, because those folders exist on
+      # Linux and not on a laptop running Docker Desktop, and a missing folder there stops everything
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 40s
+
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: retail
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+      POSTGRES_DB: retail_os
+      TZ: ${TZ:-Africa/Cairo}
+    volumes:
+      - ./data/db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U retail -d retail_os"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    # nothing outside this machine has any business talking to the database
+    expose: ["5432"]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: redis-server --save 60 1 --appendonly yes
+    volumes:
+      - ./data/redis:/data
+    expose: ["6379"]

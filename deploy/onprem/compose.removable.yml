@@ -1,0 +1,12 @@
+# Plugged-in drives, on a Linux machine.
+#
+# The backup finds a flash drive by the marker file written on it (UPLINK-BACKUP.txt), not by a name or a
+# letter, so the drive may be any drive. This file is what lets the app see the folders the system mounts
+# them under — kept separate because Docker Desktop on Windows and macOS has no /media, and asking it to
+# mount a folder that is not there stops the whole shop from starting.
+services:
+  app:
+    volumes:
+      - /media:/media:rw
+      - /run/media:/run/media:rw
+      - /mnt:/mnt:rw
