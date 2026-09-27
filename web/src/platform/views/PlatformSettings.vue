@@ -88,11 +88,17 @@
                      :hint="$t('سيبها فاضية لو السيرفر بشهادة عادية من الإنترنت. الصق هنا محتوى ملف الـ CA كامل — النظام هيتأكد من السيرفر بيها بدل ما يبطّل يتأكد.')" v-slot="x">
               <UiTextarea :id="x.id" v-model="b.settings.remote.ca_cert" mono :rows="4" placeholder="-----BEGIN CERTIFICATE-----" />
             </UiField>
+            <UiField :label="$t('بصمة مفتاح السيرفر (اختياري)')"
+                     :hint="$t('لو الشهادة على اسم تاني — زي شهادة عامة بـ *.example — ثبّت المفتاح نفسه هنا. ساعتها الرفع بيمشي لو ده بالظبط نفس السيرفر، والتأكد بيبقى أقوى مش أضعف.')" v-slot="x">
+              <UiInput :id="x.id" v-model="b.settings.remote.pin" mono dir="ltr" placeholder="sha256//..." />
+            </UiField>
             <div class="row" style="gap:8px;align-items:center">
               <UiButton size="sm" variant="ghost" :loading="testing" @click="testRemote">{{ $t('جرّب الاتصال') }}</UiButton>
+              <UiButton v-if="testResult && testResult.seen_pin" size="sm" variant="ghost" @click="adoptPin">{{ $t('ثبّت المفتاح اللي رده السيرفر') }}</UiButton>
               <span v-if="testResult" class="caption" :class="testResult.ok ? 't-ok' : 't-bad'">
                 {{ testResult.ok ? $t('السيرفر رد وقبل الدخول ✅') : (testResult.error_ar || testResult.error) }}
               </span>
+              <span v-if="testResult && testResult.seen_pin" class="caption t-3 mono ltr">{{ testResult.seen_pin }}</span>
               <span v-else class="caption t-3">{{ $t('احفظ الأول، وبعدين جرّب.') }}</span>
             </div>
           </template>
@@ -205,7 +211,7 @@ async function saveBackup() {
       removable: { enabled: s2.removable.enabled, marker: s2.removable.marker, roots: s2.removable.roots, keep: Number(s2.removable.keep) || 0 },
       remote: {
         kind: s2.remote.kind, url: s2.remote.url, user: s2.remote.user, dir: s2.remote.dir,
-        keep: Number(s2.remote.keep) || 0, ca_cert: s2.remote.ca_cert || '',
+        keep: Number(s2.remote.keep) || 0, ca_cert: s2.remote.ca_cert || '', pin: s2.remote.pin || '',
         // an empty box means "leave the one you have"; clearing it on purpose is a separate, explicit act
         password: remotePassword.value ? remotePassword.value : null,
       },
@@ -221,6 +227,12 @@ async function testRemote() {
   testing.value = true; testResult.value = null;
   try { testResult.value = await api.post('/api/v1/platform/backups/test', {}); }
   catch (e) { testResult.value = { ok: false, error: errText(e) }; } finally { testing.value = false; }
+}
+/** Adopting a key is a decision, so it fills the box and waits for a save rather than saving itself. */
+function adoptPin() {
+  b.value.settings.remote.pin = testResult.value.seen_pin;
+  testResult.value = null;
+  toast.success(t('اتحطت في الخانة — اضغط حفظ وبعدين جرّب تاني'));
 }
 async function runNow() {
   running.value = true;

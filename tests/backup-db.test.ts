@@ -192,3 +192,12 @@ test('the connection test says which of the two things is wrong before anything 
   assert.equal(noPass.ok, false);
   assert.match(noPass.error!, /app password/, 'a missing password is named as such, not reported as a network failure');
 });
+
+test('a pinned key is carried as a promise about the server, not as a shrug', { skip }, async () => {
+  const s = bk!.backupSettings({ remote: { kind: 'webdav', url: 'https://cloud.example.com/dav', user: 'x', password: 'p', pin: ' sha256//AAAA= ' } });
+  assert.equal(s.remote.pin, 'sha256//AAAA=', 'it is stored trimmed');
+  const pub: any = bk!.publicBackupSettings(s);
+  assert.equal(pub.remote.pin, 'sha256//AAAA=', 'and shown back, because it identifies a server rather than opening one');
+  assert.equal(await bk!.serverPin('http://cloud.example.com'), null, 'there is nothing to pin on a plain connection');
+  assert.equal(await bk!.serverPin('not a url'), null);
+});

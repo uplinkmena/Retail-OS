@@ -128,6 +128,8 @@ export async function platformCatalogRoutes(p: FastifyInstance) {
         dir: z.string().trim().max(120), keep: z.coerce.number().int().min(0).max(3650),
         /** A certificate is public, so it round-trips like any other field — it is not a secret to hide. */
         ca_cert: z.string().trim().max(20000).nullish(),
+        /** sha256//BASE64 — the server's own key, pinned on purpose by somebody who looked at it. */
+        pin: z.string().trim().max(200).regex(/^(sha256\/\/[A-Za-z0-9+/=]+)?$/, 'A pin looks like sha256//…').nullish(),
       }),
       encrypt: z.boolean(),
       passphrase: z.string().max(200).nullish(),
@@ -140,6 +142,7 @@ export async function platformCatalogRoutes(p: FastifyInstance) {
         ...b.remote,
         password: b.remote.password == null ? cur.remote.password : b.remote.password,
         ca_cert: b.remote.ca_cert == null ? cur.remote.ca_cert : b.remote.ca_cert,
+        pin: b.remote.pin == null ? cur.remote.pin : b.remote.pin,
       },
       passphrase: b.passphrase == null ? cur.passphrase : b.passphrase,
     });

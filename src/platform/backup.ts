@@ -3,6 +3,7 @@ import { spawn } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
+import tls from 'tls';
 import { pipeline } from 'stream/promises';
 import { pone, pq } from './db';
 import { platformAudit } from './audit';
@@ -37,7 +38,7 @@ export type BackupSettings = {
   local_dir: string;
   keep_local: number;          // 0 = keep everything; nothing is ever deleted without this being set
   removable: { enabled: boolean; marker: string; roots: string[]; keep: number };
-  remote: { kind: 'none' | 'webdav'; url: string; user: string; password: string; dir: string; keep: number; ca_cert: string };
+  remote: { kind: 'none' | 'webdav'; url: string; user: string; password: string; dir: string; keep: number; ca_cert: string; pin: string };
   encrypt: boolean;
   passphrase: string;          // never returned by any route; only its presence is
 };
@@ -48,7 +49,7 @@ export const DEFAULT_BACKUP: BackupSettings = {
   local_dir: '/data/backups',
   keep_local: 0,
   removable: { enabled: false, marker: 'UPLINK-BACKUP.txt', roots: ['/media', '/run/media', '/mnt'], keep: 0 },
-  remote: { kind: 'none', url: '', user: '', password: '', dir: 'UPLINK-Retail-OS', keep: 0, ca_cert: '' },
+  remote: { kind: 'none', url: '', user: '', password: '', dir: 'UPLINK-Retail-OS', keep: 0, ca_cert: '', pin: '' },
   encrypt: false,
   passphrase: '',
 };
@@ -87,6 +88,7 @@ export function backupSettings(raw: any): BackupSettings {
       dir: (m.dir || DEFAULT_BACKUP.remote.dir).replace(/^\/+|\/+$/g, ''),
       keep: Math.max(0, Number(m.keep) || 0),
       ca_cert: (m.ca_cert || '').trim(),
+      pin: (m.pin || '').trim(),
     },
     encrypt: !!s.encrypt,
     passphrase: s.passphrase || '',
@@ -192,10 +194,38 @@ export function findRemovable(s: BackupSettings): string | null {
  */
 function caArgs(s: BackupSettings): { args: string[]; done: () => void } {
   const pem = s.remote.ca_cert;
-  if (!pem) return { args: [], done: () => { /* nothing was written */ } };
-  const f = path.join(os.tmpdir(), `ros-ca-${randomBytes(6).toString('hex')}.pem`);
-  fs.writeFileSync(f, pem.endsWith('\n') ? pem : `${pem}\n`, { mode: 0o600 });
-  return { args: ['--cacert', f], done: () => { try { fs.unlinkSync(f); } catch { /* already gone */ } } };
+  const args: string[] = [];
+  let f = '';
+  if (pem) {
+    f = path.join(os.tmpdir(), `ros-ca-${randomBytes(6).toString('hex')}.pem`);
+    fs.writeFileSync(f, pem.endsWith('\n') ? pem : `${pem}\n`, { mode: 0o600 });
+    args.push('--cacert', f);
+  }
+  // A pinned key is a stricter promise than a name, not a looser one: the upload goes ahead only if the
+  // server holds exactly this key. It is the answer for a certificate whose name does not fit — a homelab
+  // wildcard like *.uplink, which a browser accepts and every serious client refuses — and it is why the
+  // name check is stood down only when a pin has taken its place.
+  if (s.remote.pin) args.push('--pinnedpubkey', s.remote.pin, '--insecure');
+  return { args, done: () => { if (f) { try { fs.unlinkSync(f); } catch { /* already gone */ } } } };
+}
+
+/**
+ * What key the server is holding right now. Offered to the screen after a certificate failure so the owner
+ * can look at it and decide to pin it — deciding is the point, which is why nothing pins it automatically.
+ */
+export async function serverPin(url: string): Promise<string | null> {
+  let u: URL;
+  try { u = new URL(url); } catch { return null; }
+  if (u.protocol !== 'https:') return null;
+  return new Promise((resolve) => {
+    const done = (v: string | null) => { try { sock.destroy(); } catch { /* already closed */ } resolve(v); };
+    const sock = tls.connect({ host: u.hostname, port: Number(u.port) || 443, servername: u.hostname, rejectUnauthorized: false }, () => {
+      const c: any = sock.getPeerCertificate();
+      done(c && c.pubkey ? `sha256//${createHash('sha256').update(c.pubkey).digest('base64')}` : null);
+    });
+    sock.setTimeout(10000, () => done(null));
+    sock.on('error', () => done(null));
+  });
 }
 
 async function putWebdav(s: BackupSettings, file: string, name: string): Promise<string> {
@@ -225,7 +255,7 @@ async function listWebdav(s: BackupSettings): Promise<string[]> {
  * the name or the app password is wrong; a curl exit of 60 means the certificate could not be verified, which
  * is a different problem with a different fix, and saying so saves an hour of guessing.
  */
-export async function testWebdav(s: BackupSettings): Promise<{ ok: boolean; status?: number; error?: string; error_ar?: string }> {
+export async function testWebdav(s: BackupSettings): Promise<{ ok: boolean; status?: number; error?: string; error_ar?: string; seen_pin?: string | null }> {
   if (s.remote.kind !== 'webdav' || !s.remote.url) return { ok: false, error: 'No WebDAV address is set', error_ar: 'مفيش عنوان WebDAV متكتب' };
   if (!s.remote.password) return { ok: false, error: 'No app password is saved', error_ar: 'مفيش كلمة مرور محفوظة — اكتبها واحفظ الأول' };
   const ca = caArgs(s);
@@ -233,7 +263,15 @@ export async function testWebdav(s: BackupSettings): Promise<{ ok: boolean; stat
     const r = await run('curl', ['-sS', '-o', '/dev/null', '-w', '%{http_code}', '--connect-timeout', '10', '--max-time', '30', ...ca.args,
       '-X', 'PROPFIND', '-H', 'Depth: 0', s.remote.url, '--config', '-'], { stdin: `user = "${s.remote.user}:${s.remote.password}"\n` });
     const status = Number(r.out.trim()) || 0;
-    if (r.code === 60) return { ok: false, error: 'The certificate could not be verified', error_ar: 'الشهادة مش موثوقة — لو السيرفر بتاعك بشهادة من عندك، الصق شهادة الـ CA تحت' };
+    if (r.code === 90) return { ok: false, error: 'The server is not holding the key you pinned', error_ar: 'مفتاح السيرفر مش هو اللي مثبّت هنا — يا إما الشهادة اتغيّرت، يا إما ده مش نفس السيرفر', seen_pin: await serverPin(s.remote.url) };
+    if (r.code === 60 || r.code === 51) {
+      return {
+        ok: false,
+        error: 'The certificate could not be verified',
+        error_ar: 'الشهادة مش موثوقة — الصق شهادة الـ CA، أو ثبّت مفتاح السيرفر نفسه',
+        seen_pin: await serverPin(s.remote.url),
+      };
+    }
     if (r.code !== 0) return { ok: false, status, error: (r.err || 'curl failed').slice(0, 200), error_ar: 'مافيش وصول للسيرفر — اتأكد من العنوان' };
     if (status === 401) return { ok: false, status, error: 'The server refused the credentials', error_ar: 'الاسم أو كلمة مرور التطبيق غلط' };
     if (status === 404) return { ok: false, status, error: 'That address is not a WebDAV folder', error_ar: 'العنوان ده مش مجلد WebDAV — راجع آخر جزء فيه (اسم المستخدم)' };
