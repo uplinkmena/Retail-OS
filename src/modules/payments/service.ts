@@ -5,6 +5,7 @@ import { auditIn, type Actor } from '../../platform/audit';
 import { nextCounter } from '../catalog/service';
 import { notify } from '../messaging/service';
 import { emitEvent } from '../webhooks/service';
+import { onPaymentDecided } from '../messaging/hooks';
 import { takeDeposit, type AppointmentCtx } from '../services/appointments';
 import { payDue, type InstalmentCtx } from '../finance/installments';
 
@@ -80,7 +81,7 @@ async function subject(c: PoolClient, tenantId: string, ps: PaymentSettings, kin
   }
   if (!ps.allow_installments) throw errors.state('Online instalments are off', 'دفع الأقساط إلكترونيًا مقفول في المحل ده');
   const p = await row<any>(c, `SELECT id, code, status, customer_id, branch_id,
-      (SELECT coalesce(sum(amount - paid), 0) FROM installment_lines l WHERE l.plan_id = installment_plans.id AND l.tenant_id = installment_plans.tenant_id AND l.due_at <= now() + interval '7 days') AS due_now
+      (SELECT coalesce(sum(d.amount - d.paid_amount), 0) FROM installment_dues d WHERE d.plan_id = installment_plans.id AND d.tenant_id = installment_plans.tenant_id AND d.status IN ('due','partial') AND d.due_on <= current_date + 7) AS due_now
     FROM installment_plans WHERE tenant_id=$1 AND id=$2`, [tenantId, refId]);
   if (!p) throw errors.notFound('Plan');
   if (customerId && p.customer_id !== customerId) throw errors.notFound('Plan');
@@ -160,6 +161,7 @@ export async function confirmIntent(c: PoolClient, tenantId: string, id: string,
   const r = await row<any>(c, `UPDATE payment_intents SET status='confirmed', decided_at=now(), decided_by=$3, decision_note=$4 WHERE tenant_id=$1 AND id=$2 RETURNING *`, [tenantId, id, ctx.userId, note ?? null]);
   await event(c, tenantId, id, 'confirmed', { type: 'user', id: ctx.userId, label: ctx.userLabel }, { note: note ?? null });
   await auditIn(c, { tenantId, actor: ctx.actor, action: 'payment.confirmed', branchId: i.branch_id, target: { type: 'payment', id, label: i.code }, after: { amount, kind: i.kind, ref: i.ref_code, reference: i.reference } });
+  await onPaymentDecided(c, tenantId, { customerId: i.customer_id, amount, currency: i.currency, kind: i.kind, refCode: i.ref_code, reference: i.reference, decision: 'confirmed', intentId: id });
   await attempt(c, (cc) => emitEvent(cc, tenantId, {
     topic: 'payment.confirmed', subject: { type: 'payment', id, label: i.code }, branchId: i.branch_id,
     payload: { id, code: i.code, kind: i.kind, ref_id: i.ref_id, ref_code: i.ref_code, amount, currency: i.currency, method: i.method_key },
@@ -174,6 +176,7 @@ export async function rejectIntent(c: PoolClient, tenantId: string, id: string, 
   const r = await row<any>(c, `UPDATE payment_intents SET status='rejected', decided_at=now(), decided_by=$3, decision_note=$4 WHERE tenant_id=$1 AND id=$2 RETURNING *`, [tenantId, id, ctx.userId, reason]);
   await event(c, tenantId, id, 'rejected', { type: 'user', id: ctx.userId, label: ctx.userLabel }, { reason });
   await auditIn(c, { tenantId, actor: ctx.actor, action: 'payment.rejected', branchId: i.branch_id, target: { type: 'payment', id, label: i.code }, after: { reason } });
+  await onPaymentDecided(c, tenantId, { customerId: i.customer_id, amount: Number(i.amount), currency: i.currency, kind: i.kind, refCode: i.ref_code, reference: i.reference, decision: 'rejected', reason, intentId: id });
   return r;
 }
 

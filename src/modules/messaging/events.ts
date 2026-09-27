@@ -224,6 +224,35 @@ export const EVENTS: EventDef[] = [
 لو في استفسار كلمنا على {{store_phone}} — {{store}}`,
   },
   {
+    key: 'payment_confirmed',
+    ar: 'تأكيد تحويل',
+    en: 'Transfer confirmed',
+    desc: 'لما المحل يأكد إن تحويل العميل وصل — للطلب أو العربون أو القسط.',
+    descEn: 'When the shop confirms a customer\u2019s transfer arrived — for an order, a deposit or an instalment.',
+    audience: 'customer', since: 13, module: 'online_payments', urgent: true,
+    vars: [V.store, V.customer, V.currency, V.date,
+      { key: 'amount', ar: 'المبلغ', en: 'Amount', sample: '245.00' },
+      { key: 'what', ar: 'اتدفع على إيه', en: 'What it paid for', sample: 'طلب ORD-000123' },
+      { key: 'reference', ar: 'رقم العملية', en: 'Transaction number', sample: 'IP-88213391' }],
+    body: `{{customer}}، وصلنا تحويلك *{{amount}} {{currency}}* على {{what}} (رقم العملية {{reference}}).
+شكرًا — {{store}}`,
+  },
+  {
+    key: 'payment_rejected',
+    ar: 'تحويل ماوصلش',
+    en: 'Transfer not found',
+    desc: 'لما المحل يرفض تحويل — عشان العميل يراجع الرقم ويبعت تاني.',
+    descEn: 'When the shop rejects a transfer — so the customer checks the number and sends again.',
+    audience: 'customer', since: 13, module: 'online_payments', urgent: true,
+    vars: [V.store, V.customer, V.currency, V.store_phone,
+      { key: 'amount', ar: 'المبلغ', en: 'Amount', sample: '245.00' },
+      { key: 'what', ar: 'على إيه', en: 'What for', sample: 'طلب ORD-000123' },
+      { key: 'reason', ar: 'السبب', en: 'Reason', sample: 'مفيش تحويل بالرقم ده' }],
+    body: `{{customer}}، للأسف مالقيناش تحويل *{{amount}} {{currency}}* على {{what}}.
+السبب: {{reason}}
+راجع رقم العملية وابعته تاني من التطبيق، أو كلمنا على {{store_phone}} — {{store}}`,
+  },
+  {
     key: 'automation',
     ar: 'رسالة من قاعدة تلقائية',
     en: 'A message from an automation rule',

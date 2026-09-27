@@ -28,6 +28,25 @@ export async function shopPaymentRoutes(app: FastifyInstance) {
     return { methods: ps.methods.filter((m) => m.enabled).map((m) => ({ key: m.key, label: m.label, account: m.account, instructions: m.instructions })), expire_hours: ps.expire_hours, allow: { orders: ps.allow_orders, deposits: ps.allow_deposits, installments: ps.allow_installments } };
   });
 
+  /** Everything this customer could pay right now: bookings waiting for a deposit, instalments due, orders not yet paid. */
+  app.get('/:slug/dues', async (req) => {
+    const ps = gate(req); const t = shop(req), s = me(req);
+    return withTenant(t.id, async (c) => {
+      const orders = ps.allow_orders ? await rows<any>(c, `SELECT id, code, total, prepaid_amount, status FROM orders WHERE tenant_id=$1 AND customer_id=$2 AND status NOT IN ('completed','cancelled') AND paid = false ORDER BY created_at DESC LIMIT 20`, [t.id, s.id]) : [];
+      const deposits = ps.allow_deposits ? await rows<any>(c, `SELECT id, code, starts_at, total, deposit_required, deposit_paid FROM appointments WHERE tenant_id=$1 AND customer_id=$2 AND status IN ('booked','confirmed') AND deposit_required > deposit_paid ORDER BY starts_at LIMIT 20`, [t.id, s.id]) : [];
+      const plans = ps.allow_installments ? await rows<any>(c, `SELECT p.id, p.code, p.status,
+          (SELECT coalesce(sum(d.amount - d.paid_amount), 0) FROM installment_dues d WHERE d.plan_id = p.id AND d.tenant_id = p.tenant_id AND d.status IN ('due','partial') AND d.due_on <= current_date + 7) AS due_now
+        FROM installment_plans p WHERE p.tenant_id=$1 AND p.customer_id=$2 AND p.status='active' ORDER BY p.created_at DESC LIMIT 20`, [t.id, s.id]) : [];
+      const open = await rows<any>(c, `SELECT * FROM payment_intents WHERE tenant_id=$1 AND customer_id=$2 AND status IN ('pending','submitted','rejected') AND expires_at > now()`, [t.id, s.id]);
+      return {
+        orders: orders.map((o) => ({ id: o.id, code: o.code, due: Number(o.total) - Number(o.prepaid_amount || 0), status: o.status })),
+        deposits: deposits.map((a) => ({ id: a.id, code: a.code, starts_at: a.starts_at, due: Number(a.deposit_required) - Number(a.deposit_paid) })),
+        installments: plans.map((p) => ({ id: p.id, code: p.code, due: Number(p.due_now) })).filter((p) => p.due > 0),
+        open: open.map(intentView),
+      };
+    });
+  });
+
   app.post('/:slug/payments', async (req, reply) => {
     gate(req); const t = shop(req), s = me(req);
     const b = z.object({ kind: z.enum(['order', 'appointment_deposit', 'installment']), ref_id: z.string().uuid(), method_key: z.string().trim().max(30) }).parse(req.body);

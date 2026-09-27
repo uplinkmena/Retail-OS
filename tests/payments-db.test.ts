@@ -20,10 +20,11 @@ const inv = url ? require('../src/modules/inventory/service') as typeof import('
 const docs = url ? require('../src/modules/inventory/documents') as typeof import('../src/modules/inventory/documents') : null;
 const ord = url ? require('../src/modules/orders/orders') as typeof import('../src/modules/orders/orders') : null;
 const pay = url ? require('../src/modules/payments/service') as typeof import('../src/modules/payments/service') : null;
+const msg = url ? require('../src/modules/messaging/service') as typeof import('../src/modules/messaging/service') : null;
 const skip = !url ? 'TEST_DATABASE_URL not set' : false;
 
 const platformActor = { type: 'platform' as const, id: null, label: 'test' };
-const MODULES = new Set(['catalog', 'inventory', 'pos', 'cash_register', 'crm', 'online_store', 'pickup', 'online_store', 'online_payments']);
+const MODULES = new Set(['catalog', 'inventory', 'pos', 'cash_register', 'crm', 'online_store', 'pickup', 'online_payments', 'whatsapp']);
 let A: any, userA: string, WH: string, BRANCH: string, piece: string, cust: string, variant: string;
 const SETTINGS = { payments: { enabled: true, expire_hours: 24, allow_orders: true, allow_deposits: true, allow_installments: false, methods: [{ key: 'instapay', label: 'إنستا باي', account: 'shop@instapay', instructions: 'اكتب رقم الطلب في الملاحظة', enabled: true }] } };
 
@@ -58,6 +59,11 @@ before(async () => {
   userA = a.user; WH = a.wh; BRANCH = a.branch; piece = a.piece;
   for (const m of MODULES) await db.pq(`INSERT INTO tenant_modules(tenant_id, module, enabled) VALUES ($1,$2,true) ON CONFLICT (tenant_id, module) DO UPDATE SET enabled=true`, [A.tenant.id, m]);
   await db.withTenant(A.tenant.id, (c) => c.query(`INSERT INTO registers(tenant_id, branch_id, warehouse_id, code, name) VALUES ($1,$2,$3,'K1','كاشير ١')`, [A.tenant.id, BRANCH, WH]));
+  // a connected carrier and the store's templates, so a decision can be told to the customer
+  await db.withTenant(A.tenant.id, async (c) => {
+    await c.query(`INSERT INTO wa_connections(tenant_id, base_url, api_key_enc, api_key_hint, webhook_secret, status, sandbox) VALUES ($1,'http://wa.invalid','v1.x.y.z','sk_test_…aaaa','whsec','connected',true) ON CONFLICT (tenant_id) DO NOTHING`, [A.tenant.id]);
+    await msg!.ensureTemplates(c, A.tenant.id);
+  });
   cust = (await db.withTenant(A.tenant.id, (c) => c.query(`INSERT INTO customers(tenant_id, code, name, phone) VALUES ($1,'CUS-000001','أحمد','+201000000001') RETURNING id`, [A.tenant.id]))).rows[0].id;
   variant = await db.withTenant(A.tenant.id, async (c) => {
     const id = await cat!.writeProduct(c, catCtx(A.tenant.id) as any, { kind: 'product', name: 'أرز', base_unit_id: piece, track_inventory: true, sold_by_weight: false, track_expiry: false, serial_kind: 'none', status: 'active', variants: [{ price: 60, cost: 40 }] } as any);
@@ -141,4 +147,22 @@ test('a promise nobody kept expires by itself, and another customer cannot see o
   const other = (await db!.withTenant(A.tenant.id, (c) => c.query(`INSERT INTO customers(tenant_id, code, name, phone) VALUES ($1,'CUS-000002','سعيد','+201000000002') RETURNING id`, [A.tenant.id]))).rows[0].id;
   const o2 = await placed();
   await assert.rejects(() => db!.withTenant(A.tenant.id, (c) => pay!.createIntent(c, { tenantId: A.tenant.id, settings: SETTINGS, currency: 'EGP', kind: 'order', refId: o2.id, methodKey: 'instapay', customerId: other, who: { type: 'customer', id: other, label: 'سعيد' } })), /not found/i, 'somebody else’s order is nobody’s business');
+});
+
+test('the shop\u2019s decision is told to the customer on WhatsApp, once per decision', { skip }, async () => {
+  const o = await placed();
+  const i = await intent('order', o.id);
+  await db!.withTenant(A.tenant.id, (c) => pay!.submitIntent(c, { tenantId: A.tenant.id, id: i.id, customerId: cust, reference: 'IP-5', who: customerWho() }));
+  await db!.withTenant(A.tenant.id, (c) => pay!.rejectIntent(c, A.tenant.id, i.id, { actor: { type: 'user', id: userA, label: 'owner' }, userId: userA, userLabel: 'منى' }, 'الرقم غلط'));
+  let out = await db!.pq<any>(`SELECT event, body FROM message_outbox WHERE tenant_id=$1 AND doc_id=$2 ORDER BY created_at`, [A.tenant.id, i.id]);
+  assert.equal(out.length, 1);
+  assert.equal(out[0].event, 'payment_rejected');
+  assert.match(out[0].body, /الرقم غلط/, 'the reason the shop typed is what the customer reads');
+
+  await db!.withTenant(A.tenant.id, (c) => pay!.submitIntent(c, { tenantId: A.tenant.id, id: i.id, customerId: cust, reference: 'IP-6', who: customerWho() }));
+  await db!.withTenant(A.tenant.id, (c) => pay!.confirmIntent(c, A.tenant.id, i.id, settle(A.tenant.id)));
+  out = await db!.pq<any>(`SELECT event, body FROM message_outbox WHERE tenant_id=$1 AND doc_id=$2 ORDER BY created_at`, [A.tenant.id, i.id]);
+  assert.deepEqual(out.map((r) => r.event), ['payment_rejected', 'payment_confirmed']);
+  assert.match(out[1].body, /IP-6/, 'and the confirmation names the reference that was accepted');
+  assert.match(out[1].body, new RegExp(o.code), 'and the order it paid for');
 });

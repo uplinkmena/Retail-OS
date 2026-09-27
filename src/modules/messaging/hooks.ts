@@ -238,3 +238,20 @@ export async function onOrderMoved(c: PoolClient, tenantId: string, order: any, 
     }, store);
   });
 }
+
+/** The shop's word on a transfer, told to the customer who sent it. */
+export async function onPaymentDecided(c: PoolClient, tenantId: string, p: { customerId: string | null; amount: number; currency: string; kind: string; refCode: string | null; reference: string | null; decision: 'confirmed' | 'rejected'; reason?: string | null; intentId: string }): Promise<void> {
+  if (!p.customerId) return;
+  await attempt(c, async (cc) => {
+    const store = await storeInfo(cc, tenantId);
+    if (!store || !store.whatsapp) return;
+    const KIND_AR: Record<string, string> = { order: 'طلب', appointment_deposit: 'عربون حجز', installment: 'قسط' };
+    const what = `${KIND_AR[p.kind] || p.kind} ${p.refCode || ''}`.trim();
+    const cust = await row<any>(cc, `SELECT name FROM customers WHERE tenant_id=$1 AND id=$2`, [tenantId, p.customerId]);
+    await queueMessage(cc, tenantId, {
+      event: p.decision === 'confirmed' ? 'payment_confirmed' : 'payment_rejected', customerId: p.customerId,
+      vars: { customer: cust?.name || '', amount: money(p.amount), currency: p.currency, what, reference: p.reference || '', reason: p.reason || '', date: whenText(new Date(), store.timezone) },
+      docType: 'payment', docId: p.intentId, docCode: p.refCode, dedupeKey: `payment_${p.decision}:${p.intentId}:${p.reference || ''}`,
+    }, store);
+  });
+}

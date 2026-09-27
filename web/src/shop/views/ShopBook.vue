@@ -23,6 +23,7 @@
         <div class="row between">
           <strong class="num">{{ fmtMoney(a.total, currency) }}</strong>
           <span v-if="Number(a.deposit_paid) > 0" class="caption t-ok">{{ $t('عربون مدفوع {0}', [fmtMoney(a.deposit_paid, currency)]) }}</span>
+          <RouterLink v-else-if="shop?.payments && Number(a.deposit_required) > Number(a.deposit_paid)" :to="`/s/${slug}/pay`" class="caption">{{ $t('ادفع العربون {0}', [fmtMoney(Number(a.deposit_required) - Number(a.deposit_paid), currency)]) }}</RouterLink>
         </div>
         <UiButton v-if="a.status === 'booked' || a.status === 'confirmed'" size="sm" variant="danger" icon="ban" :loading="busy === a.id" @click="cancel(a)">
           {{ $t('إلغاء الحجز') }}

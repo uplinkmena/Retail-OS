@@ -78,7 +78,7 @@ export async function shopBookingRoutes(app: FastifyInstance) {
     if (!t.modules.has('appointments')) throw errors.moduleOff('appointments');
     return withTenant(t.id, async (c) => ({
       items: await rows<any>(c, `
-        SELECT a.id, a.code, a.starts_at, a.ends_at, a.status, a.total, a.duration_minutes, a.deposit_paid,
+        SELECT a.id, a.code, a.starts_at, a.ends_at, a.status, a.total, a.duration_minutes, a.deposit_paid, a.deposit_required,
                u.name AS staff_name, b.name AS branch_name, b.address AS branch_address,
                (SELECT string_agg(l.name, '، ' ORDER BY l.sort) FROM appointment_lines l WHERE l.tenant_id=a.tenant_id AND l.appointment_id=a.id) AS services
           FROM appointments a

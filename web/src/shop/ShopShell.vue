@@ -45,6 +45,8 @@ const menu = computed(() => [
     ? [{ label: t('مكافآتي'), icon: 'gift', action: () => router.push(`/s/${slug.value}/rewards`) }] : []),
   ...(shop.value?.appointments
     ? [{ label: t('حجوزاتي'), icon: 'calendar', action: () => router.push(`/s/${slug.value}/book`) }] : []),
+  ...(shop.value?.payments
+    ? [{ label: t('مدفوعاتي'), icon: 'wallet', action: () => router.push(`/s/${slug.value}/pay`) }] : []),
   ...(shop.value?.recurring
     ? [{ label: t('السلة الأسبوعية'), icon: 'refresh', action: () => router.push(`/s/${slug.value}/basket`) }] : []),
   ...(shop.value?.requests || shop.value?.back_in_stock

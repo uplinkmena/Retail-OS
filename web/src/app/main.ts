@@ -86,6 +86,7 @@ const routes = [
   { path: '/s/:slug/ask', component: () => import('../shop/views/ShopAsk.vue'), meta: { shop: true, mine: true } },
   { path: '/s/:slug/orders/:id', component: () => import('../shop/views/ShopOrder.vue'), meta: { shop: true, mine: true } },
   { path: '/s/:slug/book', component: () => import('../shop/views/ShopBook.vue'), meta: { shop: true, mine: true } },
+  { path: '/s/:slug/pay', component: () => import('../shop/views/ShopPayments.vue'), meta: { shop: true, mine: true } },
   { path: '/s/:slug/basket', component: () => import('../shop/views/ShopBasket.vue'), meta: { shop: true, mine: true } },
   { path: '/labels', component: () => import('./views/Labels.vue') },
   { path: '/labels/print', component: () => import('./views/LabelsPrint.vue'), meta: { bare: true } },

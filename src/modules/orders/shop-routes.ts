@@ -15,6 +15,7 @@ import { buyerFor } from '../pricing/lists';
 import { shopLoyaltyRoutes, shopReviewRoutes } from '../loyalty/shop-routes';
 import { shopBookingPublicRoutes, shopBookingRoutes } from '../services/shop-routes';
 import { shopPaymentRoutes } from '../payments/shop-routes';
+import { paymentSettings } from '../payments/service';
 
 /**
  * The shop as the customer sees it: one store, by its own link, in its own colours.
@@ -44,6 +45,7 @@ function publicStore(t: ShopCtx, branches: any[], zones: any[]) {
     // what else the customer's own app may offer: booking an hour, and a basket that repeats
     appointments: t.modules.has('appointments') && serviceSettings(t.settings).online_booking,
     recurring: t.modules.has('recurring_orders'),
+    payments: t.modules.has('online_payments') && paymentSettings(t.settings).enabled,
     tax_inclusive: tax.enabled ? tax.inclusive : true,
     branches: branches.map((b) => ({ id: b.id, name: b.name, city: b.city, address: b.address, phone: b.phone, location: b.location, opening_hours: b.opening_hours })),
     zones: zones.map((z) => ({ id: z.id, name: z.name, fee: num(z.fee), min_order: num(z.min_order), free_over: z.free_over === null ? null : num(z.free_over), eta_minutes: z.eta_minutes })),
