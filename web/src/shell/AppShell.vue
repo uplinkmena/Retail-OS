@@ -119,6 +119,7 @@ const groups = computed(() => [
   ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
   { label: t('الربط البرمجي'), items: [
     { to: '/api-keys', label: t('مفاتيح الـ API'), icon: 'hash', perm: 'api.view', mod: 'api_access' },
+    { to: '/webhooks', label: t('الـ Webhooks'), icon: 'send', perm: 'api.view', mod: 'api_access' },
   ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
   { label: t('الإدارة'), items: [
     { to: '/staff', label: t('الموظفون'), icon: 'users', perm: 'user.view' },

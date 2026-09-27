@@ -1,6 +1,7 @@
 import { PoolClient } from 'pg';
 import { attempt, row, rows } from '../../platform/db';
 import { money, moneyOrBlank, notify, qty as qtyText, queueMessage, queueToOwners, storeInfo, whenText } from './service';
+import { emitEvent } from '../webhooks/service';
 
 /**
  * Where the rest of the system tells the messaging module that something happened.
@@ -48,6 +49,10 @@ export async function saleVars(c: PoolClient, tenantId: string, sale: any, timez
 
 /** The customer's copy of the receipt, and the account line when part of it went on the book. */
 export async function onSaleCompleted(c: PoolClient, tenantId: string, sale: any, cashier: string): Promise<void> {
+  await attempt(c, (cc) => emitEvent(cc, tenantId, {
+    topic: 'sale.completed', subject: { type: 'sale', id: sale?.id, label: sale?.code }, branchId: sale?.branch_id,
+    payload: { id: sale?.id, code: sale?.code, branch_id: sale?.branch_id, register_id: sale?.register_id, customer_id: sale?.customer_id ?? null, total: Number(sale?.total ?? 0), completed_at: sale?.completed_at ?? null },
+  }));
   if (!sale?.customer_id) return;
   await attempt(c, async (cc) => {
     const store = await storeInfo(cc, tenantId);
@@ -72,6 +77,10 @@ export async function onSaleCompleted(c: PoolClient, tenantId: string, sale: any
 
 /** The customer's copy of a return. */
 export async function onSaleReturned(c: PoolClient, tenantId: string, ret: any, originalCode: string): Promise<void> {
+  await attempt(c, (cc) => emitEvent(cc, tenantId, {
+    topic: 'sale.returned', subject: { type: 'sale', id: ret?.id, label: ret?.code }, branchId: ret?.branch_id,
+    payload: { id: ret?.id, code: ret?.code, original_code: originalCode, branch_id: ret?.branch_id, total: Number(ret?.total ?? 0) },
+  }));
   if (!ret?.customer_id) return;
   await attempt(c, async (cc) => {
     const store = await storeInfo(cc, tenantId);
@@ -104,6 +113,13 @@ export async function onCreditPayment(c: PoolClient, tenantId: string, p: { cust
 
 /** Hello, and a note that we have their number now. */
 export async function onCustomerCreated(c: PoolClient, tenantId: string, customer: { id: string; name: string; phone: string | null }): Promise<void> {
+  // no phone in the payload, and no name either when the name IS a phone — a shopper who signed in from the
+  // PWA without typing one is named by their number, and a "name" with seven digits in it is a number
+  const nameless = !customer.name || (customer.name.replace(/\D/g, '').length >= 7);
+  await attempt(c, (cc) => emitEvent(cc, tenantId, {
+    topic: 'customer.created', subject: { type: 'customer', id: customer.id, label: nameless ? null : customer.name },
+    payload: { id: customer.id, name: nameless ? null : customer.name },
+  }));
   if (!customer.phone) return;
   await attempt(c, async (cc) => {
     const store = await storeInfo(cc, tenantId);
@@ -177,6 +193,10 @@ async function orderVars(c: PoolClient, tenantId: string, order: any, timezone: 
 
 /** The customer hears that the shop has their order, with what is in it and what it costs. */
 export async function onOrderPlaced(c: PoolClient, tenantId: string, order: any): Promise<void> {
+  await attempt(c, (cc) => emitEvent(cc, tenantId, {
+    topic: 'order.created', subject: { type: 'order', id: order?.id, label: order?.code }, branchId: order?.branch_id,
+    payload: { id: order?.id, code: order?.code, type: order?.type, status: order?.status, branch_id: order?.branch_id, customer_id: order?.customer_id ?? null, total: Number(order?.total ?? 0) },
+  }));
   await attempt(c, async (cc) => {
     const store = await storeInfo(cc, tenantId);
     if (!store || !store.whatsapp) return;
@@ -201,6 +221,10 @@ const EVENT_BY_STATUS: Record<string, string> = {
 };
 
 export async function onOrderMoved(c: PoolClient, tenantId: string, order: any, status: string): Promise<void> {
+  await attempt(c, (cc) => emitEvent(cc, tenantId, {
+    topic: 'order.status_changed', subject: { type: 'order', id: order?.id, label: order?.code }, branchId: order?.branch_id,
+    payload: { id: order?.id, code: order?.code, status, branch_id: order?.branch_id, customer_id: order?.customer_id ?? null },
+  }));
   const event = EVENT_BY_STATUS[status];
   if (!event) return;
   await attempt(c, async (cc) => {

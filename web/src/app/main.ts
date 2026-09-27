@@ -21,6 +21,7 @@ const routes = [
   { path: '/modules', component: () => import('./views/Modules.vue') },
   { path: '/settings/:section?', component: () => import('./views/Settings.vue') },
   { path: '/api-keys', component: () => import('./views/ApiKeys.vue') },
+  { path: '/webhooks', component: () => import('./views/Webhooks.vue') },
   { path: '/audit', component: () => import('./views/Audit.vue') },
   { path: '/products', component: () => import('./views/Products.vue') },
   { path: '/products/new', component: () => import('./views/ProductEdit.vue') },

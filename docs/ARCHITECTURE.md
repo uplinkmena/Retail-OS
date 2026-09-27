@@ -176,5 +176,10 @@ Uploads are decoded and re-encoded to WebP by sharp (validates the file, strips 
 - **The two counters that must only rise** — the highest lease sequence and the latest trusted server time — live in the licence row, not in memory. That is what catches a replayed old lease and a clock turned back, and it is why installing a new licence updates the row instead of replacing it.
 - **What leaves the building is identifiers, states and counters.** Never a product, a customer, a price or a message. The Control Center decides who runs, under what licence, on which machine; Retail OS keeps running the shop.
 
+## A door for other programs (M12)
+- **A key walks through the same gates a person does.** The public API's guard builds a `Staff` whose permissions are what the key's scopes add up to, and a real `TenantCtx`; every route on `/api/public/v1` is then gated by the same `need()` and `needModule()` the staff routes use. There is one mapping from scope to permission (`src/catalog/api-scopes.ts`) and a list of what no scope may ever reach, with a test that reads it.
+- **Writes happen once.** An `Idempotency-Key` is required, read before the work and written in the same transaction, so a retry returns the first answer and a race on the unique index rolls the loser back whole — the `offline_actions` guarantee again.
+- **Outgoing webhooks send nothing from a request handler.** `emitEvent()` writes an append-only event and one delivery per live endpoint inside the caller's transaction, behind the caller's savepoint; the clock delivers, four at a time, on a six-rung ladder, and declares an endpoint dead after ten deliveries fail in a row. The payload is frozen at emit time so every attempt sends the same bytes, the sequence number is per shop so nobody can measure another shop's volume, and a customer-typed URL is resolved and checked before it is saved and again before every send, with the socket pinned to the address that passed.
+
 ## Integrations
 UPLINK Control Center already reserves slug `retail-os`, `https://retail.uplink` and `http://retail-os:3000/health`; licensing/SSO wiring is M12.

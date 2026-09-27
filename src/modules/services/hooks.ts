@@ -3,6 +3,7 @@ import { attempt, row, rows } from '../../platform/db';
 import { money, moneyOrBlank, notify, queueMessage, storeInfo, whenText } from '../messaging/service';
 import { num } from '../inventory/service';
 import { APPOINTMENT_STATUS_AR, REPAIR_STATUS_AR, ymd } from './service';
+import { emitEvent } from '../webhooks/service';
 
 /**
  * What the outside world hears about time that was promised.
@@ -17,6 +18,10 @@ const when = (at: any, tz: string) => whenText(at, tz);
 
 /** The hour is yours: the code, the time, and who it is with. */
 export async function onAppointmentBooked(c: PoolClient, tenantId: string, a: any): Promise<void> {
+  await attempt(c, (cc) => emitEvent(cc, tenantId, {
+    topic: 'appointment.booked', subject: { type: 'appointment', id: a?.id, label: a?.code }, branchId: a?.branch_id,
+    payload: { id: a?.id, code: a?.code, status: a?.status, branch_id: a?.branch_id, starts_at: a?.starts_at ?? null, service_id: a?.service_id ?? null, staff_id: a?.staff_id ?? null },
+  }));
   await attempt(c, async (cc) => {
     const store = await storeInfo(cc, tenantId);
     if (!store || !store.whatsapp || !a.phone) return;
@@ -31,6 +36,10 @@ export async function onAppointmentBooked(c: PoolClient, tenantId: string, a: an
 
 /** Moved, cancelled or missed — the customer hears the ones that change their day. */
 export async function onAppointmentMoved(c: PoolClient, tenantId: string, a: any, to: string): Promise<void> {
+  await attempt(c, (cc) => emitEvent(cc, tenantId, {
+    topic: 'appointment.status_changed', subject: { type: 'appointment', id: a?.id, label: a?.code }, branchId: a?.branch_id,
+    payload: { id: a?.id, code: a?.code, status: to, branch_id: a?.branch_id, starts_at: a?.starts_at ?? null },
+  }));
   const tell: Record<string, string> = { cancelled: 'appointment_cancelled', rescheduled: 'appointment_moved' };
   const event = tell[to];
   if (!event) return;
