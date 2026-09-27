@@ -86,8 +86,13 @@ export async function post(url: URL, body: string, headers: Record<string, strin
       path: url.pathname + url.search, method: 'POST',
       headers: { ...headers, 'content-type': 'application/json', 'content-length': String(Buffer.byteLength(body)), 'user-agent': 'UPLINK-RetailOS-Webhooks/1' },
       timeout: timeoutMs,
-      // the address that passed the check is the one that gets connected to
-      lookup: ((_h: string, _o: any, cb: any) => cb(null, pinned, net.isIP(pinned))) as any,
+      // the address that passed the check is the one that gets connected to. Node asks with `all: true`
+      // when it may pick between families, and then expects a list — answering a string there is an
+      // ERR_INVALID_IP_ADDRESS that looks like the receiver's fault
+      lookup: ((_h: string, o: any, cb: any) => {
+        const family = net.isIP(pinned);
+        return o && o.all ? cb(null, [{ address: pinned, family }]) : cb(null, pinned, family);
+      }) as any,
       servername: url.hostname,
     }, (res) => {
       let seen = 0;
