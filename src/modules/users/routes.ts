@@ -7,6 +7,7 @@ import { actorOf, idParam, like, optText, page, passwordSchema, phone, usernameS
 import { need, staff, tenant } from '../../platform/auth';
 import { errors } from '../../platform/errors';
 import { hashPassword, tempPassword } from '../../platform/crypto';
+import { assertGrowthAllowed } from '../../platform/license';
 
 const USER_COLS = `u.id, u.username, u.name, u.phone, u.email, u.status, u.is_owner, u.all_branches, u.must_change_password, u.last_login_at, u.created_at, u.updated_at`;
 const ROLES_JSON = `coalesce((SELECT json_agg(json_build_object('id', r.id, 'code', r.code, 'name', r.name) ORDER BY r.name) FROM user_roles ur JOIN roles r ON r.id=ur.role_id AND r.tenant_id=ur.tenant_id WHERE ur.user_id=u.id AND ur.tenant_id=u.tenant_id), '[]') AS roles`;
@@ -104,6 +105,7 @@ export async function userRoutes(app: FastifyInstance) {
     const u = await withTenant(t.id, async (c) => {
       const g = await checkGrant(c, req, b);
       if (await row(c, `SELECT 1 FROM users WHERE tenant_id=$1 AND lower(username)=lower($2) AND deleted_at IS NULL`, [t.id, b.username])) throw errors.conflict('Username is taken', 'اسم المستخدم مستخدم لموظف آخر');
+      await assertGrowthAllowed('user');
       const ins = await row<any>(c, `INSERT INTO users(tenant_id, username, name, phone, email, password_hash, is_owner, all_branches, must_change_password, created_by)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,true,$9) RETURNING id`, [t.id, b.username, b.name, b.phone, b.email, hashPassword(pw), g.isOwner, b.all_branches || g.isOwner, me.id]);
       await writeAssignments(c, t.id, ins!.id, b);

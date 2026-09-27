@@ -5,6 +5,7 @@ import { auditIn, snapshot } from '../../platform/audit';
 import { actorOf, idParam, optText, phone } from '../../platform/http';
 import { branchAllowed, need, tenant } from '../../platform/auth';
 import { errors } from '../../platform/errors';
+import { assertGrowthAllowed } from '../../platform/license';
 
 const code = z.string().trim().toUpperCase().min(2).max(20).regex(/^[A-Z0-9-]+$/, 'letters, digits and dashes');
 const branchBody = z.object({
@@ -36,6 +37,7 @@ export async function branchRoutes(app: FastifyInstance) {
     const created = await withTenant(t.id, async (c) => {
       const n = (await row<any>(c, `SELECT count(*)::int AS n FROM branches WHERE tenant_id=$1`, [t.id]))!.n;
       if (n >= 1 && !t.modules.has('multi_branch')) throw errors.moduleOff('multi_branch');
+      await assertGrowthAllowed('branch');
       const brCode = b.code || `BR-${String(n + 1).padStart(2, '0')}`;
       if (await row(c, `SELECT 1 FROM branches WHERE tenant_id=$1 AND lower(code)=lower($2)`, [t.id, brCode])) throw errors.conflict('Branch code exists', 'كود الفرع مستخدم');
       const br = await row<any>(c, `INSERT INTO branches(tenant_id, code, name, city, address, phone, location, is_main) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,

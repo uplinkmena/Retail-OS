@@ -36,6 +36,7 @@ const items = computed(() => [
   { to: '/platform/global-catalog', label: t('كتالوج UPLINK'), icon: 'image' },
   { to: '/platform/catalog', label: t('أنواع الأنشطة والخصائص'), icon: 'modules' },
   { to: '/platform/audit', label: t('سجل المنصة'), icon: 'activity' },
+  { to: '/platform/license', label: t('الترخيص'), icon: 'shield' },
   { to: '/platform/settings', label: t('إعدادات المنصة'), icon: 'settings' },
 ]);
 const isOn = (to: string) => (to === '/platform' ? route.path === '/platform' : to === '/platform/stores' ? route.path.startsWith('/platform/stores') && route.path !== '/platform/stores/new' : route.path.startsWith(to));

@@ -51,6 +51,7 @@ import { platformRoutes } from './modules/platform/routes';
 import { bootstrapPlatform, syncOwnerRoles } from './modules/platform/service';
 import { loadPublicUrl } from './platform/public-url';
 import { backupHealth, backupTick } from './platform/backup';
+import { licenseHealth, licenseState, licenseTick } from './platform/license';
 import { intelRoutes } from './modules/intel/routes';
 import { smartAlertTick } from './modules/intel/alerts';
 import { automationTick } from './modules/intel/automation';
@@ -94,8 +95,10 @@ async function main() {
     const ok = db && cache && media;
     // a backup that quietly stopped happening is the kind of thing only a monitor ever notices
     const backup = db ? await backupHealth().catch(() => null) : null;
+    // a licence about to lapse is worth a warning a week early, not a surprise on the morning it does
+    const license = db ? await licenseHealth().catch(() => null) : null;
     reply.code(ok ? 200 : 503);
-    return { ok, db, redis: cache, media, version: VERSION, uptime: Math.round(process.uptime()), backup };
+    return { ok, db, redis: cache, media, version: VERSION, uptime: Math.round(process.uptime()), backup, license };
   });
 
   await app.register(mediaServeRoutes, { jwtVerify: (t: string) => app.jwt.verify<any>(t) } as any);
@@ -162,6 +165,7 @@ async function main() {
   const seeded = await seedExistingStores(templateByCode);
   if (seeded) app.log.info({ seeded }, 'catalogue basics seeded for existing stores');
   const address = await loadPublicUrl();
+  await licenseState();
   if (address !== config.publicUrl.replace(/\/+$/, '')) app.log.info({ address }, 'outward links use the address configured in the platform console');
   const boot = await bootstrapPlatform();
   if (boot.created) app.log.warn('created the first platform owner from BOOTSTRAP_PLATFORM_* (email: %s). Change its password now.', config.bootstrapPlatformEmail);
@@ -169,7 +173,7 @@ async function main() {
   // the only sender in the system, plus the jobs that run on a clock (receipts, the daily report, stock sweeps)
   startDispatcher(app.log, [pollReceiptsTick, dailyReportTick, stockSweepTick, backInStockTick,
     appointmentReminderTick, warrantyTick, membershipTick, installmentTick, recurringBasketTick, backupTick,
-    smartAlertTick, automationTick, autoPurchaseTick].map((f) => async () => { await f(); }));
+    smartAlertTick, automationTick, autoPurchaseTick, licenseTick].map((f) => async () => { await f(); }));
 
   await app.listen({ port: config.port, host: '0.0.0.0' });
   const stop = async () => { app.log.info('shutting down'); stopDispatcher(); await app.close(); await pool.end(); redis.disconnect(); process.exit(0); };

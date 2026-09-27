@@ -10,6 +10,7 @@ import { approveContribution } from '../catalog/service';
 import { fallbackUrl, publicUrl, setPublicUrl } from '../../platform/public-url';
 import fs from 'fs';
 import path from 'path';
+import * as lic from '../../platform/license';
 import { backupSettings, findRemovable, publicBackupSettings, runBackup, safeDir, testWebdav, verifyBackup } from '../../platform/backup';
 
 /** UPLINK review of the shared barcode catalogue (name + photo only; stores never see who contributed). */
@@ -88,6 +89,60 @@ export async function platformCatalogRoutes(p: FastifyInstance) {
     const effective = await setPublicUrl(b.url || null, actorOf(req).id ?? null);
     await platformAudit({ actor: actorOf(req), action: 'platform.public_url_set', after: { url: b.url, effective } });
     return { url: b.url, fallback: fallbackUrl(), effective };
+  });
+
+  /* ---------------- the licence this copy runs under ---------------- */
+
+  /**
+   * Everything a screen needs to explain the state to a person: what was bought, when it ends, what is
+   * already being used against each ceiling, and the history of the licence itself. The signed key is
+   * included on purpose — it is not a secret, it is a receipt.
+   */
+  p.get('/license', async () => {
+    const [state, token, install, licensor] = await Promise.all([lic.licenseState(), lic.licenseToken(), lic.installId(), lic.licensorUrl()]);
+    const used = await pone<any>(`SELECT
+        (SELECT count(*) FROM tenants WHERE status <> 'deleted')::int AS stores,
+        (SELECT count(*) FROM branches)::int AS branches,
+        (SELECT count(*) FROM registers)::int AS registers,
+        (SELECT count(*) FROM users WHERE status='active')::int AS users`);
+    const events = await pq<any>(`SELECT at, event, license_id, status, detail FROM license_events ORDER BY at DESC LIMIT 20`);
+    return { state, token, install_id: install, fingerprint: lic.fingerprint(install), licensor, used, events };
+  });
+
+  /** A key typed or pasted by hand — the path that works on a machine with no line at all. */
+  p.put('/license', { preHandler: platformRole('owner') }, async (req) => {
+    const b = z.object({ key: z.string().trim().min(20).max(8000) }).parse(req.body);
+    const state = await lic.installLicense(b.key, actorOf(req).id ?? null);
+    await platformAudit({ actor: actorOf(req), action: 'license.installed', after: { license_id: state.license_id, status: state.status, expires_at: state.expires_at } });
+    return { state };
+  });
+
+  p.delete('/license', { preHandler: platformRole('owner') }, async (req) => {
+    await lic.clearLicense(actorOf(req).id ?? null);
+    await platformAudit({ actor: actorOf(req), action: 'license.cleared' });
+    return { state: await lic.licenseState() };
+  });
+
+  /** Where UPLINK's licensor lives, for the copies that can reach it. Empty means "never ask anybody". */
+  p.put('/license/licensor', { preHandler: platformRole('owner') }, async (req) => {
+    const b = z.object({ url: z.string().trim().max(300) }).parse(req.body);
+    const url = await lic.setLicensorUrl(b.url, actorOf(req).id ?? null);
+    await platformAudit({ actor: actorOf(req), action: 'license.licensor_set', after: { url } });
+    return { licensor: url };
+  });
+
+  /** First contact: hand over the customer's key, come back with the licence bound to this installation. */
+  p.post('/license/activate', { preHandler: platformRole('owner') }, async (req) => {
+    const b = z.object({ key: z.string().trim().min(6).max(8000) }).parse(req.body);
+    const state = await lic.activate(b.key, actorOf(req).id ?? null);
+    await platformAudit({ actor: actorOf(req), action: 'license.activated', after: { license_id: state.license_id, status: state.status, expires_at: state.expires_at } });
+    return { state };
+  });
+
+  /** Renewal, and the one thing the network is genuinely needed for: hearing that a licence was withdrawn. */
+  p.post('/license/refresh', { preHandler: platformRole('owner', 'admin') }, async (req) => {
+    const state = await lic.refreshLicense(actorOf(req).id ?? null);
+    return { state };
   });
 
   /* ---------------- backups ---------------- */

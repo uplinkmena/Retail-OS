@@ -9,6 +9,7 @@ import { ROLE_PRESETS } from '../../catalog/permissions';
 import { withDependencies, MODULE_KEYS } from '../../catalog/modules';
 import { config } from '../../config';
 import { seedCatalog } from '../catalog/service';
+import { assertGrowthAllowed } from '../../platform/license';
 
 export type NewStore = {
   template: string; name: string; slug: string;
@@ -54,6 +55,8 @@ export async function createStore(input: NewStore, actor: Actor) {
   if (!tpl) throw errors.validation('Unknown business template', 'نوع النشاط غير معروف');
   const generated = !input.owner.password;
   const password = input.owner.password || tempPassword();
+  // a licence that ran out stops the system growing, and a new store is the biggest growth there is
+  await assertGrowthAllowed('store');
   const result = await asPlatform(async (c) => {
     if (await row(c, `SELECT 1 FROM tenants WHERE lower(slug)=lower($1)`, [input.slug])) throw errors.conflict('Store link is taken', 'رابط المتجر مستخدم، اختر رابطًا آخر');
     const code = await nextTenantCode(c);

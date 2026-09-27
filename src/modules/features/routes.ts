@@ -8,6 +8,7 @@ import { ApiError, errors } from '../../platform/errors';
 import { MODULES, MODULE_GROUPS, BUILT_MILESTONE, isBuilt, moduleByKey, withDependencies, dependentsOf } from '../../catalog/modules';
 import { TEMPLATES, templateByCode } from '../../catalog/templates';
 import { applyTemplate } from '../platform/service';
+import { licenseAllowsModule } from '../../platform/license';
 
 export function moduleView(enabled: Set<string>, templateCode?: string) {
   const tpl = templateCode ? templateByCode(templateCode) : undefined;
@@ -33,6 +34,10 @@ export async function featureRoutes(app: FastifyInstance) {
     if (!m) throw errors.notFound('Module');
     if (m.core && !b.enabled) throw errors.state('Core module cannot be turned off', 'هذه خاصية أساسية لا يمكن إيقافها');
     const t = tenant(req), s = staff(req);
+    // a licence that names its features narrows what may be switched on; one that names none narrows nothing
+    if (b.enabled && !(await licenseAllowsModule(key))) {
+      throw new ApiError(403, 'license_feature', `The licence does not cover ${key}`, 'الخاصية دي مش داخلة في ترخيصك — كلّم UPLINK');
+    }
     return withTenant(t.id, async (c) => {
       const current = new Set((await rows<any>(c, `SELECT module FROM tenant_modules WHERE tenant_id=$1 AND enabled`, [t.id])).map((r) => r.module));
       let changed: string[];
