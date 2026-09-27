@@ -4,7 +4,7 @@
  * has not shipped yet can still be enabled — the choice is stored and takes effect when it ships —
  * but the UI labels it honestly as "under construction" and nothing pretends it works.
  */
-export const BUILT_MILESTONE = 12;
+export const BUILT_MILESTONE = 13;
 
 export type ModuleDef = { key: string; ar: string; en: string; desc: string; group: string; since: number; core?: boolean; requires?: string[] };
 
@@ -76,6 +76,7 @@ export const MODULES: ModuleDef[] = [
   // organisation
   { key: 'multi_branch', ar: 'الفروع المتعددة', en: 'Multiple branches', desc: 'أكثر من فرع بموظفين وخزنة ومخزون وتقارير لكل فرع.', group: 'org', since: 1 },
   { key: 'approvals', ar: 'الموافقات', en: 'Approvals', desc: 'خصم كبير أو مرتجع أو تسوية تحتاج موافقة مدير، مع تسجيل كامل.', group: 'org', since: 4 },
+  { key: 'online_payments', ar: 'الدفع الإلكتروني', en: 'Online payments', desc: 'العميل يدفع الطلب أو العربون أو القسط قبل ما يوصل — بتحويل بيتأكد، أو ببوابة دفع.', group: 'orders', since: 13, requires: ['online_store'] },
   { key: 'api_access', ar: 'الربط البرمجي (API)', en: 'API access', desc: 'مفاتيح API وwebhooks للربط مع أنظمة أخرى.', group: 'org', since: 12 },
   // intelligence
   { key: 'analytics', ar: 'التحليلات', en: 'Analytics', desc: 'الإيراد والربح ومتوسط الفاتورة وأداء الفروع والموظفين.', group: 'intel', since: 11 },

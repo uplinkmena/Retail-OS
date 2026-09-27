@@ -62,6 +62,7 @@ import { publicApiRoutes } from './modules/publicapi/routes';
 import { apiKeyRoutes, apiSweepTick } from './modules/publicapi/admin-routes';
 import { webhookRoutes } from './modules/webhooks/routes';
 import { webhookTick } from './modules/webhooks/service';
+import { paymentRoutes } from './modules/payments/routes';
 
 async function main() {
   const app = Fastify({ logger: { level: config.logLevel }, trustProxy: true, bodyLimit: 512 * 1024, genReqId: (req) => (req.headers['x-request-id'] as string) || randomUUID() });
@@ -155,6 +156,7 @@ async function main() {
       await store.register(intelRoutes);
       await store.register(apiKeyRoutes);
       await store.register(webhookRoutes);
+      await store.register(paymentRoutes);
     });
   }, { prefix: '/api/v1' });
   // the machine door: its own version in the path, its own guard, and no cookie is read on it at all

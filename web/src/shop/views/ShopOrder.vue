@@ -53,6 +53,43 @@
         </div>
       </section>
 
+      <!-- paying before the goods arrive: the shop says which accounts, the customer says "I paid", the shop confirms -->
+      <section v-if="payable" class="panel">
+        <div class="panel-head"><h2>{{ o.paid ? $t('مدفوع') : $t('ادفع دلوقتي') }}</h2></div>
+        <div v-if="o.paid" class="panel-body"><UiAlert tone="success">{{ $t('الطلب مدفوع بالكامل. شكرًا!') }}</UiAlert></div>
+        <div v-else-if="!intent" class="panel-body stack">
+          <p class="sm t-2">{{ $t('حوّل قيمة الطلب على حساب المحل وابعت لنا رقم العملية، والمحل هيأكد وصولها.') }}</p>
+          <div class="stack sm-gap">
+            <button v-for="m in methods" :key="m.key" type="button" class="sh-card" style="text-align:start" :disabled="busy === 'pay'" @click="startPay(m.key)">
+              <strong>{{ m.label }}</strong><span class="caption t-3 mono ltr" style="display:block">{{ m.account }}</span>
+            </button>
+          </div>
+        </div>
+        <div v-else class="panel-body stack">
+          <UiAlert v-if="intent.status === 'submitted'" tone="info" :title="$t('وصلنا إشعارك')">{{ $t('المحل بيتأكد من التحويل، وهنقول لك أول ما يتأكد.') }}</UiAlert>
+          <UiAlert v-else-if="intent.status === 'rejected'" tone="danger" :title="$t('المحل ماوصلوش التحويل')">{{ intent.decision_note || '' }} {{ $t('راجع الرقم وابعت تاني.') }}</UiAlert>
+          <UiAlert v-else-if="intent.status === 'expired'" tone="warning">{{ $t('طلب الدفع ده انتهى — اختار طريقة الدفع تاني.') }}</UiAlert>
+          <dl class="kv">
+            <dt>{{ $t('حوّل على') }}</dt><dd><strong>{{ intent.instructions.label }}</strong> · <span class="mono ltr">{{ intent.instructions.account }}</span></dd>
+            <dt>{{ $t('المبلغ') }}</dt><dd class="num"><strong>{{ fmtMoney(intent.amount, currency) }}</strong></dd>
+            <template v-if="intent.instructions.instructions"><dt>{{ $t('ملاحظة') }}</dt><dd>{{ intent.instructions.instructions }}</dd></template>
+            <dt>{{ $t('رقم الطلب') }}</dt><dd class="mono ltr">{{ intent.code }}</dd>
+          </dl>
+          <template v-if="intent.status !== 'submitted' && intent.status !== 'expired'">
+            <UiField :label="$t('رقم العملية')" :hint="$t('الرقم اللي ظهر لك بعد التحويل.')" v-slot="x"><UiInput :id="x.id" v-model="reference" mono dir="ltr" /></UiField>
+            <div class="row" style="gap:8px;align-items:center">
+              <label class="sh-card" style="cursor:pointer;padding:8px 12px">
+                <input type="file" accept="image/*" style="display:none" @change="onProof" />
+                <span class="sm">{{ intent.has_proof ? $t('صورة التحويل اترفعت ✓') : $t('ارفع صورة التحويل (اختياري)') }}</span>
+              </label>
+              <span v-if="busy === 'proof'" class="caption t-3">{{ $t('بيرفع…') }}</span>
+            </div>
+            <UiButton variant="primary" block :loading="busy === 'submit'" :disabled="reference.trim().length < 3" @click="submitPay">{{ $t('حوّلت — ابعت للمحل') }}</UiButton>
+          </template>
+          <UiButton v-if="intent.status === 'expired'" variant="ghost" block @click="intent = null">{{ $t('اختار طريقة تانية') }}</UiButton>
+        </div>
+      </section>
+
       <!-- rating only makes sense once it is really in their hands -->
       <section v-if="o.status === 'completed' && shop?.reviews" class="panel">
         <div class="panel-head"><h2>{{ rated ? $t('شكرًا على رأيك') : $t('الطلب عجبك؟') }}</h2></div>
@@ -82,7 +119,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { UiAlert, UiBadge, UiButton, UiIcon, UiSkeleton, UiTextarea, confirm, fmtDate, fmtMoney, fmtNum, fmtTime, toast } from '../../ui';
+import { UiAlert, UiBadge, UiButton, UiField, UiIcon, UiInput, UiSkeleton, UiTextarea, confirm, fmtDate, fmtMoney, fmtNum, fmtTime, toast } from '../../ui';
 import { api, errText } from '../../api';
 import { add, clearCart, shop, slug } from '../store';
 import { STATUS, STEPS, TONE } from '../status';
@@ -108,6 +145,35 @@ function addressText(a: any) {
 
 /* ---------- rating ---------- */
 const rating = ref(0); const comment = ref(''); const rated = ref(false);
+
+/* ---- paying before the goods arrive ---- */
+const methods = ref<any[]>([]); const intent = ref<any>(null); const reference = ref('');
+const payable = computed(() => !!o.value && !closed.value && (methods.value.length > 0 || !!intent.value || o.value.paid));
+async function loadPay() {
+  try {
+    const r = await api.get(`/api/v1/shop/${slug.value}/payments/methods`);
+    methods.value = r.allow?.orders ? r.methods : [];
+    const mine = await api.get(`/api/v1/shop/${slug.value}/payments`);
+    intent.value = (mine.items || []).find((i: any) => i.ref_id === route.params.id && !['cancelled'].includes(i.status)) || null;
+    if (intent.value?.reference) reference.value = intent.value.reference;
+  } catch { methods.value = []; /* the shop does not take payment this way; the panel stays hidden */ }
+}
+async function startPay(methodKey: string) {
+  busy.value = 'pay';
+  try { intent.value = await api.post(`/api/v1/shop/${slug.value}/payments`, { kind: 'order', ref_id: route.params.id, method_key: methodKey }); }
+  catch (e) { toast.error(errText(e)); } finally { busy.value = ''; }
+}
+async function onProof(ev: Event) {
+  const file = (ev.target as HTMLInputElement).files?.[0]; if (!file || !intent.value) return;
+  busy.value = 'proof';
+  try { intent.value = await api.upload(`/api/v1/shop/${slug.value}/payments/${intent.value.id}/proof`, file, file.name); toast.success(t('اترفعت')); }
+  catch (e) { toast.error(errText(e)); } finally { busy.value = ''; }
+}
+async function submitPay() {
+  busy.value = 'submit';
+  try { intent.value = await api.post(`/api/v1/shop/${slug.value}/payments/${intent.value.id}/submit`, { reference: reference.value.trim() }); toast.success(t('وصل للمحل')); }
+  catch (e) { toast.error(errText(e)); } finally { busy.value = ''; }
+}
 /** A rating already given is shown back, not asked for again. */
 function loadReview() {
   const r = d.value?.review;
@@ -126,7 +192,7 @@ async function sendReview() {
 
 async function load() {
   loading.value = true;
-  try { d.value = await api.get(`/api/v1/shop/${slug.value}/orders/${route.params.id}`); loadReview(); }
+  try { d.value = await api.get(`/api/v1/shop/${slug.value}/orders/${route.params.id}`); loadReview(); loadPay(); }
   catch (e) { toast.error(errText(e)); } finally { loading.value = false; }
 }
 async function arrived() {

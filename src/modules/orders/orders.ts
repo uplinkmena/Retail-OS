@@ -254,6 +254,13 @@ export async function completeOrder(c: PoolClient, ctx: OrderCtx, id: string, in
 
   const lines = await rows<any>(c, `SELECT variant_id, qty, unit_price, discount_amount, note FROM order_lines WHERE tenant_id=$1 AND order_id=$2 ORDER BY sort`, [ctx.tenantId, id]);
   await freeStock(c, ctx, o, 'fulfilled');
+  // money that arrived before the goods did: a confirmed transfer settles into the invoice as a transfer
+  // payment, named after the payment request, so the drawer never sees it and the customer is not asked twice
+  const prepaid = Number(o.prepaid_amount || 0);
+  if (prepaid > 0 && !input.payments.some((p) => p.method === 'transfer' && p.reference?.startsWith('PAY-'))) {
+    const intent = o.payment_intent_id ? await row<any>(c, `SELECT code FROM payment_intents WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, o.payment_intent_id]) : null;
+    input = { ...input, payments: [{ method: 'transfer', amount: prepaid, reference: intent?.code || 'PAY-prepaid' }, ...input.payments] };
+  }
 
   const posCtx: PosCtx = {
     tenantId: ctx.tenantId, actor: ctx.actor, userId: ctx.userId || '', userLabel: ctx.userLabel,

@@ -78,6 +78,7 @@ const groups = computed(() => [
   ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
   { label: t('الطلبات'), items: [
     { to: '/orders', label: t('الطلبات'), icon: 'cart', perm: 'order.view', mod: 'online_store' },
+    { to: '/payments', label: t('المدفوعات الإلكترونية'), icon: 'wallet', perm: 'payment.view', mod: 'online_payments' },
     { to: '/driver', label: t('رحلاتي'), icon: 'truck', perm: 'delivery.perform', mod: 'delivery' },
     { to: '/delivery', label: t('مناطق التوصيل'), icon: 'pin', perm: 'settings.view', mod: 'online_store' },
   ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },

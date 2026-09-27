@@ -19,6 +19,10 @@ export const PERMISSION_GROUPS = [
     ['role.view', 'عرض الأدوار', 'View roles'],
     ['role.manage', 'إنشاء وتعديل الأدوار والصلاحيات', 'Create and edit roles'],
   ] },
+  { key: 'payments', ar: 'الدفع الإلكتروني', en: 'Online payments', perms: [
+    ['payment.view', 'عرض المدفوعات الإلكترونية', 'View online payments'],
+    ['payment.confirm', 'تأكيد أو رفض تحويل عميل', 'Confirm or reject a customer transfer'],
+  ] },
   { key: 'integrations', ar: 'الربط البرمجي', en: 'Integrations', perms: [
     ['api.view', 'عرض مفاتيح الربط والـ webhooks', 'View API keys and webhooks'],
     ['api.manage', 'إنشاء وإلغاء مفاتيح الربط والـ webhooks', 'Create and revoke API keys and webhooks'],
@@ -119,11 +123,11 @@ const only = (...keys: string[]) => ALL.filter((p) => keys.some((k) => p === k |
 export const ROLE_PRESETS: Record<string, { ar: string; en: string; perms: Permission[] }> = {
   owner: { ar: 'المالك', en: 'Owner', perms: ALL },
   manager: { ar: 'مدير', en: 'Manager', perms: without(['modules.manage', 'role.manage', 'audit.export', 'api.manage']) },
-  branch_manager: { ar: 'مدير فرع', en: 'Branch manager', perms: only('settings.view', 'branch.view', 'user.view', 'user.password', 'role.view', 'audit.view', 'product.', 'media.manage', 'inventory.', 'pos.', 'cash.', 'customer.view', 'customer.manage', 'customer.credit', 'review.moderate', 'request.manage', 'order.', 'delivery.assign', 'supplier.view', 'purchase.request', 'appointment.', 'repair.', 'warranty.manage', 'trade_in.manage', 'membership.manage', 'report.view', 'alert.view', 'approval.decide') },
-  cashier: { ar: 'كاشير', en: 'Cashier', perms: only('product.view', 'media.manage', 'inventory.view', 'pos.sell', 'pos.discount', 'pos.reprint', 'cash.shift', 'customer.view', 'customer.manage', 'order.view', 'order.manage', 'appointment.view') },
+  branch_manager: { ar: 'مدير فرع', en: 'Branch manager', perms: only('settings.view', 'branch.view', 'user.view', 'user.password', 'role.view', 'audit.view', 'product.', 'media.manage', 'inventory.', 'pos.', 'cash.', 'customer.view', 'customer.manage', 'customer.credit', 'review.moderate', 'request.manage', 'order.', 'delivery.assign', 'supplier.view', 'purchase.request', 'appointment.', 'repair.', 'warranty.manage', 'trade_in.manage', 'membership.manage', 'report.view', 'alert.view', 'approval.decide', 'payment.') },
+  cashier: { ar: 'كاشير', en: 'Cashier', perms: only('product.view', 'media.manage', 'inventory.view', 'pos.sell', 'pos.discount', 'pos.reprint', 'cash.shift', 'customer.view', 'customer.manage', 'order.view', 'order.manage', 'appointment.view', 'payment.view') },
   sales: { ar: 'مبيعات', en: 'Sales', perms: only('product.view', 'media.manage', 'inventory.view', 'pos.sell', 'pos.discount', 'customer.view', 'customer.manage', 'order.view', 'order.manage', 'appointment.view', 'appointment.manage') },
   inventory_manager: { ar: 'مسؤول مخزن', en: 'Inventory manager', perms: only('branch.view', 'product.view', 'product.manage', 'product.cost', 'media.manage', 'inventory.', 'supplier.view', 'supplier.manage', 'purchase.request', 'report.view', 'alert.view') },
-  accountant: { ar: 'محاسب', en: 'Accountant', perms: only('settings.view', 'branch.view', 'audit.view', 'product.view', 'product.cost', 'inventory.view', 'cash.view_all', 'customer.view', 'customer.credit', 'supplier.view', 'purchase.approve', 'report.', 'order.view') },
+  accountant: { ar: 'محاسب', en: 'Accountant', perms: only('settings.view', 'branch.view', 'audit.view', 'product.view', 'product.cost', 'inventory.view', 'cash.view_all', 'customer.view', 'customer.credit', 'supplier.view', 'purchase.approve', 'report.', 'order.view', 'payment.') },
   technician: { ar: 'فني صيانة', en: 'Technician', perms: only('product.view', 'inventory.view', 'customer.view', 'repair.view', 'repair.manage', 'warranty.manage', 'trade_in.manage', 'appointment.view') },
   stylist: { ar: 'مصفف / حلاق', en: 'Stylist / barber', perms: only('product.view', 'customer.view', 'appointment.view', 'appointment.manage', 'membership.manage', 'pos.sell') },
   delivery_agent: { ar: 'مندوب توصيل', en: 'Delivery agent', perms: only('order.view', 'delivery.perform') },

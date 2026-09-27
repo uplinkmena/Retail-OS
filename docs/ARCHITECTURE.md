@@ -181,5 +181,10 @@ Uploads are decoded and re-encoded to WebP by sharp (validates the file, strips 
 - **Writes happen once.** An `Idempotency-Key` is required, read before the work and written in the same transaction, so a retry returns the first answer and a race on the unique index rolls the loser back whole — the `offline_actions` guarantee again.
 - **Outgoing webhooks send nothing from a request handler.** `emitEvent()` writes an append-only event and one delivery per live endpoint inside the caller's transaction, behind the caller's savepoint; the clock delivers, four at a time, on a six-rung ladder, and declares an endpoint dead after ten deliveries fail in a row. The payload is frozen at emit time so every attempt sends the same bytes, the sequence number is per shop so nobody can measure another shop's volume, and a customer-typed URL is resolved and checked before it is saved and again before every send, with the socket pinned to the address that passed.
 
+## Money before the goods (M13)
+- **An intent is a promise, never money.** Money is what the ledgers already record — the invoice at handover, the deposit on the booking, the instalment line — and a confirmed intent is settled INTO those, so a pound is counted in exactly one place. A prepaid order settles as a `transfer` payment named after the request; the drawer never sees it and the customer is not asked twice.
+- **The first provider is a person.** With no gateway, the customer transfers to an account the shop wrote down, types the reference, attaches the receipt, and somebody holding `payment.confirm` checks the bank. That person is the whole security model, on purpose. A gateway is a second `provider` on the same row later, not a second concept.
+- **One open request per thing**, frozen instructions on the row, an expiry the shop chooses, a rejected request that can be corrected rather than duplicated, and an append-only event trail.
+
 ## Integrations
 UPLINK Control Center already reserves slug `retail-os`, `https://retail.uplink` and `http://retail-os:3000/health`; licensing/SSO wiring is M12.

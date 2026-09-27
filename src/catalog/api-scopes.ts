@@ -29,8 +29,8 @@ export const API_SCOPES: ScopeDef[] = [
   { key: 'inventory.read', ar: 'قراءة الأرصدة', en: 'Read stock', perms: ['inventory.view'], module: 'inventory' },
   { key: 'customers.read', ar: 'قراءة العملاء', en: 'Read customers', perms: ['customer.view'], module: 'crm' },
   { key: 'customers.write', ar: 'إضافة وتعديل العملاء', en: 'Write customers', perms: ['customer.view', 'customer.manage'], module: 'crm' },
-  { key: 'orders.read', ar: 'قراءة الطلبات', en: 'Read orders', perms: ['order.view'], module: 'online_orders' },
-  { key: 'orders.write', ar: 'تحريك حالة الطلبات', en: 'Move order status', perms: ['order.view', 'order.manage'], module: 'online_orders' },
+  { key: 'orders.read', ar: 'قراءة الطلبات', en: 'Read orders', perms: ['order.view'], module: 'online_store' },
+  { key: 'orders.write', ar: 'تحريك حالة الطلبات', en: 'Move order status', perms: ['order.view', 'order.manage'], module: 'online_store' },
   { key: 'sales.read', ar: 'قراءة الفواتير', en: 'Read invoices', perms: ['report.view'], module: 'pos' },
 ];
 

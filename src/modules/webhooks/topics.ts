@@ -12,10 +12,11 @@ export type TopicDef = { key: string; ar: string; en: string; permission: Permis
 export const TOPICS: TopicDef[] = [
   { key: 'sale.completed', ar: 'فاتورة اتقفلت', en: 'A sale was completed', permission: 'report.view', module: 'pos' },
   { key: 'sale.returned', ar: 'مرتجع اتعمل', en: 'A return was made', permission: 'report.view', module: 'pos' },
-  { key: 'order.created', ar: 'طلب جديد', en: 'An order was placed', permission: 'order.view', module: 'online_orders' },
-  { key: 'order.status_changed', ar: 'حالة طلب اتغيّرت', en: 'An order changed status', permission: 'order.view', module: 'online_orders' },
+  { key: 'order.created', ar: 'طلب جديد', en: 'An order was placed', permission: 'order.view', module: 'online_store' },
+  { key: 'order.status_changed', ar: 'حالة طلب اتغيّرت', en: 'An order changed status', permission: 'order.view', module: 'online_store' },
   { key: 'appointment.booked', ar: 'ميعاد اتحجز', en: 'An appointment was booked', permission: 'appointment.view', module: 'appointments' },
   { key: 'appointment.status_changed', ar: 'حالة ميعاد اتغيّرت', en: 'An appointment changed status', permission: 'appointment.view', module: 'appointments' },
+  { key: 'payment.confirmed', ar: 'دفعة إلكترونية اتأكدت', en: 'An online payment was confirmed', permission: 'payment.view', module: 'online_payments' },
   { key: 'customer.created', ar: 'عميل جديد', en: 'A customer was created', permission: 'customer.view', module: 'crm' },
 ];
 

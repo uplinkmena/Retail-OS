@@ -214,7 +214,7 @@ export async function publicApiRoutes(app: FastifyInstance) {
 
   /* ---------------- orders ---------------- */
 
-  app.get('/orders', { preHandler: [need('order.view'), needModule('online_orders')] }, async (req) => {
+  app.get('/orders', { preHandler: [need('order.view'), needModule('online_store')] }, async (req) => {
     const t = tenant(req); const p = page(req.query);
     const f = z.object({ status: z.string().trim().max(30).nullish(), type: z.string().trim().max(20).nullish(), branch_id: z.string().uuid().nullish(), customer_id: z.string().uuid().nullish(), updated_since: z.string().datetime().nullish() }).parse(req.query || {});
     const k = apiKey(req);
@@ -236,7 +236,7 @@ export async function publicApiRoutes(app: FastifyInstance) {
     });
   });
 
-  app.get('/orders/:id', { preHandler: [need('order.view'), needModule('online_orders')] }, async (req) => {
+  app.get('/orders/:id', { preHandler: [need('order.view'), needModule('online_store')] }, async (req) => {
     const t = tenant(req); const { id } = idParam.parse(req.params);
     return withTenant(t.id, async (c) => {
       const o = await row<any>(c, `SELECT * FROM orders WHERE id=$1 AND tenant_id=$2`, [id, t.id]);
@@ -258,7 +258,7 @@ export async function publicApiRoutes(app: FastifyInstance) {
    * than written — and the two steps it reserves for their own routes (completing and cancelling) are not
    * reachable here, because each of them settles money.
    */
-  app.post('/orders/:id/status', { preHandler: [need('order.manage'), needModule('online_orders')] }, async (req, reply) => {
+  app.post('/orders/:id/status', { preHandler: [need('order.manage'), needModule('online_store')] }, async (req, reply) => {
     const { id } = idParam.parse(req.params);
     const b = z.object({ to: z.string().trim().max(30), note: z.string().trim().max(300).nullish() }).parse(req.body);
     if (b.to === 'completed' || b.to === 'cancelled') {

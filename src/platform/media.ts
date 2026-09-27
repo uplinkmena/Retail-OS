@@ -18,6 +18,8 @@ const SIZES: Record<string, Record<string, number>> = {
   product: { sm: 256, md: 640, lg: 1200 },
   category: { sm: 256, md: 640 },
   avatar: { sm: 128, md: 256 },
+  // a receipt has to stay legible: the numbers on it are the whole point
+  payment_proof: { sm: 256, md: 1200 },
 };
 export type StoredImage = { sha256: string; mime: string; bytes: number; width: number; height: number; storageKey: string; variants: Record<string, { w: number; h: number; bytes: number }> };
 

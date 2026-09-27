@@ -14,6 +14,7 @@ import { shopperAuthRoutes, shopperGuard, shopper } from './customer-auth';
 import { buyerFor } from '../pricing/lists';
 import { shopLoyaltyRoutes, shopReviewRoutes } from '../loyalty/shop-routes';
 import { shopBookingPublicRoutes, shopBookingRoutes } from '../services/shop-routes';
+import { shopPaymentRoutes } from '../payments/shop-routes';
 
 /**
  * The shop as the customer sees it: one store, by its own link, in its own colours.
@@ -181,6 +182,7 @@ export async function shopRoutes(app: FastifyInstance) {
     mine.addHook('preHandler', shopperGuard(app));
     await mine.register(shopLoyaltyRoutes);
     await mine.register(shopBookingRoutes);
+    await mine.register(shopPaymentRoutes);
 
     mine.get('/:slug/me', async (req) => {
       const t = shop(req), s = shopper(req);
