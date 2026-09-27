@@ -105,7 +105,7 @@ export async function userRoutes(app: FastifyInstance) {
     const u = await withTenant(t.id, async (c) => {
       const g = await checkGrant(c, req, b);
       if (await row(c, `SELECT 1 FROM users WHERE tenant_id=$1 AND lower(username)=lower($2) AND deleted_at IS NULL`, [t.id, b.username])) throw errors.conflict('Username is taken', 'اسم المستخدم مستخدم لموظف آخر');
-      await assertGrowthAllowed('user');
+      await assertGrowthAllowed('user', t.id);
       const ins = await row<any>(c, `INSERT INTO users(tenant_id, username, name, phone, email, password_hash, is_owner, all_branches, must_change_password, created_by)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,true,$9) RETURNING id`, [t.id, b.username, b.name, b.phone, b.email, hashPassword(pw), g.isOwner, b.all_branches || g.isOwner, me.id]);
       await writeAssignments(c, t.id, ins!.id, b);

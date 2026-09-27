@@ -35,7 +35,7 @@ export async function featureRoutes(app: FastifyInstance) {
     if (m.core && !b.enabled) throw errors.state('Core module cannot be turned off', 'هذه خاصية أساسية لا يمكن إيقافها');
     const t = tenant(req), s = staff(req);
     // a licence that names its features narrows what may be switched on; one that names none narrows nothing
-    if (b.enabled && !(await licenseAllowsModule(key))) {
+    if (b.enabled && !(await licenseAllowsModule(key, t.id))) {
       throw new ApiError(403, 'license_feature', `The licence does not cover ${key}`, 'الخاصية دي مش داخلة في ترخيصك — كلّم UPLINK');
     }
     return withTenant(t.id, async (c) => {

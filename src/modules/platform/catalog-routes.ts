@@ -11,6 +11,7 @@ import { fallbackUrl, publicUrl, setPublicUrl } from '../../platform/public-url'
 import fs from 'fs';
 import path from 'path';
 import * as lic from '../../platform/license';
+import { ccKeys, ccWhoami, publicCcSettings, setCcSettings } from '../../platform/control-center';
 import { backupSettings, findRemovable, publicBackupSettings, runBackup, safeDir, testWebdav, verifyBackup } from '../../platform/backup';
 
 /** UPLINK review of the shared barcode catalogue (name + photo only; stores never see who contributed). */
@@ -94,55 +95,75 @@ export async function platformCatalogRoutes(p: FastifyInstance) {
   /* ---------------- the licence this copy runs under ---------------- */
 
   /**
-   * Everything a screen needs to explain the state to a person: what was bought, when it ends, what is
-   * already being used against each ceiling, and the history of the licence itself. The signed key is
-   * included on purpose — it is not a secret, it is a receipt.
+   * Everything a screen needs to explain the state to a person: what the installation runs under, what each
+   * shop runs under, what is already used against each ceiling, and the history. The signed tokens are
+   * included on purpose — they are receipts, not secrets. The Control Center credential is not.
    */
   p.get('/license', async () => {
-    const [state, token, install, licensor] = await Promise.all([lic.licenseState(), lic.licenseToken(), lic.installId(), lic.licensorUrl()]);
-    const used = await pone<any>(`SELECT
-        (SELECT count(*) FROM tenants WHERE status <> 'deleted')::int AS stores,
-        (SELECT count(*) FROM branches)::int AS branches,
-        (SELECT count(*) FROM registers)::int AS registers,
-        (SELECT count(*) FROM users WHERE status='active')::int AS users`);
+    const [state, token, install, cc] = await Promise.all([
+      lic.licenseState(null), lic.licenseToken(null), lic.installId(), publicCcSettings(),
+    ]);
+    const used = await lic.installationCounts();
+    const stores = await pq<any>(`SELECT t.id, t.code, t.name, l.code AS license_code, l.source, l.format, l.state, l.mode,
+                                         l.expires_at, l.renew_by, l.limits, l.checked_at
+                                  FROM tenants t LEFT JOIN licenses l ON l.tenant_id = t.id
+                                  WHERE t.status <> 'deleted' ORDER BY t.code`);
     const events = await pq<any>(`SELECT at, event, license_id, status, detail FROM license_events ORDER BY at DESC LIMIT 20`);
-    return { state, token, install_id: install, fingerprint: lic.fingerprint(install), licensor, used, events };
+    return { state, token, install_id: install, fingerprint: lic.fingerprint(install), control_center: cc, used, stores, events };
   });
 
-  /** A key typed or pasted by hand — the path that works on a machine with no line at all. */
+  const licenseBody = z.object({ key: z.string().trim().min(20).max(8000), tenant_id: z.string().uuid().nullish() });
+
+  /** A token typed or pasted by hand — the path that works on a machine with no line at all. */
   p.put('/license', { preHandler: platformRole('owner') }, async (req) => {
-    const b = z.object({ key: z.string().trim().min(20).max(8000) }).parse(req.body);
-    const state = await lic.installLicense(b.key, actorOf(req).id ?? null);
-    await platformAudit({ actor: actorOf(req), action: 'license.installed', after: { license_id: state.license_id, status: state.status, expires_at: state.expires_at } });
+    const b = licenseBody.parse(req.body);
+    const state = await lic.saveLicense(b.key, { tenantId: b.tenant_id ?? null, actor: actorOf(req).id ?? null });
+    await platformAudit({ actor: actorOf(req), action: 'license.installed', after: { license_id: state.license_id, status: state.status, mode: state.mode, tenant_id: b.tenant_id ?? null, expires_at: state.expires_at } });
     return { state };
   });
 
   p.delete('/license', { preHandler: platformRole('owner') }, async (req) => {
-    await lic.clearLicense(actorOf(req).id ?? null);
-    await platformAudit({ actor: actorOf(req), action: 'license.cleared' });
-    return { state: await lic.licenseState() };
+    const q = z.object({ tenant_id: z.string().uuid().nullish() }).parse(req.query || {});
+    await lic.clearLicense(actorOf(req).id ?? null, q.tenant_id ?? null);
+    await platformAudit({ actor: actorOf(req), action: 'license.cleared', after: { tenant_id: q.tenant_id ?? null } });
+    return { state: await lic.licenseState(q.tenant_id ?? null) };
   });
 
-  /** Where UPLINK's licensor lives, for the copies that can reach it. Empty means "never ask anybody". */
-  p.put('/license/licensor', { preHandler: platformRole('owner') }, async (req) => {
-    const b = z.object({ url: z.string().trim().max(300) }).parse(req.body);
-    const url = await lic.setLicensorUrl(b.url, actorOf(req).id ?? null);
-    await platformAudit({ actor: actorOf(req), action: 'license.licensor_set', after: { url } });
-    return { licensor: url };
+  /**
+   * Where UPLINK Control Center lives, and the system credential it issued for this product. The credential
+   * is write-only from here: it is never returned, only reported as present, like every other secret.
+   */
+  p.put('/license/control-center', { preHandler: platformRole('owner') }, async (req) => {
+    const b = z.object({
+      url: z.string().trim().max(300),
+      /** Absent or null means "keep the one you have"; an empty string means "forget it". */
+      key: z.string().trim().max(200).nullish(),
+      instance_id: z.string().trim().max(120).nullish(),
+    }).parse(req.body);
+    await setCcSettings({ url: b.url, key: b.key ?? null, instance_id: b.instance_id ?? undefined }, actorOf(req).id ?? null);
+    await platformAudit({ actor: actorOf(req), action: 'license.control_center_set', after: { url: b.url, has_key: b.key === undefined || b.key === null ? undefined : !!b.key } });
+    return { control_center: await publicCcSettings() };
   });
 
-  /** First contact: hand over the customer's key, come back with the licence bound to this installation. */
+  /** Checks the credential and pulls the public keys, so a wrong key is found now and not at renewal time. */
+  p.post('/license/control-center/check', { preHandler: platformRole('owner', 'admin') }, async () => {
+    const who = await ccWhoami();
+    const keys = await ccKeys(true);
+    return { ok: true, system: who?.system ?? null, scopes: who?.scopes ?? [], keys: Object.keys(keys) };
+  });
+
+  /** First contact: hand over the customer's key, come back with a leased licence for that shop. */
   p.post('/license/activate', { preHandler: platformRole('owner') }, async (req) => {
-    const b = z.object({ key: z.string().trim().min(6).max(8000) }).parse(req.body);
-    const state = await lic.activate(b.key, actorOf(req).id ?? null);
-    await platformAudit({ actor: actorOf(req), action: 'license.activated', after: { license_id: state.license_id, status: state.status, expires_at: state.expires_at } });
+    const b = z.object({ key: z.string().trim().min(6).max(8000), tenant_id: z.string().uuid().nullish() }).parse(req.body);
+    const state = await lic.activate(b.key, { tenantId: b.tenant_id ?? null, actor: actorOf(req).id ?? null });
+    await platformAudit({ actor: actorOf(req), action: 'license.activated', after: { license_id: state.license_id, status: state.status, tenant_id: b.tenant_id ?? null, expires_at: state.expires_at } });
     return { state };
   });
 
   /** Renewal, and the one thing the network is genuinely needed for: hearing that a licence was withdrawn. */
-  p.post('/license/refresh', { preHandler: platformRole('owner', 'admin') }, async (req) => {
-    const state = await lic.refreshLicense(actorOf(req).id ?? null);
-    return { state };
+  p.post('/license/renew', { preHandler: platformRole('owner', 'admin') }, async (req) => {
+    const b = z.object({ tenant_id: z.string().uuid().nullish() }).parse(req.body || {});
+    return { state: await lic.renewLease(b.tenant_id ?? null, actorOf(req).id ?? null) };
   });
 
   /* ---------------- backups ---------------- */

@@ -149,7 +149,7 @@ export async function salesAdminRoutes(app: FastifyInstance) {
     const out = await withTenant(t.id, async (c) => {
       if (!(await row(c, `SELECT 1 FROM branches WHERE tenant_id=$1 AND id=$2`, [t.id, b.branch_id]))) throw errors.notFound('Branch');
       if (await row(c, `SELECT 1 FROM registers WHERE tenant_id=$1 AND lower(code)=lower($2)`, [t.id, b.code])) throw errors.conflict('Register code exists', 'كود نقطة البيع مستخدم');
-      await assertGrowthAllowed('register');
+      await assertGrowthAllowed('register', t.id);
       const r = await row<any>(c, `INSERT INTO registers(tenant_id, branch_id, warehouse_id, code, name, layout, status, offline_enabled) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
         [t.id, b.branch_id, b.warehouse_id ?? null, b.code, b.name, b.layout, b.status, b.offline_enabled]);
       await auditIn(c, { tenantId: t.id, actor: actorOf(req), action: 'register.created', branchId: b.branch_id, target: { type: 'register', id: r!.id, label: b.name }, after: snapshot(r) });

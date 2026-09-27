@@ -1,0 +1,142 @@
+import { randomUUID } from 'crypto';
+import { pone, pq } from './db';
+import { ApiError } from './errors';
+import { VERSION } from '../config';
+
+/**
+ * The line to UPLINK Control Center — the operator's control plane, which decides who is running, under what
+ * licence, on which machine. Retail OS keeps running the shop; the Control Center never touches its books.
+ *
+ * Three rules, taken from the integration contract rather than invented here:
+ *
+ * **It is optional, always.** A copy with no address configured never calls anybody, and a copy that cannot
+ * reach the address carries on with the licence it already holds. Every call in this file may fail, and a
+ * failure is never allowed to become a shop that cannot sell.
+ *
+ * **Only identifiers, states and counters leave.** Never a product, a customer, a price or a message. If you
+ * are adding a field to what gets sent, and it came out of a shop's books, it does not go.
+ *
+ * **The private key is theirs and the public key is ours.** Nothing here signs anything; it fetches public
+ * keys by `kid` and hands them to the vendored verifier, which is the only thing that decides what a licence
+ * permits.
+ */
+
+export type CcSettings = { url: string; key: string; instance_id: string | null };
+
+export async function ccSettings(): Promise<CcSettings> {
+  const row = await pone<any>(`SELECT value FROM platform_settings WHERE key='control_center'`);
+  const v = row?.value || {};
+  return {
+    url: (v.url || process.env.UPLINK_CC_URL || '').trim().replace(/\/+$/, ''),
+    key: (v.key || process.env.UPLINK_CC_KEY || '').trim(),
+    instance_id: v.instance_id || null,
+  };
+}
+
+/** What a screen may see: the address and whether a credential exists, never the credential. */
+export async function publicCcSettings() {
+  const s = await ccSettings();
+  return { url: s.url, has_key: !!s.key, instance_id: s.instance_id, from_env: !!process.env.UPLINK_CC_KEY && !(await stored()).key };
+}
+
+async function stored(): Promise<any> {
+  const row = await pone<any>(`SELECT value FROM platform_settings WHERE key='control_center'`);
+  return row?.value || {};
+}
+
+export async function setCcSettings(patch: { url?: string; key?: string | null; instance_id?: string | null }, by: string | null): Promise<void> {
+  const cur = await stored();
+  const next = {
+    url: patch.url === undefined ? cur.url || '' : (patch.url || '').trim().replace(/\/+$/, ''),
+    // null means "leave the one you have"; an empty string means "forget it"
+    key: patch.key === undefined || patch.key === null ? cur.key || '' : patch.key,
+    instance_id: patch.instance_id === undefined ? cur.instance_id ?? null : patch.instance_id,
+  };
+  if (next.url && !/^https?:\/\/[^\s/]+/i.test(next.url)) throw new ApiError(400, 'validation_error', 'That is not an address', 'العنوان مش مظبوط');
+  await pq(`INSERT INTO platform_settings(key, value, updated_by) VALUES ('control_center', $1, $2)
+            ON CONFLICT (key) DO UPDATE SET value=$1, updated_by=$2, updated_at=now()`, [JSON.stringify(next), by]);
+}
+
+export const ccConfigured = async () => { const s = await ccSettings(); return !!(s.url && s.key); };
+
+async function call(method: 'GET' | 'POST', path: string, body?: any, opts: { idempotencyKey?: string; timeoutMs?: number } = {}): Promise<any> {
+  const s = await ccSettings();
+  if (!s.url || !s.key) throw new ApiError(400, 'cc_not_configured', 'Control Center is not configured', 'مركز التحكم مش متظبط');
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), opts.timeoutMs ?? 15000);
+  try {
+    const res = await fetch(`${s.url}/api/v1/sys${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${s.key}`,
+        'content-type': 'application/json',
+        // the contract asks for one on every call, and asks us to log it; a retry carries the same one
+        'x-request-id': randomUUID(),
+        ...(opts.idempotencyKey ? { 'idempotency-key': opts.idempotencyKey } : {}),
+      },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      signal: ctl.signal,
+    });
+    const text = await res.text();
+    let json: any = null;
+    try { json = text ? JSON.parse(text) : null; } catch { /* a control plane answering with html is a control plane that is down */ }
+    if (!res.ok) {
+      throw new ApiError(res.status === 404 ? 404 : 502, 'cc_error',
+        json?.message || `Control Center answered ${res.status}`,
+        json?.message_ar || `مركز التحكم رد بـ ${res.status}`);
+    }
+    return json || {};
+  } finally { clearTimeout(timer); }
+}
+
+/* ------------------------------------------------------------------ the endpoints we are allowed to call */
+
+export const ccWhoami = () => call('GET', '/whoami');
+
+/** Public keys by kid. Cached in settings, because a machine that is offline still has to verify a licence. */
+export async function ccKeys(force = false): Promise<Record<string, string>> {
+  const row = await pone<any>(`SELECT value FROM platform_settings WHERE key='cc_keys'`);
+  const cached = row?.value?.keys || {};
+  const age = row?.value?.at ? Date.now() - new Date(row.value.at).getTime() : Infinity;
+  if (!force && Object.keys(cached).length && age < 24 * 3600 * 1000) return cached;
+  try {
+    const answer = await call('GET', '/keys');
+    const keys: Record<string, string> = {};
+    for (const k of answer?.keys || []) if (k?.kid && k?.public_key) keys[k.kid] = k.public_key;
+    if (Object.keys(keys).length) {
+      // keys are merged, never replaced: a retired kid still has to verify the licences it signed
+      const merged = { ...cached, ...keys };
+      await pq(`INSERT INTO platform_settings(key, value) VALUES ('cc_keys', $1)
+                ON CONFLICT (key) DO UPDATE SET value=$1, updated_at=now()`,
+        [JSON.stringify({ keys: merged, active: answer.active || null, at: new Date().toISOString() })]);
+      return merged;
+    }
+  } catch { /* the cached keys are what a machine off the line has, and they are enough */ }
+  return cached;
+}
+
+/** Is this key any good for this product? Answers without handing out a token. */
+export const ccValidate = (licenseKey: string) => call('POST', '/licenses/validate', { license_key: licenseKey });
+
+/**
+ * A signed lease. Either the customer's key (first time) or the tenant reference (every time after).
+ * The idempotency key makes a retried request return the same token rather than burning a sequence number.
+ */
+export const ccToken = (body: { license_key?: string; tenant?: string; instance_id?: string | null }, idempotencyKey?: string) =>
+  call('POST', '/licenses/token', body, { idempotencyKey });
+
+export const ccEntitlements = (tenantRef: string) => call('GET', `/entitlements?tenant=${encodeURIComponent(tenantRef)}`);
+
+/**
+ * The heartbeat the contract asks for: version, health, licence state and a few counters, and nothing else.
+ * The Control Center has not shipped the endpoint yet, so a 404 here is not a problem to report — it is the
+ * expected answer until it does, and the call quietly stops being made.
+ */
+export async function ccHeartbeat(payload: { status: string; license: any; counts: any }): Promise<{ sent: boolean; reason?: string }> {
+  try {
+    await call('POST', '/heartbeat', { product: 'retail-os', version: VERSION, ...payload }, { timeoutMs: 10000 });
+    return { sent: true };
+  } catch (e: any) {
+    return { sent: false, reason: e?.status === 404 ? 'not_supported_yet' : String(e?.message || e).slice(0, 120) };
+  }
+}

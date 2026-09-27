@@ -10,7 +10,7 @@ import { config, VERSION } from './config';
 import { migrate, pool } from './platform/db';
 import { redis } from './platform/redis';
 import { ApiError } from './platform/errors';
-import { staffGuard } from './platform/auth';
+import { staffGuard, tid } from './platform/auth';
 import { authPublicRoutes, meRoutes, publicRoutes } from './modules/auth/routes';
 import { settingsRoutes } from './modules/settings/routes';
 import { featureRoutes } from './modules/features/routes';
@@ -51,7 +51,7 @@ import { platformRoutes } from './modules/platform/routes';
 import { bootstrapPlatform, syncOwnerRoles } from './modules/platform/service';
 import { loadPublicUrl } from './platform/public-url';
 import { backupHealth, backupTick } from './platform/backup';
-import { licenseHealth, licenseState, licenseTick } from './platform/license';
+import { assertWritable, licenseHealth, licenseState, licenseTick } from './platform/license';
 import { intelRoutes } from './modules/intel/routes';
 import { smartAlertTick } from './modules/intel/alerts';
 import { automationTick } from './modules/intel/automation';
@@ -113,6 +113,13 @@ async function main() {
     await v1.register(purchasePortalRoutes, { prefix: '/po' });
     await v1.register(async (store) => {
       store.addHook('preHandler', staffGuard(app));
+      // A revoked licence set to read-only or suspended has to mean *every* write, not the ones somebody
+      // remembered to annotate — so it is one hook here rather than a check sprinkled through the modules.
+      // Expiry does not come through here at all: that only ever blocks growth, at the four places it can.
+      store.addHook('preHandler', async (req) => {
+        if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return;
+        await assertWritable(tid(req));
+      });
       await store.register(meRoutes);
       await store.register(overviewRoutes);
       await store.register(settingsRoutes);
