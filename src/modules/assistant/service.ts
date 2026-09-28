@@ -63,7 +63,7 @@ const SYSTEM = (store: { name: string; currency: string; timezone: string; today
 - ماتقترحش إجراءات بتحرّك فلوس أو مخزون على إنها اتعملت؛ إنت بتقرا بس.
 - لو النتيجة فيها تكلفة أو ربح، ده معناه إن صاحب السؤال مسموح له يشوفهم؛ لو مش موجودين ماتذكرهمش ولا تحسبهم.`;
 
-type Msg = { role: 'system' | 'user' | 'assistant' | 'tool'; content: string | null; tool_calls?: any[]; tool_call_id?: string; name?: string };
+export type Msg = { role: 'system' | 'user' | 'assistant' | 'tool'; content: string | null; tool_calls?: any[]; tool_call_id?: string; name?: string };
 
 /** One question, answered. Every tool call and the answer are written down before the caller sees them. */
 export async function ask(o: { tenantId: string; userId: string; store: { name: string; currency: string; timezone: string }; can: (p: string) => boolean; question: string; history?: { role: 'user' | 'assistant'; content: string }[] }): Promise<{ answer: string; tools: any[]; turn_id: number }> {
@@ -117,7 +117,7 @@ export async function ask(o: { tenantId: string; userId: string; store: { name: 
 /** The one place the network is touched. Anything that speaks the OpenAI chat API fits here. */
 let transport: ((s: AiSettings, body: any) => Promise<any>) | null = null;
 export function __setTransportForTests(fn: typeof transport): void { transport = fn; }
-async function chat(s: AiSettings, messages: Msg[], tools: any[]): Promise<any> {
+export async function chat(s: AiSettings, messages: Msg[], tools: any[]): Promise<any> {
   const body = { model: s.model, messages, temperature: 0.1, ...(tools.length ? { tools, tool_choice: 'auto' } : {}) };
   if (transport) return transport(s, body);
   const res = await fetch(`${s.base_url}/chat/completions`, {

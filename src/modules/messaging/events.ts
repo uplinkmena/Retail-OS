@@ -693,6 +693,39 @@ export const EVENTS: EventDef[] = [
     body: `✅ الواتساب متربوط بنجاح بـ *{{store}}*.
 الرسالة دي تجربة بعتها {{user}} — {{date}}`,
   },
+  {
+    key: 'chat_cart',
+    ar: 'السلة من الشات',
+    en: 'Basket from a chat',
+    desc: 'العميل كتب طلبه على واتساب: بيرجعله بالأصناف والسعر ولينك يأكد منه — لوحده لو كل حاجة واضحة، أو بعد ما حد من المحل يظبطها.',
+    descEn: 'A customer typed an order on WhatsApp: it goes back with the items, the price and a link to confirm — at once when everything is clear, or after somebody at the shop fixes it.',
+    audience: 'customer', since: 17, module: 'chat_ordering', urgent: true,
+    vars: [V.store, V.customer, V.items, V.total, V.currency,
+      { key: 'code', ar: 'رقم طلب الشات', en: 'Chat order number', sample: 'CHAT-000012' },
+      { key: 'link', ar: 'لينك التأكيد', en: 'Confirm link', sample: 'https://retail.uplink/s/nour/c/…' },
+      { key: 'hours', ar: 'اللينك شغال كام ساعة', en: 'Hours the link works', sample: '48' }],
+    body: `*{{store}}*
+أهلاً {{customer}} 👋
+ده طلبك زي ما فهمناه:
+
+{{items}}
+
+الإجمالي: *{{total}} {{currency}}*
+
+أكّد واختار استلام أو توصيل من هنا 👇
+{{link}}`,
+  },
+  {
+    key: 'chat_received',
+    ar: 'استلمنا طلب الشات',
+    en: 'Chat order received',
+    desc: 'لما رسالة العميل فيها حاجة مش واضحة وبتستنى حد من المحل يراجعها.',
+    descEn: 'When a customer’s message has something unclear and waits for somebody at the shop.',
+    audience: 'customer', since: 17, module: 'chat_ordering', urgent: true,
+    vars: [V.store, V.customer, { key: 'code', ar: 'رقم طلب الشات', en: 'Chat order number', sample: 'CHAT-000012' }],
+    body: `*{{store}}*
+وصلنا طلبك ✅ بنراجعه ونبعتلك السلة والسعر حالاً.`,
+  },
 ];
 
 export const EVENT_KEYS = EVENTS.map((e) => e.key);

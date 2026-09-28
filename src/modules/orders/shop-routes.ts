@@ -10,7 +10,8 @@ import { taxConfig } from '../pos/service';
 import { serviceSettings } from '../services/service';
 import { DELIVERY_SKU, orderSettings, orderView, priceOrder, zonesFor } from './service';
 import { OrderCtx, cancelOrder, markArrived, placeOrder } from './orders';
-import { shopperAuthRoutes, shopperGuard, shopper } from './customer-auth';
+import { issue, shopperAuthRoutes, shopperGuard, shopper } from './customer-auth';
+import { claimCart, lockCartForOrder, markOrdered } from '../chat/service';
 import { buyerFor } from '../pricing/lists';
 import { shopLoyaltyRoutes, shopReviewRoutes } from '../loyalty/shop-routes';
 import { shopBookingPublicRoutes, shopBookingRoutes } from '../services/shop-routes';
@@ -174,6 +175,20 @@ export async function shopRoutes(app: FastifyInstance) {
     });
   });
 
+  /**
+   * The link a chat basket was sent with. It came to this phone's WhatsApp, which is the same proof a code
+   * sent there would be: opening it signs the customer in as that number and hands back the basket.
+   */
+  app.post('/:slug/chat/:token', async (req, reply) => {
+    const t = shop(req);
+    if (!t.modules.has('chat_ordering')) throw errors.notFound('Basket');
+    const { token } = z.object({ token: z.string().trim().min(16).max(64) }).parse(req.params);
+    if (!(await hit(`rl:chatlink:${req.ip}`, 30, 600))) throw errors.rateLimited();
+    const out = await withTenant(t.id, (c) => claimCart(c, t.id, token));
+    await issue(reply, { id: out.customer.id, tenantId: t.id, sv: out.customer.session_version });
+    return { chat_id: out.cart.id, code: out.cart.code, customer: { id: out.customer.id, name: out.customer.name, phone: out.customer.phone }, lines: out.lines };
+  });
+
   await app.register(shopReviewRoutes);
   await app.register(shopBookingPublicRoutes);
   await app.register(shopperAuthRoutes);
@@ -265,9 +280,17 @@ export async function shopRoutes(app: FastifyInstance) {
         note: optText(300),
         payment_method: z.enum(['cash', 'card']).default('cash'),
         lines: z.array(z.object({ variant_id: z.string().uuid(), qty: z.coerce.number().positive().max(1e4), note: optText(120) })).min(1).max(100),
+        // the chat basket this came from, when it did: the order is then a chat order, tied back to its chat
+        chat_id: z.string().uuid().nullish(),
       }).parse(req.body);
       if (!(await hit(`rl:order:${t.id}:${s.id}`, 6, 600))) throw errors.rateLimited('Too many orders in a row', );
-      const out = await withTenant(t.id, (c) => placeOrder(c, shopperCtx(req), { ...b, customer_id: s.id, channel: 'online' }));
+      const { chat_id, ...input } = b;
+      const out = await withTenant(t.id, async (c) => {
+        const fromChat = !!chat_id && t.modules.has('chat_ordering') && (await lockCartForOrder(c, t.id, chat_id, s.id));
+        const o = await placeOrder(c, shopperCtx(req), { ...input, customer_id: s.id, channel: fromChat ? 'chat' : 'online' });
+        if (fromChat) await markOrdered(c, t.id, chat_id!, o.id);
+        return o;
+      });
       reply.code(201);
       return withTenant(t.id, (c) => orderView(c, t.id, out.id, { events: true }));
     });

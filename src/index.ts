@@ -67,6 +67,8 @@ import { einvoiceRoutes } from './modules/einvoice/routes';
 import { etaTick } from './modules/einvoice/service';
 import { kioskAdminRoutes, kioskRoutes } from './modules/kiosk/routes';
 import { mallPlatformRoutes, mallPublicRoutes, mallStoreRoutes } from './modules/mall/routes';
+import { chatAdminRoutes } from './modules/chat/routes';
+import { chatTick } from './modules/chat/service';
 import { assistantRoutes } from './modules/assistant/routes';
 
 async function main() {
@@ -167,6 +169,7 @@ async function main() {
       await store.register(kioskAdminRoutes);
       await store.register(assistantRoutes);
       await store.register(mallStoreRoutes);
+      await store.register(chatAdminRoutes);
     });
   }, { prefix: '/api/v1' });
   // the kiosk door: a device token, one branch, prices and a pickup order, nothing else
@@ -206,7 +209,7 @@ async function main() {
   // the only sender in the system, plus the jobs that run on a clock (receipts, the daily report, stock sweeps)
   startDispatcher(app.log, [pollReceiptsTick, dailyReportTick, stockSweepTick, backInStockTick,
     appointmentReminderTick, warrantyTick, membershipTick, installmentTick, recurringBasketTick, backupTick,
-    smartAlertTick, automationTick, autoPurchaseTick, licenseTick, supportTick, heartbeatTick, apiSweepTick, webhookTick, etaTick].map((f) => async () => { await f(); }));
+    smartAlertTick, automationTick, autoPurchaseTick, licenseTick, supportTick, heartbeatTick, apiSweepTick, webhookTick, etaTick, chatTick].map((f) => async () => { await f(); }));
 
   await app.listen({ port: config.port, host: '0.0.0.0' });
   const stop = async () => { app.log.info('shutting down'); stopDispatcher(); await app.close(); await pool.end(); redis.disconnect(); process.exit(0); };

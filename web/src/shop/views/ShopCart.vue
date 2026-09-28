@@ -153,6 +153,10 @@ async function saveAddress() {
     reprice();
   } catch (e) { toast.error(errText(e)); } finally { busy.value = false; }
 }
+// a basket that came back from a WhatsApp chat carries its chat, so the order is tied back to it
+const chatKey = () => `ros.shop.chat.${slug.value}`;
+function chatId() { try { return localStorage.getItem(chatKey()) || null; } catch { return null; } }
+function forgetChat() { try { localStorage.removeItem(chatKey()); } catch { /* nothing kept */ } }
 async function place() {
   busy.value = true;
   try {
@@ -161,8 +165,9 @@ async function place() {
       address_id: type.value === 'delivery' ? addressId.value : null,
       note: note.value.trim() || null,
       lines: cart.lines.map((l) => ({ variant_id: l.variant_id, qty: Number(l.qty) })),
+      chat_id: chatId(),
     });
-    clearCart();
+    clearCart(); forgetChat();
     toast.success(t('استلمنا طلبك 🌟'));
     router.push(`/s/${slug.value}/orders/${r.order.id}`);
   } catch (e) { toast.error(errText(e)); } finally { busy.value = false; }

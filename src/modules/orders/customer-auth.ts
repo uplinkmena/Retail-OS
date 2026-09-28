@@ -34,7 +34,7 @@ export async function loadShopper(tenantId: string, id: string, sv: number): Pro
   });
 }
 
-async function issue(reply: FastifyReply, s: { id: string; tenantId: string; sv: number }) {
+export async function issue(reply: FastifyReply, s: { id: string; tenantId: string; sv: number }) {
   const token = await reply.jwtSign({ k: 'c', sub: s.id, tid: s.tenantId, sv: s.sv }, { expiresIn: `${SESSION_DAYS}d` });
   reply.setCookie(config.shopCookie, token, { path: '/', httpOnly: true, sameSite: 'lax', secure: config.secureCookies, maxAge: SESSION_DAYS * 86400 });
 }

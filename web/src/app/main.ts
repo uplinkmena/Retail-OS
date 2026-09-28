@@ -27,6 +27,7 @@ const routes = [
   { path: '/kiosks', component: () => import('./views/Kiosks.vue') },
   { path: '/assistant', component: () => import('./views/Assistant.vue') },
   { path: '/mall', component: () => import('./views/Mall.vue') },
+  { path: '/chat-orders', component: () => import('./views/ChatOrders.vue') },
   { path: '/audit', component: () => import('./views/Audit.vue') },
   { path: '/products', component: () => import('./views/Products.vue') },
   { path: '/products/new', component: () => import('./views/ProductEdit.vue') },
@@ -89,6 +90,7 @@ const routes = [
   // the customer's own app: one store, by its link, in that store's colours
   { path: '/s/:slug', component: () => import('../shop/views/ShopHome.vue'), meta: { shop: true } },
   { path: '/s/:slug/cart', component: () => import('../shop/views/ShopCart.vue'), meta: { shop: true } },
+  { path: '/s/:slug/c/:token', component: () => import('../shop/views/ShopChat.vue'), meta: { shop: true } },
   { path: '/s/:slug/login', component: () => import('../shop/views/ShopLogin.vue'), meta: { shop: true } },
   { path: '/s/:slug/orders', component: () => import('../shop/views/ShopOrders.vue'), meta: { shop: true, mine: true } },
   { path: '/s/:slug/rewards', component: () => import('../shop/views/ShopRewards.vue'), meta: { shop: true, mine: true } },

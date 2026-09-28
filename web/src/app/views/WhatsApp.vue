@@ -118,7 +118,7 @@
                   <UiButton variant="danger" icon="trash" :loading="busy === 'disconnect'" @click="disconnect">{{ $t('افصل الرقم') }}</UiButton>
                   <UiCopy v-if="conn.webhook_url" :value="conn.webhook_url" block />
                 </div>
-                <p class="caption t-3">{{ $t('عنوان الـwebhook ده بيتحط في UPLINK WA عشان يبلغنا لو رسالة فشلت بعد ما اتبعتت.') }}</p>
+                <p class="caption t-3">{{ $t('عنوان الـwebhook ده بيتحط في UPLINK WA عشان يبلغنا لو رسالة فشلت بعد ما اتبعتت.') }}<template v-if="hasModule('chat_ordering')"> {{ $t('وعشان «الطلب بالشات» يشتغل، سيب الأحداث كلها أو علّم على message.received.') }}</template></p>
               </div>
             </section>
           </div>

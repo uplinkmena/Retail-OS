@@ -4,7 +4,7 @@
  * has not shipped yet can still be enabled — the choice is stored and takes effect when it ships —
  * but the UI labels it honestly as "under construction" and nothing pretends it works.
  */
-export const BUILT_MILESTONE = 16;
+export const BUILT_MILESTONE = 17;
 
 export type ModuleDef = { key: string; ar: string; en: string; desc: string; group: string; since: number; core?: boolean; requires?: string[] };
 
@@ -85,7 +85,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'auto_purchase', ar: 'طلب الشراء التلقائي', en: 'Auto purchasing', desc: 'توقع النفاد وتجهيز طلب للمورد تبعته بضغطة.', group: 'intel', since: 11, requires: ['inventory', 'purchasing'] },
   { key: 'cashier_risk', ar: 'مؤشر مخاطر الكاشير', en: 'Cashier risk score', desc: 'تنبيه على المرتجعات والحذف والخصومات وفتح الدرج غير الطبيعي.', group: 'intel', since: 11, requires: ['pos'] },
   { key: 'ai', ar: 'المساعد الذكي', en: 'AI copilot', desc: 'اسأل عن مبيعاتك ومخزونك بالعربي، في حدود صلاحياتك فقط.', group: 'intel', since: 15 },
-  { key: 'photo_entry', ar: 'صوّر وخلّص', en: 'Photo to product / invoice', desc: 'صورة المنتج تقترح اسمه وتصنيفه، وصورة فاتورة المورد تتحول لفاتورة مشتريات.', group: 'intel', since: 17 },
+  { key: 'photo_entry', ar: 'صوّر وخلّص', en: 'Photo to product / invoice', desc: 'صورة المنتج تقترح اسمه وتصنيفه، وصورة فاتورة المورد تتحول لفاتورة مشتريات.', group: 'intel', since: 22 },
 ];
 
 export const MODULE_KEYS = MODULES.map((m) => m.key);

@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { pone } from '../../platform/db';
 import { sameSecret } from '../../platform/crypto';
 import { applyReceipt } from './outbox';
+import { recordInbound } from '../chat/service';
 
 /**
  * What UPLINK WA tells us after the fact. It is the open door of this service, so it trusts nothing:
@@ -41,6 +42,13 @@ export async function waWebhookRoutes(app: FastifyInstance) {
 
     let payload: any = null;
     try { payload = JSON.parse(raw); } catch { return reply.code(400).send({ error: 'bad_json' }); }
+    // a customer wrote to the shop: written down now, read by the dispatcher a moment later (chat ordering)
+    if (payload?.event === 'message.received') {
+      const d = payload?.data || {};
+      if (!d.message_id || !d.phone) return { ok: true, ignored: true };
+      const inbound = await recordInbound(tenant, { message_id: String(d.message_id), phone: String(d.phone), type: d.type, text: d.text ?? null });
+      return { ok: true, inbound };
+    }
     const state = STATE[String(payload?.event || '')];
     const messageId = payload?.data?.message_id;
     if (!state || !messageId) return { ok: true, ignored: true };   // an event we do not act on is still a good delivery
