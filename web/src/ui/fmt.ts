@@ -31,3 +31,23 @@ export function daysLeft(s?: string | null) { return s ? Math.ceil((new Date(s).
 export function maskPhone(p?: string | null) { if (!p || p.length < 8) return p || '—'; return p.slice(0, 5) + '•'.repeat(Math.max(2, p.length - 8)) + p.slice(-3); }
 export function pct(a: number, b: number) { return b ? Math.min(100, Math.round((a / b) * 100)) : 0; }
 export function delta(cur: number, prev: number) { if (!prev && !cur) return null; if (!prev) return { value: 100, label: tr('مقابل الفترة السابقة') }; return { value: Math.round(((cur - prev) / prev) * 100), label: tr('مقابل الفترة السابقة') }; }
+
+/* ---------- the store's own clock ---------- */
+/** A day in the store's timezone (YYYY-MM-DD), today or a few days from it — never the browser's. */
+export function storeDay(tz: string, offsetDays = 0): string {
+  return new Date(Date.now() + offsetDays * 86400000).toLocaleDateString('en-CA', { timeZone: tz });
+}
+/** «Thursday at 17:00» in the store's timezone, as the instant the server stores. */
+export function zonedIso(day: string, time: string, tz: string): string {
+  const guess = new Date(`${day}T${time || '00:00'}:00Z`);
+  const g = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+    .formatToParts(guess).map((p) => [p.type, p.value]));
+  const seen = Date.UTC(Number(g.year), Number(g.month) - 1, Number(g.day), Number(g.hour), Number(g.minute));
+  return new Date(guess.getTime() - (seen - guess.getTime())).toISOString();
+}
+/** A moment read on the store's clock: «الخميس 2 أكتوبر، 5:00 م». */
+export function fmtStore(s: string | null | undefined, tz: string, withDay = true): string {
+  if (!s) return '—';
+  const d = new Date(s);
+  return d.toLocaleString(dateLocale(), { timeZone: tz, ...(withDay ? { weekday: 'long', day: 'numeric', month: 'short' } : {}), hour: 'numeric', minute: '2-digit' });
+}

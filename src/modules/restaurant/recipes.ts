@@ -1,7 +1,7 @@
 import { PoolClient } from 'pg';
 import { rows } from '../../platform/db';
 import { Actor } from '../../platform/audit';
-import { InvSettings, applyMove, num, q4 } from '../inventory/service';
+import { InvSettings, allocateFefo, applyMove, num, q4, variantInfo } from '../inventory/service';
 
 /**
  * A dish is not on a shelf; its ingredients are. Selling a burger takes bread, meat and cheese off the stock
@@ -41,14 +41,36 @@ export async function consumeRecipe(c: PoolClient, ctx: { tenantId: string; acto
   let cost = 0; let used = 0;
   for (const p of parts) {
     if (!p.track_inventory) { cost += (p.cost || 0) * p.qty * line.qty; continue; }
-    const r = await applyMove(c, { tenantId: ctx.tenantId, actor: ctx.actor, settings: { ...ctx.inv, allow_negative: true } }, {
-      warehouseId: ctx.warehouseId, variantId: p.ingredient_variant_id, productId: p.product_id, qty: -q4(p.qty * line.qty),
-      reason: 'consume', docType: 'sale', docId: sale.id, docCode: sale.code, note: `مكوّن: ${line.name}`,
-    });
-    cost += q4(p.qty * line.qty) * num(r.unitCost ?? p.cost);
+    cost += await takeIngredient(c, ctx, ctx.warehouseId, p, q4(p.qty * line.qty), { type: 'sale', id: sale.id, code: sale.code }, `مكوّن: ${line.name}`);
     used++;
   }
   return { cost, used };
+}
+
+/**
+ * One ingredient out of the kitchen's warehouse, returning what it cost. An ingredient kept by expiry comes
+ * from the lot that expires first when the lots cover it; a kitchen whose counts are behind still cooks, so
+ * when they do not, it leaves unbatched and the next count shows the gap.
+ */
+export async function takeIngredient(c: PoolClient, ctx: { tenantId: string; actor: Actor; inv: InvSettings }, warehouseId: string,
+  p: { ingredient_variant_id: string; product_id: string; cost: number | null }, qty: number, doc: { type: 'sale' | 'production'; id: string; code: string }, note: string): Promise<number> {
+  const mctx = { tenantId: ctx.tenantId, actor: ctx.actor, settings: { ...ctx.inv, allow_negative: true } };
+  const base = { warehouseId, variantId: p.ingredient_variant_id, productId: p.product_id, reason: 'consume' as const, docType: doc.type, docId: doc.id, docCode: doc.code, note };
+  const v = (await variantInfo(c, ctx.tenantId, [p.ingredient_variant_id])).get(p.ingredient_variant_id);
+  if (v?.track_expiry) {
+    try {
+      await c.query('SAVEPOINT fefo');
+      let cost = 0;
+      for (const a of await allocateFefo(c, ctx.tenantId, warehouseId, v, qty)) {
+        const r = await applyMove(c, mctx, { ...base, qty: -a.qty, batchId: a.batchId });
+        cost += a.qty * num(a.unitCost ?? r.unitCost ?? p.cost);
+      }
+      await c.query('RELEASE SAVEPOINT fefo');
+      return cost;
+    } catch { await c.query('ROLLBACK TO SAVEPOINT fefo'); }
+  }
+  const r = await applyMove(c, mctx, { ...base, qty: -qty });
+  return qty * num(r.unitCost ?? p.cost);
 }
 
 /** A voided sale puts its ingredients back, exactly as they left. */

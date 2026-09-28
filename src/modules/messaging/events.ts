@@ -726,6 +726,23 @@ export const EVENTS: EventDef[] = [
     body: `*{{store}}*
 وصلنا طلبك ✅ بنراجعه ونبعتلك السلة والسعر حالاً.`,
   },
+  {
+    key: 'custom_order_reminder',
+    ar: 'تذكير بالطلبية',
+    en: 'Special order reminder',
+    desc: 'قبل ميعاد الطلبية بيوم (من الساعة 10 الصبح): إمتى تيجي أو توصل، والمتبقي.',
+    descEn: 'The day before a special order is due (from 10 am): when it is ready or arrives, and what is left to pay.',
+    audience: 'customer', since: 19, module: 'custom_orders',
+    vars: [V.store, V.customer, V.currency,
+      { key: 'code', ar: 'رقم الطلبية', en: 'Order number', sample: 'ORD-000123' },
+      { key: 'when', ar: 'الميعاد', en: 'When', sample: 'الخميس 2 أكتوبر، 5:00 م' },
+      { key: 'kind', ar: 'استلام أو توصيل', en: 'Pickup or delivery', sample: 'استلام من المحل' },
+      { key: 'remaining', ar: 'المتبقي (فاضي لو خالص)', en: 'Left to pay (empty when paid)', sample: '250.00' }],
+    body: `*{{store}}*
+{{customer}}، طلبيتك *{{code}}* جاهزة بكرة إن شاء الله 🎂
+الميعاد: {{when}} ({{kind}})
+المتبقي: {{remaining}} {{currency}}`,
+  },
 ];
 
 export const EVENT_KEYS = EVENTS.map((e) => e.key);

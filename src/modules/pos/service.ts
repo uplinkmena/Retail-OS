@@ -63,6 +63,8 @@ export type CartLineIn = {
   note?: string | null;
   /** Modifier option ids — a size, a sauce, «من غير بصل». Priced here, never by the caller. */
   modifiers?: string[] | null;
+  /** A pack this line is sold in (a tray, a carton). qty stays in base units; the pack's own price applies. */
+  pack_id?: string | null;
 };
 export type PriceSource = 'retail' | 'list' | 'list_pct' | 'wholesale';
 export type PricedLine = {
@@ -74,6 +76,7 @@ export type PricedLine = {
   tax_rate: number; tax_amount: number; net: number; total: number;
   serials: string[]; note: string | null; info: VariantInfo;
   modifiers: ChosenModifier[];
+  pack: { id: string; name: string; factor: number } | null;
 };
 export type PricedPromo = { id: string; code: string; name: string; text: string; amount: number };
 export type PricedCart = {
@@ -135,6 +138,9 @@ export async function priceCart(c: PoolClient, ctx: PriceCtx, input: { lines: Ca
   const buyer: Buyer = ctx.buyer ?? NO_BUYER;
   const steps = buyer.list ? await listPrices(c, ctx.tenantId, buyer.list.id, ids) : new Map();
   const mods = ctx.modules.has('modifiers') ? await modifierRules(c, ctx.tenantId, [...new Set([...info.values()].map((v) => v.product_id))]) : new Map();
+  const packIds = [...new Set(input.lines.map((l) => l.pack_id).filter(Boolean))] as string[];
+  const packs = new Map((packIds.length ? await rows<any>(c, `SELECT pu.id, pu.product_id, pu.factor, pu.price, pu.for_sale, u.name FROM product_units pu JOIN units u ON u.id=pu.unit_id AND u.tenant_id=pu.tenant_id
+     WHERE pu.tenant_id=$1 AND pu.id = ANY($2::uuid[])`, [ctx.tenantId, packIds]) : []).map((x) => [x.id, x]));
   const lines: PricedLine[] = [];
 
   for (const l of input.lines) {
@@ -148,9 +154,13 @@ export async function priceCart(c: PoolClient, ctx: PriceCtx, input: { lines: Ca
 
     // the shelf price, then what this particular buyer is entitled to pay for this quantity
     const list = m2(p.price);
-    const own = buyerPrice(buyer, list, p.wholesale_price, qty, steps.get(l.variant_id));
+    // a tray or a carton has its own price: the shop set it, so nobody is overriding anything by selling it
+    const pk = l.pack_id ? packs.get(l.pack_id) : null;
+    if (l.pack_id && (!pk || pk.product_id !== v.product_id || !pk.for_sale)) throw errors.validation('That pack is not sold for this item', `«${itemLabel(v)}»: العبوة دي مش للبيع مع الصنف ده`);
+    const own = pk && pk.price !== null ? { price: num(pk.price) / num(pk.factor), source: 'retail' as PriceSource } : buyerPrice(buyer, list, p.wholesale_price, qty, steps.get(l.variant_id));
     const choice = ctx.modules.has('modifiers') ? applyModifiers(mods.get(v.product_id), l.modifiers || [], itemLabel(v), !ctx.lenientModifiers) : { delta: 0, chosen: [] };
-    let unit = m2(own.price + choice.delta);
+    // a pack price divided into base units keeps four places, so the pack itself adds up to its own price
+    let unit = pk ? Math.round((own.price + choice.delta) * 10000) / 10000 : m2(own.price + choice.delta);
     if (l.unit_price !== undefined && l.unit_price !== null && m2(l.unit_price) !== unit) {
       if (!ctx.canOverridePrice) throw errors.forbidden('Price override not allowed', 'pos.price_override');
       unit = m2(Math.max(0, l.unit_price));
@@ -161,10 +171,11 @@ export async function priceCart(c: PoolClient, ctx: PriceCtx, input: { lines: Ca
     if (discount > gross) discount = gross;
     const rate = ctx.tax.enabled ? (p.tax_rate ?? ctx.tax.rate) : 0;
     lines.push({
-      variant_id: v.variant_id, product_id: v.product_id, name: withChoices(itemLabel(v), choice.chosen), unit_label: p.unit_label,
+      variant_id: v.variant_id, product_id: v.product_id, name: withChoices(pk ? `${itemLabel(v)} — ${pk.name}` : itemLabel(v), choice.chosen), unit_label: p.unit_label,
       qty, list_price: list, unit_price: unit, discount_amount: discount, promo_discount: 0, price_source: own.source,
       tax_rate: rate, tax_amount: 0, net: 0, total: m2(gross - discount),
       serials: l.serials || [], note: l.note ?? null, info: v, modifiers: choice.chosen,
+      pack: pk ? { id: pk.id, name: pk.name, factor: num(pk.factor) } : null,
     });
   }
 

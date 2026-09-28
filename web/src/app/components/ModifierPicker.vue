@@ -1,6 +1,17 @@
 <template>
   <UiModal :open="open" :title="title" size="sm" @close="$emit('close')">
     <div class="mp stack">
+      <section v-if="packs && packs.length" class="mp-group">
+        <header class="row between"><strong class="sm">{{ $t('بيتباع بـ') }}</strong></header>
+        <div class="mp-opts">
+          <button type="button" class="mp-opt" :class="{ on: !packId }" :aria-pressed="!packId" @click="packId = ''">
+            <span>{{ baseUnit || $t('الوحدة') }}</span><span class="num caption" dir="ltr">{{ fmtMoney(basePrice, currency) }}</span>
+          </button>
+          <button v-for="p in packs" :key="p.id" type="button" class="mp-opt" :class="{ on: packId === p.id }" :aria-pressed="packId === p.id" @click="packId = p.id">
+            <span>{{ p.name }} <span class="caption">({{ fmtNum(p.factor, 3) }})</span></span><span class="num caption" dir="ltr">{{ fmtMoney(packPrice(p), currency) }}</span>
+          </button>
+        </div>
+      </section>
       <section v-for="g in groups" :key="g.id" class="mp-group">
         <header class="row between">
           <strong class="sm">{{ g.name }}</strong>
@@ -24,13 +35,13 @@
       <UiInput v-if="withNote" v-model="note" :placeholder="$t('ملاحظة للمطبخ (اختياري)')" />
     </div>
     <template #footer>
-      <UiButton variant="primary" block :disabled="!valid" @click="confirm">{{ $t('ضيف · {0}', [fmtMoney((basePrice + delta) * qty, currency)]) }}</UiButton>
+      <UiButton variant="primary" block :disabled="!valid" @click="confirm">{{ $t('ضيف · {0}', [fmtMoney(lineTotal, currency)]) }}</UiButton>
     </template>
   </UiModal>
 </template>
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { UiButton, UiInput, UiModal, fmtMoney } from '../../ui';
+import { UiButton, UiInput, UiModal, fmtMoney, fmtNum } from '../../ui';
 import { t } from '../../i18n';
 
 /**
@@ -40,10 +51,14 @@ import { t } from '../../i18n';
  */
 type Opt = { id: string; name: string; price_delta: number; is_default?: boolean };
 type Group = { id: string; name: string; min_select: number; max_select: number; options: Opt[] };
-const props = withDefaults(defineProps<{ open: boolean; title: string; groups: Group[]; basePrice: number; currency?: string; withQty?: boolean; withNote?: boolean }>(), { currency: 'EGP' });
-const emit = defineEmits<{ (e: 'close'): void; (e: 'confirm', v: { ids: string[]; chosen: { id: string; name: string; price: number }[]; delta: number; qty: number; note: string | null }): void }>();
+type Pack = { id: string; name: string; factor: number; price: number | null };
+const props = withDefaults(defineProps<{ open: boolean; title: string; groups: Group[]; basePrice: number; currency?: string; withQty?: boolean; withNote?: boolean; packs?: Pack[]; baseUnit?: string | null }>(), { currency: 'EGP' });
+const emit = defineEmits<{ (e: 'close'): void; (e: 'confirm', v: { ids: string[]; chosen: { id: string; name: string; price: number }[]; delta: number; qty: number; note: string | null; pack: Pack | null; unitPrice: number }): void }>();
 
-const picked = ref(new Set<string>()); const qty = ref(1); const note = ref('');
+const picked = ref(new Set<string>()); const qty = ref(1); const note = ref(''); const packId = ref('');
+// a tray priced by the shop sells at that price; one without its own price is so many units at the unit price
+const packPrice = (p: Pack) => (p.price !== null && p.price !== undefined ? Number(p.price) : props.basePrice * Number(p.factor));
+const pack = computed(() => (props.packs || []).find((p) => p.id === packId.value) || null);
 watch(() => [props.open, props.groups], () => {
   if (!props.open) return;
   const s = new Set<string>();
@@ -52,7 +67,7 @@ watch(() => [props.open, props.groups], () => {
     // a group that must have exactly one answer and offers only one is already answered
     if (g.min_select >= 1 && g.options.length === 1) s.add(g.options[0].id);
   }
-  picked.value = s; qty.value = 1; note.value = '';
+  picked.value = s; qty.value = 1; note.value = ''; packId.value = '';
 }, { immediate: true });
 
 const count = (g: Group) => g.options.filter((o) => picked.value.has(o.id)).length;
@@ -76,7 +91,10 @@ function toggle(g: Group, o: Opt) {
 const chosen = computed(() => props.groups.flatMap((g) => g.options.filter((o) => picked.value.has(o.id)).map((o) => ({ id: o.id, name: o.name, price: Number(o.price_delta) || 0 }))));
 const delta = computed(() => Math.round(chosen.value.reduce((n, m) => n + m.price, 0) * 100) / 100);
 const valid = computed(() => props.groups.every((g) => !missing(g)));
-function confirm() { emit('confirm', { ids: chosen.value.map((m) => m.id), chosen: chosen.value, delta: delta.value, qty: qty.value, note: note.value.trim() || null }); }
+/** What one base unit costs on this line (a tray's price spread over what it holds), choices included. */
+const unitPrice = computed(() => (pack.value ? packPrice(pack.value) / Number(pack.value.factor) : props.basePrice) + delta.value);
+const lineTotal = computed(() => Math.round(unitPrice.value * (pack.value ? Number(pack.value.factor) : 1) * qty.value * 100) / 100);
+function confirm() { emit('confirm', { ids: chosen.value.map((m) => m.id), chosen: chosen.value, delta: delta.value, qty: qty.value, note: note.value.trim() || null, pack: pack.value, unitPrice: unitPrice.value }); }
 </script>
 <style>
 .mp-group{display:flex;flex-direction:column;gap:8px;padding-bottom:12px;border-bottom:1px solid var(--line)}

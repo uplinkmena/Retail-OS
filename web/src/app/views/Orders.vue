@@ -181,6 +181,7 @@
   </div>
 </template>
 <script setup lang="ts">
+import { useRoute } from 'vue-router';
 import { computed, reactive, ref, watch } from 'vue';
 import PageHeader from '../../shell/PageHeader.vue';
 import { UiAlert, UiBadge, UiButton, UiDrawer, UiEmpty, UiField, UiInput, UiModal, UiPagination, UiSelect, UiSkeleton, UiStat, UiTable, UiTabs, UiTextarea, confirm, fmtDate, fmtDec, fmtMoney, fmtNum, fmtRel, fmtTime, toast } from '../../ui';
@@ -200,7 +201,8 @@ const ACTORS: Record<string, string> = { customer: t('العميل'), user: t('�
 const f = useQueryState({ status: 'open', type: '', q: '', driver_id: '' });
 const items = ref<any[]>([]); const total = ref(0); const counts = ref<any>({}); const loading = ref(true);
 const limit = 50; const offset = ref(0);
-const openId = ref<string | null>(null);
+// a link from another screen (the special orders board) opens its order straight away
+const openId = ref<string | null>(typeof useRoute().query.open === 'string' ? String(useRoute().query.open) : null);
 const d = ref<any>(null); const dLoading = ref(false); const busy = ref('');
 const drivers = ref<any[]>([]); const registers = ref<any[]>([]);
 const assignOpen = ref(false); const payOpen = ref(false); const cancelOpen = ref(false);
@@ -322,6 +324,7 @@ async function loadMeta() {
   try { registers.value = (await api.get('/api/v1/registers')).items || []; } catch { registers.value = []; }
 }
 watch(openId, loadDetail);
+if (openId.value) loadDetail();
 watch(() => [f.value.status, f.value.type, f.value.driver_id], () => { offset.value = 0; reload(); });
 reload(); loadMeta();
 </script>

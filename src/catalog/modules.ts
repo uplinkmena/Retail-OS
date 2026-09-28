@@ -4,7 +4,7 @@
  * has not shipped yet can still be enabled — the choice is stored and takes effect when it ships —
  * but the UI labels it honestly as "under construction" and nothing pretends it works.
  */
-export const BUILT_MILESTONE = 18;
+export const BUILT_MILESTONE = 19;
 
 export type ModuleDef = { key: string; ar: string; en: string; desc: string; group: string; since: number; core?: boolean; requires?: string[] };
 
@@ -13,7 +13,7 @@ export const MODULE_GROUPS: { key: string; ar: string; en: string }[] = [
   { key: 'stock', ar: 'المنتجات والمخزون', en: 'Products & stock' },
   { key: 'customers', ar: 'العملاء والولاء', en: 'Customers & loyalty' },
   { key: 'orders', ar: 'الطلبات والتوصيل', en: 'Orders & delivery' },
-  { key: 'food', ar: 'المطاعم والمطبخ', en: 'Restaurants & kitchen' },
+  { key: 'food', ar: 'المطاعم والحلواني والإنتاج', en: 'Restaurants, sweets & production' },
   { key: 'services', ar: 'الخدمات والمواعيد والصيانة', en: 'Services, bookings & repairs' },
   { key: 'supply', ar: 'الموردون والمشتريات', en: 'Suppliers & purchasing' },
   { key: 'comms', ar: 'الواتساب والتواصل', en: 'WhatsApp & messaging' },
@@ -62,6 +62,8 @@ export const MODULES: ModuleDef[] = [
   { key: 'restaurant', ar: 'الصالة والترابيزات', en: 'Tables & dine-in', desc: 'ترابيزات في أماكن، حساب لكل ترابيزة بيكبر على دفعات، ودفع كامل أو تقسيم الحساب، وخدمة صالة.', group: 'food', since: 18, requires: ['pos'] },
   { key: 'kitchen', ar: 'شاشة المطبخ', en: 'Kitchen display', desc: 'كل طلب من الترابيزة أو التيك أواي أو الأونلاين بيبقى تذكرة على محطة المطبخ اللي بتعمله.', group: 'food', since: 18 },
   { key: 'recipes', ar: 'الوصفات وتكلفة الطبق', en: 'Recipes & plate cost', desc: 'الطبق بيخصم خاماته من المخزن وقت البيع، وتعرف تكلفة كل طبق ونسبة الخامات.', group: 'food', since: 18, requires: ['inventory'] },
+  { key: 'custom_orders', ar: 'الطلبيات الخاصة (تورت ومناسبات)', en: 'Special orders (cakes & events)', desc: 'طلبية بميعاد تسليم وتفاصيل (الكتابة، عدد الأفراد، صورة) وعربون في الدرج، وتذكير واتساب قبلها بيوم.', group: 'food', since: 19, requires: ['online_store'] },
+  { key: 'production', ar: 'الإنتاج اليومي والهالك', en: 'Daily production & waste', desc: 'اقتراح كميات الإنتاج من المبيعات والطلبيات، تسجيل الإنتاج بيخصم الخامات ويدخّل الصواني بتكلفتها وصلاحيتها، والهالك آخر اليوم بضغطة.', group: 'food', since: 19, requires: ['inventory', 'recipes'] },
   // services
   { key: 'appointments', ar: 'المواعيد والحجوزات', en: 'Appointments', desc: 'حجز بخدمة وموظف ووقت، الأوقات المتاحة بتتحسب من مواعيد العمل والإجازات، عربون وتذكير وحجز من تطبيق العميل.', group: 'services', since: 9, requires: ['services'] },
   { key: 'queue', ar: 'دور الانتظار', en: 'Walk-in queue', desc: 'أرقام بتبدأ من أول كل يوم، ترتيب مايتغيّرش، ورسالة «دورك قرّب» مرة واحدة.', group: 'services', since: 9, requires: ['appointments'] },

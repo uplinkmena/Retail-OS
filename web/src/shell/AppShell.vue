@@ -69,6 +69,7 @@ const groups = computed(() => [
     { to: '/pos', label: t('الكاشير'), icon: 'cash', perm: 'pos.sell', mod: 'pos' },
     { to: '/floor', label: t('الصالة'), icon: 'coffee', perm: 'table.serve', mod: 'restaurant' },
     { to: '/kitchen', label: t('شاشة المطبخ'), icon: 'clock', perm: 'kitchen.view', mod: 'kitchen' },
+    { to: '/production', label: t('الإنتاج اليومي'), icon: 'layers', perm: 'production.view', mod: 'production' },
     { to: '/sales', label: t('الفواتير'), icon: 'receipt', perm: 'pos.reprint', mod: 'pos' },
     { to: '/einvoice', label: t('الفاتورة الإلكترونية'), icon: 'shield', perm: 'settings.view', mod: 'e_invoice' },
     { to: '/kiosks', label: t('الأكشاك'), icon: 'barcode', perm: 'branch.view', mod: 'kiosk' },
@@ -84,6 +85,7 @@ const groups = computed(() => [
   { label: t('الطلبات'), items: [
     { to: '/orders', label: t('الطلبات'), icon: 'cart', perm: 'order.view', mod: 'online_store' },
     { to: '/chat-orders', label: t('طلبات الشات'), icon: 'whatsapp', perm: 'order.view', mod: 'chat_ordering' },
+    { to: '/custom-orders', label: t('الطلبيات'), icon: 'gift', perm: 'order.view', mod: 'custom_orders' },
     { to: '/payments', label: t('المدفوعات الإلكترونية'), icon: 'wallet', perm: 'payment.view', mod: 'online_payments' },
     { to: '/driver', label: t('رحلاتي'), icon: 'truck', perm: 'delivery.perform', mod: 'delivery' },
     { to: '/mall', label: t('المول'), icon: 'building', perm: 'settings.view', mod: 'mall_mode' },

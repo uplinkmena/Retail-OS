@@ -38,7 +38,9 @@ export async function storeImage(buf: Buffer, mime: string, kind: keyof typeof S
     const file = path.join(config.mediaDir, `${rel}-${name}.webp`);
     if (!fs.existsSync(file)) {
       const tmp = `${file}.${process.pid}.tmp`;
-      await sharp(buf, { limitInputPixels: 40_000_000, animated: false }).rotate().resize({ width: size, height: size, fit: 'inside', withoutEnlargement: true }).webp({ quality: 82 }).toFile(tmp);
+      // a file whose header reads fine but whose pixels are broken is the sender's problem, not a server error
+      try { await sharp(buf, { limitInputPixels: 40_000_000, animated: false }).rotate().resize({ width: size, height: size, fit: 'inside', withoutEnlargement: true }).webp({ quality: 82 }).toFile(tmp); }
+      catch { fs.rmSync(tmp, { force: true }); throw errors.badMedia(); }
       fs.renameSync(tmp, file);
     }
     const m = await sharp(file).metadata();

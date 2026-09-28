@@ -160,7 +160,7 @@ export async function shopRoutes(app: FastifyInstance) {
       type: z.enum(['delivery', 'pickup']),
       zone_id: z.string().uuid().nullish(),
       branch_id: z.string().uuid().nullish(),
-      lines: z.array(z.object({ variant_id: z.string().uuid(), qty: z.coerce.number().positive().max(1e4), modifiers: z.array(z.string().uuid()).max(30).nullish() })).min(1).max(100),
+      lines: z.array(z.object({ variant_id: z.string().uuid(), qty: z.coerce.number().positive().max(1e4), modifiers: z.array(z.string().uuid()).max(30).nullish(), pack_id: z.string().uuid().nullish() })).min(1).max(100),
     }).parse(req.body);
     const priced = await withTenant(t.id, async (c) => priceOrder(c, {
       tenantId: t.id, settings: t.settings, modules: t.modules, timezone: t.timezone,
@@ -290,7 +290,7 @@ export async function shopRoutes(app: FastifyInstance) {
         address_id: z.string().uuid().nullish(),
         note: optText(300),
         payment_method: z.enum(['cash', 'card']).default('cash'),
-        lines: z.array(z.object({ variant_id: z.string().uuid(), qty: z.coerce.number().positive().max(1e4), note: optText(120), modifiers: z.array(z.string().uuid()).max(30).nullish() })).min(1).max(100),
+        lines: z.array(z.object({ variant_id: z.string().uuid(), qty: z.coerce.number().positive().max(1e4), note: optText(120), modifiers: z.array(z.string().uuid()).max(30).nullish(), pack_id: z.string().uuid().nullish() })).min(1).max(100),
         // the chat basket this came from, when it did: the order is then a chat order, tied back to its chat
         chat_id: z.string().uuid().nullish(),
       }).parse(req.body);

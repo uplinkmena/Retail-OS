@@ -87,8 +87,9 @@ function checkDiscount(ctx: PosCtx, cart: PricedCart, shopOwn = 0) {
 /** Takes the sold quantity off the shelf, piece by piece where pieces are tracked, and returns what it cost. */
 async function issueStock(c: PoolClient, ctx: PosCtx, sale: { id: string; code: string }, line: PricedLine): Promise<number> {
   const v = line.info;
-  // a dish takes its ingredients (and those of its chosen extras) with it
-  const recipe = ctx.modules.has('recipes')
+  // a dish made to order takes its ingredients (and those of its chosen extras) with it; a tray made this
+  // morning is already on the shelf — its ingredients left when it was produced, not now
+  const recipe = ctx.modules.has('recipes') && !v.track_inventory
     ? (await consumeRecipe(c, { tenantId: ctx.tenantId, actor: ctx.actor, inv: ctx.inv, warehouseId: ctx.warehouseId }, sale, { product_id: v.product_id, qty: line.qty, name: line.name, modifiers: line.modifiers })).cost
     : 0;
   if (v.kind === 'service' || !v.track_inventory) return recipe;
@@ -136,6 +137,14 @@ function settle(payments: PaymentIn[], total: number) {
  * be a word a browser could type.
  */
 async function checkDeposit(c: PoolClient, ctx: PosCtx, input: SaleIn, amount: number): Promise<void> {
+  // a special order's deposit, taken at the counter days ago, spent once on the invoice that closes it
+  if (input.order_id && !input.appointment_id) {
+    const o = await row<any>(c, `SELECT code, deposit_paid, sale_id FROM orders WHERE tenant_id=$1 AND id=$2 FOR UPDATE`, [ctx.tenantId, input.order_id]);
+    if (!o) throw errors.notFound('Order');
+    if (o.sale_id) throw errors.state('That order is already invoiced', 'الطلب ده اتحاسب خلاص');
+    if (amount > num(o.deposit_paid) + 0.004) throw errors.validation('More than the deposit that was taken', `العربون المدفوع ${num(o.deposit_paid)} بس`);
+    return;
+  }
   if (!input.appointment_id) throw errors.validation('A deposit belongs to a booking', 'العربون لازم يكون على حجز');
   const a = await row<any>(c, `SELECT code, deposit_paid, sale_id FROM appointments WHERE tenant_id=$1 AND id=$2 FOR UPDATE`, [ctx.tenantId, input.appointment_id]);
   if (!a) throw errors.notFound('Appointment');
@@ -199,15 +208,15 @@ export async function parkSale(c: PoolClient, ctx: PosCtx, input: { lines: CartL
   return { id, code, total: cart.total, lines: cart.lines.length };
 }
 
-const lineKey = (l: PricedLine) => `${l.variant_id}|${(l.modifiers || []).map((m) => m.id).sort().join(',')}`;
+const lineKey = (l: PricedLine) => `${l.variant_id}|${l.pack?.id || ''}|${(l.modifiers || []).map((m) => m.id).sort().join(',')}`;
 
 async function writeLines(c: PoolClient, ctx: PosCtx, saleId: string, cart: PricedCart, costs?: Map<string, number>) {
   let i = 0;
   for (const l of cart.lines) {
-    await c.query(`INSERT INTO sale_lines(tenant_id, sale_id, variant_id, product_id, name, unit_label, qty, unit_price, list_price, discount_amount, tax_rate, tax_amount, total, unit_cost, serials, note, sort, modifiers)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
+    await c.query(`INSERT INTO sale_lines(tenant_id, sale_id, variant_id, product_id, name, unit_label, qty, unit_price, list_price, discount_amount, tax_rate, tax_amount, total, unit_cost, serials, note, sort, modifiers, pack_id)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)`,
       [ctx.tenantId, saleId, l.variant_id, l.product_id, l.name, l.unit_label, l.qty, l.unit_price, l.list_price, l.discount_amount, l.tax_rate, l.tax_amount, l.total,
-       costs ? m2((costs.get(lineKey(l)) || 0) / (l.qty || 1)) : null, l.serials, l.note, i++, JSON.stringify(l.modifiers || [])]);
+       costs ? m2((costs.get(lineKey(l)) || 0) / (l.qty || 1)) : null, l.serials, l.note, i++, JSON.stringify(l.modifiers || []), l.pack?.id ?? null]);
   }
 }
 

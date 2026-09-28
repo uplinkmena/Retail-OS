@@ -19,8 +19,14 @@
   </section>
 
   <section v-if="hasModule('recipes')" class="panel">
-    <div class="panel-head"><h2>{{ $t('الوصفة') }}</h2><span class="caption t-3">{{ $t('الطبق بيخصم الخامات دي من المخزن كل ما يتباع') }}</span></div>
+    <div class="panel-head"><h2>{{ $t('الوصفة') }}</h2><span class="caption t-3">{{ life.track_inventory ? $t('لوحدة واحدة — بتتخصم وقت الإنتاج') : $t('الطبق بيخصم الخامات دي من المخزن كل ما يتباع') }}</span></div>
     <div class="panel-body stack">
+      <div v-if="hasModule('production') && life.track_inventory" class="row wrap" style="align-items:flex-end">
+        <UiField :label="$t('بيعيش كام يوم بعد ما يتعمل؟')" :hint="life.track_expiry ? $t('الإنتاج بيحط تاريخ الانتهاء لوحده.') : $t('فعّل متابعة الصلاحية للصنف عشان التاريخ يتسجّل.')" v-slot="x">
+          <UiInput :id="x.id" v-model="lifeDays" class="dp-qty" dir="ltr" inputmode="numeric" :disabled="!editable" />
+        </UiField>
+        <UiButton v-if="editable" size="sm" :disabled="lifeDays === String(life.shelf_life_days ?? '')" @click="saveLife">{{ $t('حفظ') }}</UiButton>
+      </div>
       <div v-for="(l, i) in lines" :key="l.ingredient_variant_id" class="dp-line">
         <span class="grow sm">{{ l.name }}</span>
         <UiInput v-model="l.qty" class="dp-qty" dir="ltr" inputmode="decimal" :disabled="!editable" :aria-label="$t('الكمية')" />
@@ -41,7 +47,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import ItemPicker from './ItemPicker.vue';
-import { UiBadge, UiButton, UiInput, UiSwitch, fmtDec, fmtMoney, toast } from '../../ui';
+import { UiBadge, UiButton, UiField, UiInput, UiSwitch, fmtDec, fmtMoney, toast } from '../../ui';
 import { api, errText } from '../../api';
 import { can, hasModule, me } from '../session';
 import { t } from '../../i18n';
@@ -54,6 +60,11 @@ const currency = computed(() => me.value?.tenant.currency || 'EGP');
 const groups = ref<any[]>([]); const attached = ref<string[]>([]); const savedGroups = ref(''); const busy = ref('');
 const lines = ref<any[]>([]); const savedRecipe = ref('');
 const menu = ref({ shown: true, decided: false });
+const life = ref<any>({ track_inventory: false, track_expiry: false, shelf_life_days: null }); const lifeDays = ref('');
+async function saveLife() {
+  try { life.value = { ...life.value, ...(await api.put(`/api/v1/products/${props.productId}/shelf-life`, { days: lifeDays.value === '' ? null : Number(lifeDays.value) })) }; toast.success(t('اتحفظ')); }
+  catch (e) { toast.error(errText(e)); }
+}
 async function setMenu(v: boolean) {
   try { menu.value = await api.put(`/api/v1/products/${props.productId}/menu`, { shown: v }); toast.success(v ? t('بقى ظاهر في المنيو') : t('اتشال من المنيو')); }
   catch (e) { toast.error(errText(e)); }
@@ -66,6 +77,7 @@ const pct = computed(() => (props.price > 0 ? Math.round((cost.value / props.pri
 async function load() {
   try {
     menu.value = await api.get(`/api/v1/products/${props.productId}/menu`);
+    if (hasModule('production')) { life.value = await api.get(`/api/v1/products/${props.productId}/shelf-life`); lifeDays.value = life.value.shelf_life_days == null ? '' : String(life.value.shelf_life_days); }
     if (hasModule('modifiers')) {
       const [setup, mine] = await Promise.all([api.get('/api/v1/restaurant/setup').catch(() => ({ groups: [] })), api.get(`/api/v1/products/${props.productId}/modifiers`)]);
       groups.value = setup.groups || []; attached.value = mine.groups.map((g: any) => g.id); savedGroups.value = attached.value.join(',');

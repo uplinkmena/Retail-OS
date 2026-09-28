@@ -6,6 +6,7 @@ export const UNIT_DEFS: UnitDef[] = [
   { code: 'carton', ar: 'كرتونة', en: 'Carton', symbol: 'كرتونة', kind: 'count', decimal: false },
   { code: 'pack', ar: 'باكو', en: 'Pack', symbol: 'باكو', kind: 'count', decimal: false },
   { code: 'bottle', ar: 'زجاجة', en: 'Bottle', symbol: 'زجاجة', kind: 'count', decimal: false },
+  { code: 'tray', ar: 'صينية', en: 'Tray', symbol: 'صينية', kind: 'count', decimal: false },
   { code: 'kg', ar: 'كيلوجرام', en: 'Kilogram', symbol: 'كجم', kind: 'weight', decimal: true },
   { code: 'gram', ar: 'جرام', en: 'Gram', symbol: 'جم', kind: 'weight', decimal: true },
   { code: 'liter', ar: 'لتر', en: 'Liter', symbol: 'لتر', kind: 'volume', decimal: true },

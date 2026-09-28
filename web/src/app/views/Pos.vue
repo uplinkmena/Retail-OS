@@ -203,7 +203,7 @@
     </UiModal>
 
     <!-- ===== serial picker ===== -->
-    <ModifierPicker :open="!!choiceAsk" :title="choiceAsk?.item.name || ''" :groups="choiceAsk?.groups || []" :base-price="Number(choiceAsk?.item.price || 0)" :currency="currency" with-qty with-note
+    <ModifierPicker :open="!!choiceAsk" :title="choiceAsk?.item.name || ''" :groups="choiceAsk?.groups || []" :packs="choiceAsk?.packs || []" :base-unit="choiceAsk?.base_unit" :base-price="Number(choiceAsk?.item.price || 0)" :currency="currency" with-qty with-note
                     @close="choiceAsk = null" @confirm="applyChoices" />
     <UiModal :open="!!serialAsk" :title="$t('اختار الرقم التسلسلي')" size="sm" @close="serialAsk = null">
       <div class="stack sm-gap">
@@ -414,7 +414,8 @@ async function addItem(item: any, qty = 1) {
   }
   if (item.serial_kind && item.serial_kind !== 'none') return askSerials(item, qty);
   // a dish that asks a question (a size, an extra) is asked before it reaches the basket
-  if (item.has_choices && !item.modifiers && !offline.value) return askChoices(item, qty);
+  // a scanned pack barcode already says which pack; a tap on a product that sells in trays asks
+  if ((item.has_choices || item.packs?.length) && !item.modifiers && !item.pack_id && !offline.value) return askChoices(item, qty);
   const line = cart.add(item, qty);
   lastAdded.value = { name: line.name, code: item.code };
 }
@@ -427,13 +428,15 @@ async function askSerials(item: any, qty: number) {
 }
 const choiceAsk = ref<any>(null);
 async function askChoices(item: any, qty: number) {
-  try { const r = await api.get(`/api/v1/products/${item.product_id}/modifiers`); choiceAsk.value = { item, qty, groups: r.groups }; }
+  try { const r = await api.get(`/api/v1/products/${item.product_id}/sell-options`); choiceAsk.value = { item, qty, groups: r.groups, packs: r.packs, base_unit: r.base_unit }; }
   catch (e) { toast.error(errText(e)); }
 }
-function applyChoices(v: { chosen: any[]; delta: number; qty: number; note: string | null }) {
+function applyChoices(v: { chosen: any[]; delta: number; qty: number; note: string | null; pack: any; unitPrice: number }) {
   const { item, qty } = choiceAsk.value;
-  const name = v.chosen.length ? `${item.name}${item.variant_name ? ` — ${item.variant_name}` : ''} (${v.chosen.map((m: any) => m.name).join('، ')})` : item.name;
-  const line = cart.add({ ...item, name, price: Number(item.price) + v.delta, unit_price: Number(item.price) + v.delta, modifiers: v.chosen, note: v.note }, qty * v.qty);
+  const base = `${item.name}${item.variant_name ? ` — ${item.variant_name}` : ''}${v.pack ? ` — ${v.pack.name}` : ''}`;
+  const name = v.chosen.length ? `${base} (${v.chosen.map((m: any) => m.name).join('، ')})` : base;
+  const price = Math.round(v.unitPrice * 100) / 100;
+  const line = cart.add({ ...item, name, price, unit_price: price, modifiers: v.chosen, pack_id: v.pack?.id || null, note: v.note }, qty * v.qty * (v.pack ? Number(v.pack.factor) : 1));
   lastAdded.value = { name: line.name };
   choiceAsk.value = null;
 }
@@ -550,6 +553,7 @@ async function priceNow(body: any) {
       unit_price: l.unit_price !== l.list_price ? l.unit_price : null,
       discount_amount: l.discount_amount || null,
       modifiers: l.modifiers?.length ? l.modifiers.map((m) => m.id) : undefined,
+      pack_id: l.pack_id || undefined,
     })),
     ...body,
   });

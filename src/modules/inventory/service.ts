@@ -27,14 +27,14 @@ export const ADJUST_KINDS = ['opening', 'receive', 'found', 'damage', 'loss', 'e
 export type AdjustKind = (typeof ADJUST_KINDS)[number];
 export const KIND_DIRECTION: Record<AdjustKind, 1 | -1 | 0> = { opening: 1, receive: 1, found: 1, damage: -1, loss: -1, expired: -1, consume: -1, correction: 0 };
 
-export type MoveReason = 'opening' | 'receive' | 'found' | 'correction' | 'damage' | 'loss' | 'expired' | 'consume' | 'transfer_out' | 'transfer_in' | 'count' | 'purchase' | 'purchase_return' | 'sale' | 'sale_return' | 'repair';
+export type MoveReason = 'opening' | 'receive' | 'found' | 'correction' | 'damage' | 'loss' | 'expired' | 'consume' | 'transfer_out' | 'transfer_in' | 'count' | 'purchase' | 'purchase_return' | 'sale' | 'sale_return' | 'repair' | 'production';
 export type Ctx = { tenantId: string; actor: Actor; settings: InvSettings };
 export type MoveInput = {
   warehouseId: string; variantId: string; productId: string;
   qty: number;                       // signed; + into the warehouse, − out of it
   reason: MoveReason;
   unitCost?: number | null;          // cost of one unit for an inbound move; ignored on outbound (average is used)
-  docType?: 'adjustment' | 'transfer' | 'count' | 'purchase' | 'purchase_return' | 'sale' | 'repair' | 'trade_in' | null;
+  docType?: 'adjustment' | 'transfer' | 'count' | 'purchase' | 'purchase_return' | 'sale' | 'repair' | 'trade_in' | 'production' | null;
   docId?: string | null; docCode?: string | null;
   batchId?: string | null; serialId?: string | null; note?: string | null;
 };

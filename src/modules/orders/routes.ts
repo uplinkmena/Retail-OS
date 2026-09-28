@@ -9,6 +9,7 @@ import { invSettings, num } from '../inventory/service';
 import { OPEN_STATUSES, ORDER_STATUSES, orderSettings, orderView, priceOrder, zonesFor } from './service';
 import { OrderCtx, assignDriver, cancelOrder, completeOrder, loadOrder, moveOrder, placeOrder } from './orders';
 import { buyerFor } from '../pricing/lists';
+import { takeOrderDeposit } from '../sweets/service';
 
 /**
  * The shop's side of the orders: the board the counter works from, the phone order somebody dictates, the
@@ -110,10 +111,24 @@ export async function orderRoutes(app: FastifyInstance) {
       address_id: z.string().uuid().nullish(),
       note: optText(300),
       payment_method: z.enum(['cash', 'card', 'wallet', 'transfer', 'credit']).default('cash'),
-      lines: z.array(z.object({ variant_id: z.string().uuid(), qty: z.coerce.number().positive().max(1e4), note: optText(120), modifiers: z.array(z.string().uuid()).max(30).nullish() })).min(1).max(200),
+      lines: z.array(z.object({ variant_id: z.string().uuid(), qty: z.coerce.number().positive().max(1e4), note: optText(120), modifiers: z.array(z.string().uuid()).max(30).nullish(), pack_id: z.string().uuid().nullish() })).min(1).max(200),
+      // a special order: due days ahead, with what exactly was asked for and a deposit taken now
+      kind: z.enum(['standard', 'custom']).default('standard'),
+      due_at: z.string().datetime({ offset: true }).nullish(),
+      details: z.object({ writing: optText(120), servings: z.coerce.number().int().min(1).max(1000).nullish(), flavor: optText(80), colors: optText(80), notes: optText(500), photos: z.array(z.string().uuid()).max(4).default([]) }).nullish(),
+      deposit: z.object({ amount: z.coerce.number().positive().max(1e7), shift_id: z.string().uuid().nullish() }).nullish(),
     }).parse(req.body);
     if (b.payment_method === 'credit' && !can(req, 'customer.credit')) throw errors.forbidden('Credit orders are not allowed for this user', 'customer.credit');
-    const out = await withTenant(t.id, (c) => placeOrder(c, orderCtx(req), { ...b, channel: 'phone' }));
+    if (b.kind === 'custom' && !t.modules.has('custom_orders')) throw errors.moduleOff('custom_orders');
+    const { deposit, ...input } = b;
+    const out = await withTenant(t.id, async (c) => {
+      const o = await placeOrder(c, orderCtx(req), { ...input, channel: 'phone' });
+      if (deposit && b.kind === 'custom') {
+        const s = staff(req);
+        await takeOrderDeposit(c, { tenantId: t.id, actor: actorOf(req), userId: s.id, userLabel: s.name, inv: invSettings(t.settings), modules: t.modules, timezone: t.timezone }, o.id, deposit);
+      }
+      return o;
+    });
     reply.code(201);
     return withTenant(t.id, (c) => orderView(c, t.id, out.id, { events: true }));
   });
@@ -126,7 +141,7 @@ export async function orderRoutes(app: FastifyInstance) {
       zone_id: z.string().uuid().nullish(),
       branch_id: z.string().uuid().nullish(),
       customer_id: z.string().uuid().nullish(),
-      lines: z.array(z.object({ variant_id: z.string().uuid(), qty: z.coerce.number().positive().max(1e4), modifiers: z.array(z.string().uuid()).max(30).nullish() })).min(1).max(200),
+      lines: z.array(z.object({ variant_id: z.string().uuid(), qty: z.coerce.number().positive().max(1e4), modifiers: z.array(z.string().uuid()).max(30).nullish(), pack_id: z.string().uuid().nullish() })).min(1).max(200),
     }).parse(req.body);
     const p = await withTenant(t.id, async (c) => priceOrder(c, {
       tenantId: t.id, settings: t.settings, modules: t.modules, timezone: t.timezone,

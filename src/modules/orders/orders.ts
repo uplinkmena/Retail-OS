@@ -80,7 +80,7 @@ async function freeStock(c: PoolClient, ctx: OrderCtx, order: any, how: 'release
 export type OrderIn = {
   type: 'delivery' | 'pickup';
   branch_id: string;
-  lines: { variant_id: string; qty: number; note?: string | null; modifiers?: string[] | null }[];
+  lines: { variant_id: string; qty: number; note?: string | null; modifiers?: string[] | null; pack_id?: string | null }[];
   customer_id?: string | null;
   customer_label?: string | null;
   phone?: string | null;
@@ -92,7 +92,21 @@ export type OrderIn = {
   reorder_of?: string | null;
   /** The field rep who wrote this order down at the customer's counter. */
   rep_id?: string | null;
+  /** A special order taken days ahead: when it is due, and what exactly was asked for. */
+  kind?: 'standard' | 'custom';
+  due_at?: string | null;
+  details?: { writing?: string | null; servings?: number | null; flavor?: string | null; colors?: string | null; notes?: string | null; photos?: string[] } | null;
 };
+
+/** What a special order asks for, trimmed to what the screens know how to show. */
+function cleanDetails(d: OrderIn['details']) {
+  const s = (v: any, n: number) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, n) : null);
+  return {
+    writing: s(d?.writing, 120), flavor: s(d?.flavor, 80), colors: s(d?.colors, 80), notes: s(d?.notes, 500),
+    servings: d?.servings && Number(d.servings) > 0 ? Math.min(1000, Math.round(Number(d.servings))) : null,
+    photos: Array.isArray(d?.photos) ? d!.photos!.filter((x) => /^[0-9a-f-]{36}$/i.test(String(x))).slice(0, 4) : [],
+  };
+}
 
 /** The warehouse a branch sells from — the same rule the till follows, so both take from one shelf. */
 async function branchWarehouse(c: PoolClient, tenantId: string, branchId: string): Promise<string> {
@@ -142,21 +156,28 @@ export async function placeOrder(c: PoolClient, ctx: OrderCtx, input: OrderIn): 
 
   const code = await nextOrderCode(c, ctx.tenantId);
   const minutes = promiseMinutes(ctx.settings, input.type, priced.zone);
+  const custom = input.kind === 'custom';
+  if (custom) {
+    if (!input.due_at) throw errors.validation('When is it due?', 'حدّد ميعاد تسليم الطلبية');
+    if (new Date(input.due_at).getTime() < Date.now() - 5 * 60_000) throw errors.validation('That time has passed', 'ميعاد التسليم فات');
+  }
   const o = await row<any>(c, `
     INSERT INTO orders(tenant_id, code, branch_id, warehouse_id, customer_id, customer_label, phone, channel, type, payment_method,
                        zone_id, address, lines_count, qty_total, subtotal, discount_total, tax_total, delivery_fee, total, note,
-                       promised_at, reorder_of, created_by, rep_id)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20, now() + ($21 || ' minutes')::interval, $22, $23, $24)
+                       promised_at, reorder_of, created_by, rep_id, kind, due_at, details)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,
+            coalesce($25::timestamptz, now() + ($21 || ' minutes')::interval), $22, $23, $24, $26, $25::timestamptz, $27)
     RETURNING *`,
     [ctx.tenantId, code, branch.id, warehouseId, input.customer_id ?? null, label, phone, input.channel || 'online', input.type, input.payment_method || 'cash',
      zoneId, address ? JSON.stringify(address) : null, priced.cart.lines.length, priced.cart.qty_total, priced.cart.subtotal, priced.cart.discount_total,
-     priced.cart.tax_total, priced.delivery_fee, priced.total, input.note ?? null, String(minutes), input.reorder_of ?? null, ctx.userId, input.rep_id ?? null]);
+     priced.cart.tax_total, priced.delivery_fee, priced.total, input.note ?? null, String(minutes), input.reorder_of ?? null, ctx.userId, input.rep_id ?? null,
+     custom ? input.due_at : null, custom ? 'custom' : 'standard', JSON.stringify(custom ? cleanDetails(input.details) : {})]);
 
   let i = 0;
   for (const l of priced.cart.lines) {
-    await c.query(`INSERT INTO order_lines(tenant_id, order_id, variant_id, product_id, name, unit_label, qty, unit_price, list_price, discount_amount, tax_rate, tax_amount, total, note, sort, modifiers)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
-      [ctx.tenantId, o!.id, l.variant_id, l.product_id, l.name, l.unit_label, l.qty, l.unit_price, l.list_price, l.discount_amount, l.tax_rate, l.tax_amount, l.total, l.note, i++, JSON.stringify(l.modifiers || [])]);
+    await c.query(`INSERT INTO order_lines(tenant_id, order_id, variant_id, product_id, name, unit_label, qty, unit_price, list_price, discount_amount, tax_rate, tax_amount, total, note, sort, modifiers, pack_id)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+      [ctx.tenantId, o!.id, l.variant_id, l.product_id, l.name, l.unit_label, l.qty, l.unit_price, l.list_price, l.discount_amount, l.tax_rate, l.tax_amount, l.total, l.note, i++, JSON.stringify(l.modifiers || []), l.pack?.id ?? null]);
   }
   if (priced.cart.promotions.length) {
     await recordPromotions(c, ctx.tenantId, priced.cart.promotions.map((x) => ({ promotion: { id: x.id }, amount: x.amount })), { customerId: input.customer_id ?? null, orderId: o!.id });
@@ -256,7 +277,7 @@ export async function completeOrder(c: PoolClient, ctx: OrderCtx, id: string, in
     throw errors.validation('Wrong pickup code', 'كود الاستلام غلط');
   }
 
-  const lines = await rows<any>(c, `SELECT variant_id, qty, unit_price, discount_amount, note, modifiers FROM order_lines WHERE tenant_id=$1 AND order_id=$2 ORDER BY sort`, [ctx.tenantId, id]);
+  const lines = await rows<any>(c, `SELECT variant_id, qty, unit_price, discount_amount, note, modifiers, pack_id FROM order_lines WHERE tenant_id=$1 AND order_id=$2 ORDER BY sort`, [ctx.tenantId, id]);
   await freeStock(c, ctx, o, 'fulfilled');
   // money that arrived before the goods did: a confirmed transfer settles into the invoice as a transfer
   // payment, named after the payment request, so the drawer never sees it and the customer is not asked twice
@@ -264,6 +285,13 @@ export async function completeOrder(c: PoolClient, ctx: OrderCtx, id: string, in
   if (prepaid > 0 && !input.payments.some((p) => p.method === 'transfer' && p.reference?.startsWith('PAY-'))) {
     const intent = o.payment_intent_id ? await row<any>(c, `SELECT code FROM payment_intents WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, o.payment_intent_id]) : null;
     input = { ...input, payments: [{ method: 'transfer', amount: prepaid, reference: intent?.code || 'PAY-prepaid' }, ...input.payments] };
+  }
+
+  // a deposit left at the counter went into the drawer the day it was taken: the invoice spends it, the drawer
+  // does not count it twice
+  const deposit = Number(o.deposit_paid || 0);
+  if (deposit > 0 && !input.payments.some((p) => p.method === 'deposit')) {
+    input = { ...input, payments: [{ method: 'deposit', amount: deposit, reference: `عربون ${o.code}` }, ...input.payments] };
   }
 
   const posCtx: PosCtx = {
@@ -284,7 +312,7 @@ export async function completeOrder(c: PoolClient, ctx: OrderCtx, id: string, in
     can: (perm: string) => (perm === 'pos.price_override' || perm === 'pos.discount' ? true : ctx.can(perm)),
   };
   const sale = await completeSale(c, posCtx, {
-    lines: lines.map((l) => ({ variant_id: l.variant_id, qty: num(l.qty), unit_price: num(l.unit_price), discount_amount: num(l.discount_amount), note: l.note, modifiers: (l.modifiers || []).map((m: any) => m.id) })),
+    lines: lines.map((l) => ({ variant_id: l.variant_id, qty: num(l.qty), unit_price: num(l.unit_price), discount_amount: num(l.discount_amount), note: l.note, modifiers: (l.modifiers || []).map((m: any) => m.id), pack_id: l.pack_id ?? null })),
     customer_id: o.customer_id,
     note: [o.note, input.note].filter(Boolean).join(' · ') || null,
     payments: input.payments,

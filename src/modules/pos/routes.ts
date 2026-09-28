@@ -32,6 +32,7 @@ const lineIn = z.object({
   serials: z.array(z.string().trim().min(1).max(64)).max(200).optional(),
   note: optText(200),
   modifiers: z.array(z.string().uuid()).max(30).nullish(),
+  pack_id: z.string().uuid().nullish(),
 });
 const paymentIn = z.object({ method: z.enum(['cash', 'card', 'wallet', 'transfer', 'credit']), amount: z.coerce.number().positive().max(1e9), reference: optText(60) });
 const cartIn = z.object({
@@ -221,7 +222,10 @@ export async function posRoutes(app: FastifyInstance) {
         SELECT v.id AS variant_id, v.name AS variant_name, v.price, p.id AS product_id, p.name, p.image_media_id, p.kind,
                p.track_inventory, p.track_expiry, p.serial_kind, p.sold_by_weight, u.symbol AS unit_label, u.allows_decimal,
                coalesce(l.on_hand, 0) - coalesce(l.reserved, 0) AS available,
-               EXISTS (SELECT 1 FROM product_modifier_groups g WHERE g.tenant_id=p.tenant_id AND g.product_id=p.id) AS has_choices
+               EXISTS (SELECT 1 FROM product_modifier_groups g WHERE g.tenant_id=p.tenant_id AND g.product_id=p.id) AS has_choices,
+               (SELECT json_agg(json_build_object('id', pu.id, 'name', un.name, 'factor', pu.factor, 'price', pu.price) ORDER BY pu.factor)
+                  FROM product_units pu JOIN units un ON un.id=pu.unit_id AND un.tenant_id=pu.tenant_id
+                 WHERE pu.tenant_id=p.tenant_id AND pu.product_id=p.id AND pu.for_sale) AS packs
           FROM product_variants v
           JOIN products p ON p.id=v.product_id AND p.tenant_id=v.tenant_id
           JOIN units u ON u.id=p.base_unit_id AND u.tenant_id=p.tenant_id
@@ -245,7 +249,7 @@ export async function posRoutes(app: FastifyInstance) {
                     v.id AS variant_id, v.name AS variant_name, v.price, u.symbol AS unit_label, u.allows_decimal,
                     EXISTS (SELECT 1 FROM product_modifier_groups g WHERE g.tenant_id=p.tenant_id AND g.product_id=p.id) AS has_choices`;
       const hit = await row<any>(c, `
-        SELECT ${pick}, pu.factor, pu.price AS pack_price, pun.name AS pack_unit
+        SELECT ${pick}, pu.id AS pack_id, pu.factor, pu.price AS pack_price, pun.name AS pack_unit
           FROM barcodes b
           JOIN product_variants v ON v.id=b.variant_id AND v.tenant_id=b.tenant_id AND v.status='active'
           JOIN products p ON p.id=v.product_id AND p.tenant_id=v.tenant_id AND p.status='active'
@@ -262,7 +266,7 @@ export async function posRoutes(app: FastifyInstance) {
       });
       if (hit) {
         const available = await stock(hit.variant_id);
-        if (hit.factor) return out(hit, { match: 'pack', qty: num(hit.factor), unit_price: hit.pack_price != null ? m2(num(hit.pack_price) / num(hit.factor)) : num(hit.price), pack_unit: hit.pack_unit, available });
+        if (hit.factor) return out(hit, { match: 'pack', qty: num(hit.factor), unit_price: hit.pack_price != null ? m2(num(hit.pack_price) / num(hit.factor)) : num(hit.price), pack_unit: hit.pack_unit, pack_id: hit.pack_id, pack_price: hit.pack_price != null ? num(hit.pack_price) : null, available });
         return out(hit, { match: 'barcode', qty: 1, available });
       }
       const s = decodeScale(code, scaleConfig(t.settings));
