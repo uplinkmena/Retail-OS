@@ -1,4 +1,5 @@
 import { FastifyInstance } from 'fastify';
+import { newChallenge } from '../../platform/offline-activation';
 import { z } from 'zod';
 import { asPlatform, pone, pq, row } from '../../platform/db';
 import { errors } from '../../platform/errors';
@@ -121,6 +122,20 @@ export async function platformCatalogRoutes(p: FastifyInstance) {
     const state = await lic.saveLicense(b.key, { tenantId: b.tenant_id ?? null, actor: actorOf(req).id ?? null });
     await platformAudit({ actor: actorOf(req), action: 'license.installed', after: { license_id: state.license_id, status: state.status, mode: state.mode, tenant_id: b.tenant_id ?? null, expires_at: state.expires_at } });
     return { state };
+  });
+
+  /**
+   * The code this machine reads out to UPLINK when it has no line.
+   *
+   * Issued fresh every time, because the nonce it carries is what stops an old grant — kept on somebody's
+   * phone — from reactivating a till that was deliberately released. The answer comes back through
+   * PUT /license like any other licence, since to everything downstream that is what it is.
+   */
+  p.post('/license/offline-challenge', { preHandler: platformRole('owner') }, async (req) => {
+    const b = z.object({ want: z.enum(['activate', 'renew', 'release']).default('activate') }).parse(req.body || {});
+    const ch = await newChallenge(b.want);
+    await platformAudit({ actor: actorOf(req), action: 'license.offline_challenge', after: { want: ch.want, machine: ch.machine } });
+    return ch;
   });
 
   p.delete('/license', { preHandler: platformRole('owner') }, async (req) => {

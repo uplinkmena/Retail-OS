@@ -4,6 +4,7 @@ import { VERSION } from '../config';
 import { ApiError } from './errors';
 import { decodeLicenseToken, verifyLicenseToken, type LicensePayload, type VerifierState } from './uplink-license-verifier';
 import { ccConfigured, ccEntitlements, ccKeys, ccSettings, ccToken, ccActivate, ccLease, ccInstallation } from './control-center';
+import { looksLikeGrant, readGrant, type Grant } from './offline-activation';
 
 /**
  * The licence a copy of this system runs under.
@@ -56,7 +57,7 @@ export type LicenseState = {
   reason?: string;
   reason_ar?: string;
   source?: 'key' | 'control-center';
-  format?: 'jws' | 'ulc1';
+  format?: 'jws' | 'ulc1' | 'uca1';
   license_id?: string;
   customer?: string;
   plan?: string;
@@ -226,12 +227,52 @@ function stateFromUlc1(payload: LicensePayload, mode: Mode, reason: string, rene
   };
 }
 
+/**
+ * A hand-carried grant, as a state.
+ *
+ * It says less than an online token — no tenant, no plan name, no features — because every byte of it was
+ * read out by a person. What it does carry is the two things enforcement needs: when it ends, and what was
+ * bought. Everything it is silent about stays open rather than being read as zero.
+ */
+function stateFromUca1(g: Grant): LicenseState {
+  const now = Date.now();
+  const end = g.until ? g.until.getTime() : null;
+  const graceEnd = end === null ? null : end + g.grace * 86400000;
+  const mode: Mode = g.stop ? 'suspended'
+    : end === null || now <= end ? 'full'
+    : graceEnd !== null && now <= graceEnd ? 'grace'
+    : 'restricted';
+  const limits: LicenseLimits = {};
+  for (const [k, v] of Object.entries(g.limits)) if (typeof v === 'number') limits[k] = v;
+  if (typeof limits.devices === 'number' && limits.registers === undefined) limits.registers = limits.devices;
+  return {
+    mode,
+    status: mode === 'full' ? 'ok' : mode === 'grace' ? 'grace' : mode === 'suspended' ? 'invalid' : 'expired',
+    reason: g.stop ? 'Stopped by a code issued by UPLINK' : 'Activated offline',
+    reason_ar: g.stop ? 'النظام اتوقف بكود من UPLINK' : (MODE_AR[mode] || 'مفعّل بدون إنترنت'),
+    source: 'control-center', format: 'uca1',
+    license_id: g.lic,
+    issued_at: null,
+    expires_at: end === null ? null : new Date(end).toISOString(),
+    renew_by: null,
+    days_left: end === null ? null : Math.floor((end - now) / 86400000),
+    grace_days: g.grace,
+    limits,
+    // a grant names no features, and silence is not denial: what it does not mention stays as it was
+    features: null,
+    features_closed: false,
+    blocked: blocksGrowth(mode),
+    read_only: blocksWrites(mode),
+    unenforced: false,
+  };
+}
+
 export const blocksGrowth = (m: Mode) => !['unenforced', 'full', 'grace', 'offline_grace'].includes(m);
 export const blocksWrites = (m: Mode) => ['read_only', 'suspended', 'blocked'].includes(m);
 
 /* ------------------------------------------------------------------ the row, and the state it produces */
 
-type Row = { id: string; tenant_id: string | null; source: 'key' | 'control-center'; format: 'jws' | 'ulc1'; token: string; lease_seq: string | number; lease_srv: string | number };
+type Row = { id: string; tenant_id: string | null; source: 'key' | 'control-center'; format: 'jws' | 'ulc1' | 'uca1'; token: string; lease_seq: string | number; lease_srv: string | number };
 
 const NONE = (unenforced: boolean): LicenseState => ({
   mode: unenforced ? 'unenforced' : 'restricted',
@@ -261,6 +302,15 @@ async function verifyRow(row: Row): Promise<LicenseState> {
     const read = readLicense(row.token);
     if (!read.ok) return { ...NONE(false), mode: 'restricted', status: 'invalid', reason: read.reason, reason_ar: read.reason_ar };
     return stateFromClaims(read.claims);
+  }
+  if (row.format === 'uca1') {
+    // re-verified on every read, not just when it was typed in: copying this database onto another machine
+    // must not carry the licence with it, and the fingerprint check is what stops that
+    try { return stateFromUca1(await readGrant(row.token, { requireNonce: false })); }
+    catch (e: any) {
+      return { ...NONE(false), mode: 'blocked', status: 'invalid',
+        reason: e?.message || 'offline grant rejected', reason_ar: e?.messageAr || e?.message_ar || MODE_AR.blocked };
+    }
   }
   const keys = await ccKeys();
   const cc = await ccSettings();
@@ -306,8 +356,10 @@ export async function licenseHealth() {
 
 /* ------------------------------------------------------------------ installing one */
 
-function shapeOf(token: string): { format: 'jws' | 'ulc1'; code: string | null } {
+function shapeOf(token: string): { format: 'jws' | 'ulc1' | 'uca1'; code: string | null } {
   const t = (token || '').trim();
+  // a hand-carried grant has no dots and passes its own checksum, so it identifies itself
+  if (looksLikeGrant(t)) return { format: 'uca1', code: null };
   if (t.startsWith('ULC1.')) {
     const p = decodeLicenseToken(t);
     return { format: 'ulc1', code: p?.lic || null };
@@ -322,7 +374,11 @@ export async function saveLicense(token: string, o: { tenantId?: string | null; 
   const tenantId = o.tenantId ?? null;
   const { format, code } = shapeOf(t);
 
-  if (format === 'jws') {
+  if (format === 'uca1') {
+    // readGrant throws an ApiError naming exactly one cause, which is what the person at the counter needs
+    const g = await readGrant(t);
+    await logLicense('installed', { license_id: g.lic, detail: { offline: true, stop: g.stop }, actor: o.actor });
+  } else if (format === 'jws') {
     const read = readLicense(t);
     if (!read.ok) {
       await logLicense('rejected', { detail: { reason: read.reason }, actor: o.actor });
