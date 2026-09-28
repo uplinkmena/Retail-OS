@@ -192,5 +192,9 @@ Uploads are decoded and re-encoded to WebP by sharp (validates the file, strips 
 - **Two providers behind one seam.** `sandbox` accepts everything and mints a fake long id, so the whole flow is watchable before credentials exist; `eta` speaks the real API and is chosen only when sealed credentials are present. Everything downstream is identical.
 - **Updating a product through the public API is a merge**, because the store's own update archives what the payload leaves out.
 
+## The kiosk and the assistant (M15)
+- **A kiosk is a device, not a person.** It holds a token the shop minted (only the hash is kept), names one branch and one mode, talks only to `/api/kiosk/v1`, reads no cookie, is metered by address before the token is read, and holds no permission — in `order` mode it places a pickup order through the same `placeOrder`, under channel `kiosk`, with `can: () => false`.
+- **The assistant never sees the database.** The model gets a short list of read-only tools — the analytics functions — filtered by the asker's permissions, and rows back; cost enters a row only for somebody who may see cost. The provider is anything speaking the OpenAI chat API, so a hosted key and a local model on a shop's own machine are the same code. Every question, the tools it called and the answer are in an append-only log, and a daily cap per store keeps an afternoon from becoming a bill.
+
 ## Integrations
 UPLINK Control Center already reserves slug `retail-os`, `https://retail.uplink` and `http://retail-os:3000/health`; licensing/SSO wiring is M12.

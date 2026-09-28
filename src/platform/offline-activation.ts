@@ -39,6 +39,22 @@ function decode32(s: string): Buffer {
 }
 const group = (s: string) => (s.match(/.{1,5}/g) || []).join('-');
 
+/**
+ * Decode, and refuse anything the encoder could not have produced.
+ *
+ * The last character of a base32 code carries leftover padding bits that are not data, so a typo touching
+ * only those decodes to the same bytes and the checksum passes. For a code read down a phone that is not
+ * good enough — it means one slip in one position is silently accepted. There is exactly one spelling of
+ * any code, so re-encoding and comparing closes it.
+ */
+function decodeExact(code: string): Buffer {
+  const clean = (code || '').toUpperCase().replace(/[^0-9A-Z]/g, '')
+    .replace(/O/g, '0').replace(/[IL]/g, '1').replace(/U/g, 'V');
+  const full = decode32(clean);
+  if (encode32(full) !== clean) throw new ApiError(400, 'bad_code', 'Checksum failed', 'في حرف غلط في الكود — راجعه حرف حرف');
+  return full;
+}
+
 function crc16(buf: Buffer): number {
   let c = 0xffff;
   for (const b of buf) { c ^= b << 8; for (let i = 0; i < 8; i++) c = (c & 0x8000) ? ((c << 1) ^ 0x1021) & 0xffff : (c << 1) & 0xffff; }
@@ -81,10 +97,18 @@ const LIMIT_ORDER = ['users', 'devices', 'branches', 'api_requests_month', 'stor
 const INF = 0xffffffff;
 const EPOCH = Date.UTC(2026, 0, 1);
 export const FLAG_STOP = 1;
+/**
+ * A grant nobody here asked for.
+ *
+ * UPLINK cannot phone every shop with no line to collect a challenge before renewing it, so a renewal
+ * arrives unsolicited: zero nonce, this flag. In exchange this copy must treat it far more narrowly than a
+ * normal grant — see the rule enforced in license.ts. Under that rule an old copy of one is worth nothing.
+ */
+export const FLAG_UNSOLICITED = 2;
 
 export type Grant = {
   lic: string; fp: string; nonce: string;
-  until: Date | null; grace: number; stop: boolean;
+  until: Date | null; grace: number; stop: boolean; unsolicited: boolean;
   limits: Record<string, number | null>;
   kid: string;
 };
@@ -93,7 +117,7 @@ export function looksLikeGrant(code: string): boolean {
   const t = (code || '').trim();
   if (t.includes('.') || t.length < 140) return false;
   try {
-    const full = decode32(t);
+    const full = decodeExact(t);
     if (full.length < 87) return false;
     const body = full.subarray(0, full.length - 2);
     return full.readUInt16BE(full.length - 2) === crc16(body) && body[0] === 1;
@@ -108,8 +132,11 @@ export function looksLikeGrant(code: string): boolean {
  */
 export async function readGrant(code: string, opts: { requireNonce?: boolean } = {}): Promise<Grant> {
   let full: Buffer;
-  try { full = decode32(code); }
-  catch { throw new ApiError(400, 'bad_code', 'The code has a character that is not part of it', 'الكود فيه حرف مش منه — راجعه'); }
+  try { full = decodeExact(code); }
+  catch (e) {
+    if (e instanceof ApiError) throw e;
+    throw new ApiError(400, 'bad_code', 'The code has a character that is not part of it', 'الكود فيه حرف مش منه — راجعه');
+  }
   if (full.length < 87) throw new ApiError(400, 'bad_code', 'The code is too short', 'الكود ناقص — كمّله');
 
   const body = full.subarray(0, full.length - 2);
@@ -154,7 +181,10 @@ export async function readGrant(code: string, opts: { requireNonce?: boolean } =
     throw new ApiError(400, 'wrong_machine', 'This code was issued for another machine',
       'الكود ده اتعمل لجهاز تاني — اطلب كود لجهازك ده');
 
-  if (opts.requireNonce !== false) {
+  const unsolicited = !!(flags & FLAG_UNSOLICITED);
+  // an unsolicited grant answers no question, so there is no nonce to check — its safety comes from the
+  // much narrower rule license.ts applies to it instead
+  if (opts.requireNonce !== false && !unsolicited) {
     const row = await pone<any>(`SELECT value FROM platform_settings WHERE key='offline_challenge'`);
     if (row?.value?.nonce && row.value.nonce !== nonce)
       throw new ApiError(400, 'stale_code', 'This code answers an older request',
@@ -162,5 +192,53 @@ export async function readGrant(code: string, opts: { requireNonce?: boolean } =
   }
 
   return { lic, fp, nonce, until: until ? new Date(EPOCH + until * 86400000) : null,
-    grace, stop: !!(flags & FLAG_STOP), limits, kid };
+    grace, stop: !!(flags & FLAG_STOP), unsolicited, limits, kid };
+}
+
+
+/* ------------------------------------------------------------------ the till describing itself */
+
+/**
+ * A status code.
+ *
+ * The other half of the offline story. A till with no line that stops working today gives UPLINK nothing to
+ * go on except getting in a car; thirty characters read down a phone give them the version, what the licence
+ * thinks, how long since the last backup and what failed last.
+ *
+ * Unsigned on purpose: it grants nothing and unlocks nothing, and a shop that lies in it only misleads the
+ * person trying to help them. Signing it would double its length for nothing.
+ */
+export const ST_FLAG = { read_only: 1, blocked: 2, backup_overdue: 4, clock_suspect: 8 } as const;
+const STATE_BYTE: Record<string, number> = { unknown: 0, ok: 1, grace: 2, expired: 3, suspended: 4, blocked: 5, none: 6 };
+
+function putVarintTo(out: number[], n: number) {
+  let v = Math.max(0, Math.round(n)) >>> 0;
+  while (v >= 0x80) { out.push((v & 0x7f) | 0x80); v >>>= 7; }
+  out.push(v);
+}
+
+export async function statusCode(s: {
+  version: string; state: string; daysLeft: number | null;
+  readOnly: boolean; blocked: boolean; backupDaysAgo: number | null; clockSuspect: boolean;
+  registers: number; pendingDocs: number; lastError: number;
+}): Promise<{ code: string; machine: string }> {
+  const fp = (await machineDigest()).subarray(0, 4);
+  const [a, b, c] = (s.version || '0.0.0').split('.').map((x) => Number(x) || 0);
+  let flags = 0;
+  if (s.readOnly) flags |= ST_FLAG.read_only;
+  if (s.blocked) flags |= ST_FLAG.blocked;
+  // "no backup at all" and "a backup thirty days ago" are the same emergency to whoever is on the phone
+  if (s.backupDaysAgo === null || s.backupDaysAgo > 7) flags |= ST_FLAG.backup_overdue;
+  if (s.clockSuspect) flags |= ST_FLAG.clock_suspect;
+
+  const tail: number[] = [];
+  putVarintTo(tail, Math.max(0, s.daysLeft ?? 0));
+  putVarintTo(tail, s.registers);
+  putVarintTo(tail, s.pendingDocs);
+  putVarintTo(tail, s.backupDaysAgo ?? 999);
+  putVarintTo(tail, s.lastError);
+  const body = Buffer.concat([
+    Buffer.from([1, a & 255, b & 255, c & 255, STATE_BYTE[s.state] ?? 0, flags]),
+    fp, Buffer.from(tail.slice(0, tail.length))]);
+  return { code: group(encode32(withCrc(body))), machine: fp.toString('hex').toUpperCase() };
 }

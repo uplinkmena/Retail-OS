@@ -377,7 +377,30 @@ export async function saveLicense(token: string, o: { tenantId?: string | null; 
   if (format === 'uca1') {
     // readGrant throws an ApiError naming exactly one cause, which is what the person at the counter needs
     const g = await readGrant(t);
-    await logLicense('installed', { license_id: g.lic, detail: { offline: true, stop: g.stop }, actor: o.actor });
+    if (g.unsolicited) {
+      /**
+       * A grant nobody here asked for may ONLY extend one we already hold.
+       *
+       * It carries no nonce, so nothing else stops an old copy of it being typed in again later. This rule
+       * does: it cannot activate a machine that has no licence, cannot resurrect one that was deliberately
+       * released, and cannot shorten or shrink anything. Under it, a replay is a no-op rather than a way in.
+       */
+      const prev = await rowFor(tenantId);
+      if (!prev || prev.format !== 'uca1')
+        throw new ApiError(400, 'bad_license', 'An unsolicited grant can only renew an existing offline licence',
+          'الكود ده تجديد لترخيص موجود — الجهاز ده لسه مفعّلش، اطلب كود تفعيل');
+      const current = await readGrant(prev.token, { requireNonce: false }).catch(() => null);
+      if (!current)
+        throw new ApiError(400, 'bad_license', 'The licence already here cannot be read',
+          'الترخيص الموجود مش مقروء — اطلب كود تفعيل جديد');
+      const now = new Date().getTime();
+      const a = g.until ? g.until.getTime() : Infinity, b = current.until ? current.until.getTime() : Infinity;
+      if (!(a > b))
+        throw new ApiError(400, 'bad_license', 'This grant does not reach further than the one already here',
+          'الكود ده مش بيمدّ أبعد من الترخيص الموجود — مالوش لازمة');
+      if (g.stop) void now;   // a stop still arrives as a normal grant, never as an unsolicited one
+    }
+    await logLicense('installed', { license_id: g.lic, detail: { offline: true, stop: g.stop, unsolicited: g.unsolicited }, actor: o.actor });
   } else if (format === 'jws') {
     const read = readLicense(t);
     if (!read.ok) {

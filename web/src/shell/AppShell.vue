@@ -69,6 +69,7 @@ const groups = computed(() => [
     { to: '/pos', label: t('الكاشير'), icon: 'cash', perm: 'pos.sell', mod: 'pos' },
     { to: '/sales', label: t('الفواتير'), icon: 'receipt', perm: 'pos.reprint', mod: 'pos' },
     { to: '/einvoice', label: t('الفاتورة الإلكترونية'), icon: 'shield', perm: 'settings.view', mod: 'e_invoice' },
+    { to: '/kiosks', label: t('الأكشاك'), icon: 'barcode', perm: 'branch.view', mod: 'kiosk' },
     { to: '/shifts', label: t('الورديات والخزنة'), icon: 'wallet', perm: 'cash.shift', mod: 'cash_register' },
     { to: '/offline', label: t('الشغل من غير نت'), icon: 'wifi_off', perm: 'pos.reprint', mod: 'offline_pos' },
     { to: '/customers', label: t('العملاء'), icon: 'users', perm: 'customer.view', mod: 'crm' },
@@ -109,6 +110,7 @@ const groups = computed(() => [
     { to: '/automation', label: t('الأتمتة'), icon: 'modules', perm: 'settings.view', mod: 'automation' },
     { to: '/risk', label: t('مؤشر المخاطر'), icon: 'shield', perm: 'report.view', mod: 'cashier_risk' },
     { to: '/auto-purchase', label: t('الطلب التلقائي'), icon: 'truck', perm: 'purchase.request', mod: 'auto_purchase' },
+    { to: '/assistant', label: t('المساعد'), icon: 'sparkle', perm: 'report.view', mod: 'ai' },
   ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
   { label: t('المخزون'), items: [
     { to: '/stock', label: t('الأرصدة'), icon: 'box', perm: 'inventory.view', mod: 'inventory' },

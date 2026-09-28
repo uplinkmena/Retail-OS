@@ -24,6 +24,8 @@ const routes = [
   { path: '/webhooks', component: () => import('./views/Webhooks.vue') },
   { path: '/payments', component: () => import('./views/Payments.vue') },
   { path: '/einvoice', component: () => import('./views/Einvoice.vue') },
+  { path: '/kiosks', component: () => import('./views/Kiosks.vue') },
+  { path: '/assistant', component: () => import('./views/Assistant.vue') },
   { path: '/audit', component: () => import('./views/Audit.vue') },
   { path: '/products', component: () => import('./views/Products.vue') },
   { path: '/products/new', component: () => import('./views/ProductEdit.vue') },
@@ -78,6 +80,7 @@ const routes = [
   { path: '/driver', component: () => import('./views/Driver.vue') },
   // the supplier's door: one link, one purchase order, no account
   { path: '/po/:token', component: () => import('./views/SupplierPortal.vue'), meta: { public: true, bare: true } },
+  { path: '/kiosk', component: () => import('./views/Kiosk.vue'), meta: { public: true, bare: true } },
   // the customer's own app: one store, by its link, in that store's colours
   { path: '/s/:slug', component: () => import('../shop/views/ShopHome.vue'), meta: { shop: true } },
   { path: '/s/:slug/cart', component: () => import('../shop/views/ShopCart.vue'), meta: { shop: true } },

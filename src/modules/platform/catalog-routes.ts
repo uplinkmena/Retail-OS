@@ -1,5 +1,6 @@
 import { FastifyInstance } from 'fastify';
-import { newChallenge } from '../../platform/offline-activation';
+import { newChallenge, statusCode } from '../../platform/offline-activation';
+import { VERSION } from '../../config';
 import { z } from 'zod';
 import { asPlatform, pone, pq, row } from '../../platform/db';
 import { errors } from '../../platform/errors';
@@ -12,6 +13,7 @@ import { fallbackUrl, publicUrl, setPublicUrl } from '../../platform/public-url'
 import fs from 'fs';
 import path from 'path';
 import * as lic from '../../platform/license';
+import { publicAiSettings, setAiSettings } from '../assistant/service';
 import { endSupport, listSupport, openSupport } from '../../platform/support';
 import { ccKeys, ccWhoami, publicCcSettings, setCcSettings, updateNews } from '../../platform/control-center';
 import { backupSettings, findRemovable, publicBackupSettings, runBackup, safeDir, testWebdav, verifyBackup } from '../../platform/backup';
@@ -138,6 +140,28 @@ export async function platformCatalogRoutes(p: FastifyInstance) {
     return ch;
   });
 
+  /**
+   * What this machine would read out to UPLINK when something is wrong and there is no line to ask over.
+   *
+   * Everything in it is already on this screen; the point is that thirty characters travel down a phone and
+   * a screenshot does not.
+   */
+  p.get('/license/status-code', { preHandler: platformRole('owner') }, async () => {
+    const s = await lic.licenseState(null);
+    const backup = await pone<any>(`SELECT max(finished_at) AS at FROM backups WHERE status='ok'`).catch(() => null);
+    const days = backup?.at ? Math.floor((Date.now() - new Date(backup.at).getTime()) / 86400000) : null;
+    const regs = await pone<any>(`SELECT count(*) n FROM registers WHERE status='active'`).catch(() => ({ n: 0 }));
+    const out = await statusCode({
+      version: VERSION, state: s.status === 'ok' ? 'ok' : s.status === 'grace' ? 'grace'
+        : s.mode === 'suspended' ? 'suspended' : s.mode === 'blocked' ? 'blocked'
+        : s.status === 'none' ? 'none' : 'expired',
+      daysLeft: s.days_left ?? null, readOnly: !!s.read_only, blocked: !!s.blocked,
+      backupDaysAgo: days, clockSuspect: false,
+      registers: Number(regs?.n || 0), pendingDocs: 0, lastError: 0,
+    });
+    return { ...out, shown: { version: VERSION, state: s.status, days_left: s.days_left ?? null, backup_days_ago: days } };
+  });
+
   p.delete('/license', { preHandler: platformRole('owner') }, async (req) => {
     const q = z.object({ tenant_id: z.string().uuid().nullish() }).parse(req.query || {});
     await lic.clearLicense(actorOf(req).id ?? null, q.tenant_id ?? null);
@@ -197,6 +221,18 @@ export async function platformCatalogRoutes(p: FastifyInstance) {
     const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
     await endSupport(id, actorOf(req).id ?? null, actorOf(req));
     return listSupport();
+  });
+
+  /* ---------------- the assistant's model ---------------- */
+
+  p.get('/assistant', async () => ({ settings: await publicAiSettings() }));
+
+  /** Anything that speaks the OpenAI chat API. The key is sealed and never returned. */
+  p.put('/assistant', { preHandler: platformRole('owner') }, async (req) => {
+    const b = z.object({ base_url: z.string().trim().max(300), model: z.string().trim().max(120), api_key: z.string().trim().max(400).nullish(), daily_cap: z.coerce.number().int().min(1).max(2000).optional(), max_tool_calls: z.coerce.number().int().min(1).max(12).optional() }).parse(req.body);
+    await setAiSettings({ ...b, api_key: b.api_key ?? null }, actorOf(req).id ?? null);
+    await platformAudit({ actor: actorOf(req), action: 'assistant.settings_updated', after: { base_url: b.base_url, model: b.model, has_key: b.api_key === undefined || b.api_key === null ? undefined : !!b.api_key } });
+    return { settings: await publicAiSettings() };
   });
 
   /* ---------------- backups ---------------- */

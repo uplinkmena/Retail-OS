@@ -34,6 +34,20 @@
     </section>
 
     <section class="panel">
+      <div class="panel-head"><h2>{{ $t('نموذج المساعد الذكي') }}</h2></div>
+      <div class="panel-body stack">
+        <UiAlert tone="info">{{ $t('أي مزوّد بيتكلم بواجهة OpenAI: OpenAI أو Groq أو OpenRouter أو Ollama على نفس الجهاز. المساعد بيشوف أدوات قراءة بس، في حدود صلاحيات اللي بيسأل.') }}</UiAlert>
+        <div class="form-grid">
+          <UiField :label="$t('عنوان الـ API')" :hint="$t('مثال: https://api.openai.com/v1 — أو http://ollama:11434/v1')" v-slot="x"><UiInput :id="x.id" v-model="ai.base_url" mono dir="ltr" placeholder="https://…/v1" /></UiField>
+          <UiField :label="$t('اسم الموديل')" v-slot="x"><UiInput :id="x.id" v-model="ai.model" mono dir="ltr" placeholder="gpt-4o-mini" /></UiField>
+          <UiField :label="$t('المفتاح')" :hint="ai.has_key ? $t('محفوظ. سيبه فاضي عشان يفضل زي ما هو.') : $t('فاضي لو الموديل محلي ومش محتاج مفتاح.')" v-slot="x"><UiInput :id="x.id" v-model="aiKey" type="password" dir="ltr" :placeholder="ai.has_key ? '••••••••' : ''" /></UiField>
+          <UiField :label="$t('حد الأسئلة لكل محل في اليوم')" v-slot="x"><UiInput :id="x.id" v-model.number="ai.daily_cap" type="number" min="1" max="2000" /></UiField>
+        </div>
+        <div class="row"><UiButton variant="primary" :loading="aiBusy" @click="saveAi">{{ $t('حفظ') }}</UiButton></div>
+      </div>
+    </section>
+
+    <section class="panel">
       <div class="panel-head">
         <h2>{{ $t('النسخ الاحتياطي') }}</h2>
         <UiButton v-if="b" size="sm" icon="download" :loading="running" @click="runNow">{{ $t('خد نسخة دلوقتي') }}</UiButton>
@@ -163,6 +177,7 @@ const data = ref<any>(null); const url = ref(''); const busy = ref(false);
 const b = ref<any>(null); const savingBackup = ref(false);
 const testing = ref(false); const testResult = ref<any>(null); const running = ref(false); const verifying = ref('');
 const remotePassword = ref(''); const passphrase = ref('');
+const ai = ref<any>({ base_url: '', model: '', has_key: false, daily_cap: 200 }); const aiKey = ref(''); const aiBusy = ref(false);
 const TRIGGER: Record<string, string> = { schedule: t('تلقائية'), manual: t('بإيدك'), deploy: t('قبل تحديث') };
 const WHERE: Record<string, string> = { local: t('الجهاز'), removable: t('فلاشة'), webdav: t('برّه') };
 const cols = [
@@ -197,6 +212,14 @@ const preview = computed(() => (url.value || data.value?.fallback || '').replace
 async function load() {
   try { data.value = await api.get('/api/v1/platform/settings/public-url'); url.value = data.value.url || ''; }
   catch (e) { toast.error(errText(e)); }
+}
+async function loadAi() {
+  try { ai.value = (await api.get('/api/v1/platform/assistant')).settings; aiKey.value = ''; } catch (e) { toast.error(errText(e)); }
+}
+async function saveAi() {
+  aiBusy.value = true;
+  try { ai.value = (await api.put('/api/v1/platform/assistant', { base_url: ai.value.base_url || '', model: ai.value.model || '', api_key: aiKey.value ? aiKey.value : null, daily_cap: Number(ai.value.daily_cap) || 200 })).settings; aiKey.value = ''; toast.success(t('اتحفظ')); }
+  catch (e) { toast.error(errText(e)); } finally { aiBusy.value = false; }
 }
 async function loadBackups() {
   try { b.value = await api.get('/api/v1/platform/backups'); remotePassword.value = ''; passphrase.value = ''; }
@@ -259,4 +282,5 @@ async function save() {
 }
 load();
 loadBackups();
+loadAi();
 </script>

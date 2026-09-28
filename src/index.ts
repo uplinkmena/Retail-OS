@@ -65,6 +65,8 @@ import { webhookTick } from './modules/webhooks/service';
 import { paymentRoutes } from './modules/payments/routes';
 import { einvoiceRoutes } from './modules/einvoice/routes';
 import { etaTick } from './modules/einvoice/service';
+import { kioskAdminRoutes, kioskRoutes } from './modules/kiosk/routes';
+import { assistantRoutes } from './modules/assistant/routes';
 
 async function main() {
   const app = Fastify({ logger: { level: config.logLevel }, trustProxy: true, bodyLimit: 512 * 1024, genReqId: (req) => (req.headers['x-request-id'] as string) || randomUUID() });
@@ -160,8 +162,12 @@ async function main() {
       await store.register(webhookRoutes);
       await store.register(paymentRoutes);
       await store.register(einvoiceRoutes);
+      await store.register(kioskAdminRoutes);
+      await store.register(assistantRoutes);
     });
   }, { prefix: '/api/v1' });
+  // the kiosk door: a device token, one branch, prices and a pickup order, nothing else
+  await app.register(kioskRoutes, { prefix: '/api/kiosk/v1' });
   // the machine door: its own version in the path, its own guard, and no cookie is read on it at all
   await app.register(publicApiRoutes, { prefix: '/api/public/v1' });
   app.all('/api/*', async (_req, reply) => reply.code(404).send({ error: 'not_found', message: 'Unknown API route' }));
