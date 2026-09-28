@@ -4,7 +4,7 @@
  * has not shipped yet can still be enabled — the choice is stored and takes effect when it ships —
  * but the UI labels it honestly as "under construction" and nothing pretends it works.
  */
-export const BUILT_MILESTONE = 15;
+export const BUILT_MILESTONE = 16;
 
 export type ModuleDef = { key: string; ar: string; en: string; desc: string; group: string; since: number; core?: boolean; requires?: string[] };
 
@@ -56,7 +56,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'recurring_orders', ar: 'الطلبات المتكررة', en: 'Recurring orders', desc: 'سلة تتكرر أسبوعيًا: رسالة في ميعادها بلينك العميل يأكد منه بضغطة، والأسعار بتتحسب يوم التأكيد.', group: 'orders', since: 9, requires: ['online_store', 'whatsapp'] },
   { key: 'orchestration', ar: 'توجيه الطلبات بين الفروع', en: 'Order orchestration', desc: 'كل الطلبات في محرك واحد يختار أنسب فرع أو مخزن للتجهيز.', group: 'orders', since: 11, requires: ['inventory'] },
   { key: 'endless_aisle', ar: 'الرف اللانهائي (Endless Aisle)', en: 'Endless aisle', desc: 'لو الصنف مش موجود في الفرع، الموظف يحجزه أو يحوّله أو يوصّله من فرع تاني.', group: 'orders', since: 11, requires: ['inventory'] },
-  { key: 'mall_mode', ar: 'وضع المول', en: 'Mall mode', desc: 'سلة واحدة من أكثر من محل وتوصيل واحد.', group: 'orders', since: 15 },
+  { key: 'mall_mode', ar: 'وضع المول', en: 'Mall mode', desc: 'سلة واحدة من أكثر من محل وتوصيل واحد.', group: 'orders', since: 16, requires: ['online_store'] },
   // services
   { key: 'appointments', ar: 'المواعيد والحجوزات', en: 'Appointments', desc: 'حجز بخدمة وموظف ووقت، الأوقات المتاحة بتتحسب من مواعيد العمل والإجازات، عربون وتذكير وحجز من تطبيق العميل.', group: 'services', since: 9, requires: ['services'] },
   { key: 'queue', ar: 'دور الانتظار', en: 'Walk-in queue', desc: 'أرقام بتبدأ من أول كل يوم، ترتيب مايتغيّرش، ورسالة «دورك قرّب» مرة واحدة.', group: 'services', since: 9, requires: ['appointments'] },
@@ -72,7 +72,7 @@ export const MODULES: ModuleDef[] = [
   // comms
   { key: 'whatsapp', ar: 'الواتساب', en: 'WhatsApp', desc: 'ربط رقم المحل، قوالب رسائل لكل حدث، إيصالات وتنبيهات ومتابعة العميل.', group: 'comms', since: 5 },
   { key: 'owner_daily_report', ar: 'تقرير آخر اليوم للمالك', en: 'Owner daily report', desc: 'المبيعات والربح وفرق الخزنة والنواقص على واتساب كل يوم.', group: 'comms', since: 5, requires: ['whatsapp'] },
-  { key: 'chat_ordering', ar: 'الطلب بالشات', en: 'Chat ordering', desc: 'العميل يكتب طلبه على واتساب فيتحول لسلة جاهزة يأكدها بضغطة.', group: 'comms', since: 11, requires: ['whatsapp', 'online_store'] },
+  { key: 'chat_ordering', ar: 'الطلب بالشات', en: 'Chat ordering', desc: 'العميل يكتب طلبه على واتساب فيتحول لسلة جاهزة يأكدها بضغطة.', group: 'comms', since: 17, requires: ['whatsapp', 'online_store'] },
   // organisation
   { key: 'multi_branch', ar: 'الفروع المتعددة', en: 'Multiple branches', desc: 'أكثر من فرع بموظفين وخزنة ومخزون وتقارير لكل فرع.', group: 'org', since: 1 },
   { key: 'approvals', ar: 'الموافقات', en: 'Approvals', desc: 'خصم كبير أو مرتجع أو تسوية تحتاج موافقة مدير، مع تسجيل كامل.', group: 'org', since: 4 },
@@ -85,7 +85,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'auto_purchase', ar: 'طلب الشراء التلقائي', en: 'Auto purchasing', desc: 'توقع النفاد وتجهيز طلب للمورد تبعته بضغطة.', group: 'intel', since: 11, requires: ['inventory', 'purchasing'] },
   { key: 'cashier_risk', ar: 'مؤشر مخاطر الكاشير', en: 'Cashier risk score', desc: 'تنبيه على المرتجعات والحذف والخصومات وفتح الدرج غير الطبيعي.', group: 'intel', since: 11, requires: ['pos'] },
   { key: 'ai', ar: 'المساعد الذكي', en: 'AI copilot', desc: 'اسأل عن مبيعاتك ومخزونك بالعربي، في حدود صلاحياتك فقط.', group: 'intel', since: 15 },
-  { key: 'photo_entry', ar: 'صوّر وخلّص', en: 'Photo to product / invoice', desc: 'صورة المنتج تقترح اسمه وتصنيفه، وصورة فاتورة المورد تتحول لفاتورة مشتريات.', group: 'intel', since: 11 },
+  { key: 'photo_entry', ar: 'صوّر وخلّص', en: 'Photo to product / invoice', desc: 'صورة المنتج تقترح اسمه وتصنيفه، وصورة فاتورة المورد تتحول لفاتورة مشتريات.', group: 'intel', since: 17 },
 ];
 
 export const MODULE_KEYS = MODULES.map((m) => m.key);

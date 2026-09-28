@@ -4,7 +4,7 @@ function required(name: string): string {
   if (!v) throw new Error(`Missing required env var ${name}`);
   return v;
 }
-export const VERSION = '0.15.0';
+export const VERSION = '0.16.0';
 export const config = {
   port: Number(env.PORT || 3000),
   publicUrl: env.PUBLIC_URL || 'http://localhost:3000',
@@ -26,5 +26,6 @@ export const config = {
   /** The customer ordering from their own phone; a different door from the staff one, and a different cookie. */
   shopCookie: 'ros_shop',
   platformCookie: 'ros_platform',
+  mallCookie: 'ros_mall',
   get secureCookies() { return this.publicUrl.startsWith('https'); },
 };

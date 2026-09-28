@@ -57,7 +57,7 @@ export async function loadStaff(tenantId: string, userId: string, sv: number): P
 }
 
 /** Same-origin check for cookie-authenticated state changes (defence in depth next to SameSite=Lax). */
-function sameOrigin(req: FastifyRequest): boolean {
+export function sameOrigin(req: FastifyRequest): boolean {
   const origin = (req.headers.origin || req.headers.referer) as string | undefined;
   if (!origin) return true; // non-browser client (curl) cannot carry a browser cookie anyway
   try {

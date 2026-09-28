@@ -66,6 +66,7 @@ import { paymentRoutes } from './modules/payments/routes';
 import { einvoiceRoutes } from './modules/einvoice/routes';
 import { etaTick } from './modules/einvoice/service';
 import { kioskAdminRoutes, kioskRoutes } from './modules/kiosk/routes';
+import { mallPlatformRoutes, mallPublicRoutes, mallStoreRoutes } from './modules/mall/routes';
 import { assistantRoutes } from './modules/assistant/routes';
 
 async function main() {
@@ -119,6 +120,7 @@ async function main() {
     await v1.register(authPublicRoutes, { prefix: '/auth' });
     await v1.register(publicRoutes, { prefix: '/public' });
     await v1.register(platformRoutes, { prefix: '/platform' });
+    await v1.register(mallPlatformRoutes, { prefix: '/platform/malls' });
     await v1.register(waWebhookRoutes, { prefix: '/wa' });
     await v1.register(shopRoutes, { prefix: '/shop' });
     await v1.register(purchasePortalRoutes, { prefix: '/po' });
@@ -164,10 +166,13 @@ async function main() {
       await store.register(einvoiceRoutes);
       await store.register(kioskAdminRoutes);
       await store.register(assistantRoutes);
+      await store.register(mallStoreRoutes);
     });
   }, { prefix: '/api/v1' });
   // the kiosk door: a device token, one branch, prices and a pickup order, nothing else
   await app.register(kioskRoutes, { prefix: '/api/kiosk/v1' });
+  // the mall door: its shoppers, and its own manager and couriers with a cookie of their own
+  await app.register(mallPublicRoutes, { prefix: '/api/mall/v1' });
   // the machine door: its own version in the path, its own guard, and no cookie is read on it at all
   await app.register(publicApiRoutes, { prefix: '/api/public/v1' });
   app.all('/api/*', async (_req, reply) => reply.code(404).send({ error: 'not_found', message: 'Unknown API route' }));

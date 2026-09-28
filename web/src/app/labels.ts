@@ -130,7 +130,7 @@ export const DOC_TONE: Record<string, string> = {
 
 /** Payment methods, as the receipt and the reports name them. */
 export const PAY_METHODS: Record<string, string> = {
-  cash: t('كاش'), card: t('كارت'), wallet: t('محفظة'), transfer: t('تحويل'), credit: t('آجل'),
+  cash: t('كاش'), card: t('كارت'), wallet: t('محفظة'), transfer: t('تحويل'), credit: t('آجل'), deposit: t('عربون'), mall: t('على المول'),
 };
 export const CASH_MOVES: Record<string, string> = {
   in: t('دخول فلوس'), out: t('خروج فلوس'), expense: t('مصروف'), drop: t('توريد للخزنة'),

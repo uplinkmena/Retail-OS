@@ -3,6 +3,7 @@ import { attempt, row, rows } from '../../platform/db';
 import { money, moneyOrBlank, notify, qty as qtyText, queueMessage, queueToOwners, storeInfo, whenText } from './service';
 import { emitEvent } from '../webhooks/service';
 import { enqueueReceipt } from '../einvoice/service';
+import { syncMallPart } from '../mall/sync';
 
 /**
  * Where the rest of the system tells the messaging module that something happened.
@@ -200,6 +201,9 @@ export async function onOrderPlaced(c: PoolClient, tenantId: string, order: any)
     topic: 'order.created', subject: { type: 'order', id: order?.id, label: order?.code }, branchId: order?.branch_id,
     payload: { id: order?.id, code: order?.code, type: order?.type, status: order?.status, branch_id: order?.branch_id, customer_id: order?.customer_id ?? null, total: Number(order?.total ?? 0) },
   }));
+  // a mall's customer follows one tracking link — not a message from every shop in the basket, and never
+  // "come and collect it" for a bag the mall's courier is collecting
+  if (order?.channel === 'mall') return;
   await attempt(c, async (cc) => {
     const store = await storeInfo(cc, tenantId);
     if (!store || !store.whatsapp) return;
@@ -224,10 +228,13 @@ const EVENT_BY_STATUS: Record<string, string> = {
 };
 
 export async function onOrderMoved(c: PoolClient, tenantId: string, order: any, status: string): Promise<void> {
+  // an order a mall placed tells the mall how its part is going; a failure here must never stop the shop
+  if (order?.channel === 'mall') await attempt(c, (cc) => syncMallPart(cc, tenantId, order));
   await attempt(c, (cc) => emitEvent(cc, tenantId, {
     topic: 'order.status_changed', subject: { type: 'order', id: order?.id, label: order?.code }, branchId: order?.branch_id,
     payload: { id: order?.id, code: order?.code, status, branch_id: order?.branch_id, customer_id: order?.customer_id ?? null },
   }));
+  if (order?.channel === 'mall') return;
   const event = EVENT_BY_STATUS[status];
   if (!event) return;
   await attempt(c, async (cc) => {

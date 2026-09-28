@@ -33,6 +33,7 @@ const items = computed(() => [
   { to: '/platform', label: t('نظرة عامة'), icon: 'overview' },
   { to: '/platform/stores', label: t('المتاجر'), icon: 'store' },
   { to: '/platform/stores/new', label: t('متجر جديد'), icon: 'plus' },
+  { to: '/platform/malls', label: t('المولات'), icon: 'building' },
   { to: '/platform/global-catalog', label: t('كتالوج UPLINK'), icon: 'image' },
   { to: '/platform/catalog', label: t('أنواع الأنشطة والخصائص'), icon: 'modules' },
   { to: '/platform/audit', label: t('سجل المنصة'), icon: 'activity' },

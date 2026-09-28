@@ -77,6 +77,9 @@
         <UiAlert v-if="o.arrived_at && o.status !== 'completed'" tone="success" :title="$t('العميل واقف بره')">
           {{ $t('ضغط «أنا وصلت» {0}', [fmtRel(o.arrived_at)]) }}<template v-if="o.pickup_code"> · {{ $t('كود الاستلام {0}', [o.pickup_code]) }}</template>
         </UiAlert>
+        <UiAlert v-if="o.channel === 'mall' && o.status !== 'completed' && o.status !== 'cancelled'" tone="info" :title="$t('طلب مول')">
+          {{ $t('جهّزه وخلّيه «جاهز»، ومندوب المول هييجي ياخده ويوري كود الاستلام. الطلب بيتقفل لوحده لما يوصل للعميل، وفلوسه بتتسجل على حساب المول.') }}<template v-if="o.pickup_code"> · {{ $t('كود الاستلام {0}', [o.pickup_code]) }}</template>
+        </UiAlert>
         <UiAlert v-if="o.status === 'cancelled'" tone="danger" :title="$t('الطلب اتلغى')">{{ o.cancel_reason || '—' }}</UiAlert>
 
         <section v-if="o.type === 'delivery'" class="panel">
@@ -191,7 +194,7 @@ const STATUS: Record<string, string> = {
   out_for_delivery: t('في الطريق'), completed: t('اتسلّم'), cancelled: t('اتلغى'),
 };
 const TONE: Record<string, any> = { placed: 'warning', confirmed: 'info', preparing: 'info', ready: 'primary', out_for_delivery: 'accent', completed: 'success', cancelled: 'neutral' };
-const CHANNELS: Record<string, string> = { online: t('من التطبيق'), phone: t('بالتليفون'), chat: t('من الشات'), pos: t('من الكاشير'), rep: t('من المندوب') };
+const CHANNELS: Record<string, string> = { online: t('من التطبيق'), phone: t('بالتليفون'), chat: t('من الشات'), pos: t('من الكاشير'), rep: t('من المندوب'), kiosk: t('من الكشك'), mall: t('من المول') };
 const ACTORS: Record<string, string> = { customer: t('العميل'), user: t('موظف'), system: t('النظام') };
 
 const f = useQueryState({ status: 'open', type: '', q: '', driver_id: '' });
@@ -251,7 +254,8 @@ const actions = computed(() => {
     list.push({ to: 'assign', label: o.value.driver_id ? t('غيّر المندوب') : t('حدّد مندوب'), icon: 'truck', variant: 'secondary', run: () => (assignOpen.value = true) });
   }
   if (s === 'ready' && o.value.type === 'delivery') list.push({ to: 'out_for_delivery', label: t('خرج مع المندوب'), icon: 'truck', variant: 'primary', run: go('out_for_delivery') });
-  if (s === 'ready' || s === 'out_for_delivery') list.push({ to: 'complete', label: t('تسليم'), icon: 'cash', variant: 'primary', run: openPay });
+  // a mall's order is handed to the mall's courier and closes itself when the courier delivers it
+  if ((s === 'ready' || s === 'out_for_delivery') && o.value.channel !== 'mall') list.push({ to: 'complete', label: t('تسليم'), icon: 'cash', variant: 'primary', run: openPay });
   return list;
 });
 

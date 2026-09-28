@@ -26,6 +26,7 @@ const routes = [
   { path: '/einvoice', component: () => import('./views/Einvoice.vue') },
   { path: '/kiosks', component: () => import('./views/Kiosks.vue') },
   { path: '/assistant', component: () => import('./views/Assistant.vue') },
+  { path: '/mall', component: () => import('./views/Mall.vue') },
   { path: '/audit', component: () => import('./views/Audit.vue') },
   { path: '/products', component: () => import('./views/Products.vue') },
   { path: '/products/new', component: () => import('./views/ProductEdit.vue') },
@@ -81,6 +82,10 @@ const routes = [
   // the supplier's door: one link, one purchase order, no account
   { path: '/po/:token', component: () => import('./views/SupplierPortal.vue'), meta: { public: true, bare: true } },
   { path: '/kiosk', component: () => import('./views/Kiosk.vue'), meta: { public: true, bare: true } },
+  // the mall: its shoppers by its link, a tracking link per order, and its own manager and couriers
+  { path: '/mall/:slug', component: () => import('../mall/MallShop.vue'), meta: { public: true, bare: true } },
+  { path: '/mall-track/:token', component: () => import('../mall/MallTrack.vue'), meta: { public: true, bare: true } },
+  { path: '/mall-staff', component: () => import('../mall/MallStaff.vue'), meta: { public: true, bare: true } },
   // the customer's own app: one store, by its link, in that store's colours
   { path: '/s/:slug', component: () => import('../shop/views/ShopHome.vue'), meta: { shop: true } },
   { path: '/s/:slug/cart', component: () => import('../shop/views/ShopCart.vue'), meta: { shop: true } },
@@ -101,6 +106,7 @@ const routes = [
   { path: '/platform/stores', component: () => import('../platform/views/Stores.vue'), meta: { platform: true } },
   { path: '/platform/stores/new', component: () => import('../platform/views/NewStore.vue'), meta: { platform: true } },
   { path: '/platform/stores/:id', component: () => import('../platform/views/StoreDetail.vue'), meta: { platform: true } },
+  { path: '/platform/malls', component: () => import('../platform/views/Malls.vue'), meta: { platform: true } },
   { path: '/platform/catalog', component: () => import('../platform/views/Catalog.vue'), meta: { platform: true } },
   { path: '/platform/global-catalog', component: () => import('../platform/views/GlobalCatalog.vue'), meta: { platform: true } },
   { path: '/platform/audit', component: () => import('../platform/views/PlatformAudit.vue'), meta: { platform: true } },

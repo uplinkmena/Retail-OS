@@ -86,9 +86,9 @@ export type OrderIn = {
   phone?: string | null;
   address_id?: string | null;
   zone_id?: string | null;
-  payment_method?: 'cash' | 'card' | 'wallet' | 'transfer' | 'credit';
+  payment_method?: 'cash' | 'card' | 'wallet' | 'transfer' | 'credit' | 'mall';
   note?: string | null;
-  channel?: 'online' | 'phone' | 'chat' | 'pos' | 'rep';
+  channel?: 'online' | 'phone' | 'chat' | 'pos' | 'rep' | 'kiosk' | 'mall';
   reorder_of?: string | null;
   /** The field rep who wrote this order down at the customer's counter. */
   rep_id?: string | null;
@@ -248,6 +248,10 @@ export async function completeOrder(c: PoolClient, ctx: OrderCtx, id: string, in
   const o = await loadOrder(c, ctx.tenantId, id, true);
   if (o.status === 'completed') throw errors.state('Already handed over', 'الطلب ده اتسلّم خلاص');
   if (!canMove(o.status as OrderStatus, 'completed')) throw errors.state(`Cannot hand over from ${o.status}`, `الطلب لسه «${STATUS_AR[o.status as OrderStatus]}»`);
+  // a mall's order is paid to the mall at the customer's door, never at the shop's counter
+  if (o.channel === 'mall' && !(input.payments.length && input.payments.every((p) => p.method === 'mall'))) {
+    throw errors.state('A mall order closes when the mall delivers it', 'طلب المول بيتقفل لوحده لما مندوب المول يسلّمه للعميل');
+  }
   if (o.type === 'pickup' && o.pickup_code && input.pickup_code && input.pickup_code.trim() !== o.pickup_code) {
     throw errors.validation('Wrong pickup code', 'كود الاستلام غلط');
   }
@@ -263,7 +267,9 @@ export async function completeOrder(c: PoolClient, ctx: OrderCtx, id: string, in
   }
 
   const posCtx: PosCtx = {
-    tenantId: ctx.tenantId, actor: ctx.actor, userId: ctx.userId || '', userLabel: ctx.userLabel,
+    // no person behind a system handover (a mall courier at the door): the sale is written by nobody rather than
+    // by an empty string the database would refuse as a uuid
+    tenantId: ctx.tenantId, actor: ctx.actor, userId: (ctx.userId || null) as any, userLabel: ctx.userLabel,
     register: input.register ?? null, branchId: o.branch_id, warehouseId: o.warehouse_id, shiftId: input.shiftId ?? null,
     settings: ctx.settings, timezone: ctx.timezone, pos: { max_discount_pct: 100, price_override: true, require_shift: false, park_hours: 24, receipt_footer: '', layout: 'auto' },
     inv: ctx.inv, modules: ctx.modules, authorized: null,

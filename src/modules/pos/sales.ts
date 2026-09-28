@@ -43,7 +43,7 @@ export type PosCtx = {
 export const allows = (ctx: PosCtx, perm: string) => ctx.can(perm) || !!ctx.authorized?.actions.has(perm);
 
 /** 'deposit' is money already in the drawer from a booking — it pays for the job, it is not new cash. */
-export type PaymentIn = { method: 'cash' | 'card' | 'wallet' | 'transfer' | 'credit' | 'deposit'; amount: number; reference?: string | null };
+export type PaymentIn = { method: 'cash' | 'card' | 'wallet' | 'transfer' | 'credit' | 'deposit' | 'mall'; amount: number; reference?: string | null };
 export type SaleIn = {
   lines: CartLineIn[];
   discount_amount?: number | null;
