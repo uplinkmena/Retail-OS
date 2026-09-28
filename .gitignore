@@ -10,3 +10,7 @@ qa-shots/
 data/
 *.pem
 *.key
+
+# بيانات دخول تتولّد وقت التركيب — لا ترفع أبدًا
+deploy/onprem/owner-credentials.txt
+deploy/onprem/*credentials*

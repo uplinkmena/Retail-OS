@@ -16,7 +16,7 @@
           </div>
           <div v-for="(m, i) in thread" :key="i" class="as-msg" :class="m.role">
             <div class="as-bubble">{{ m.content }}</div>
-            <div v-if="m.tools && m.tools.length" class="caption t-3">{{ $t('من: {0}', [m.tools.map((x: any) => x.name).join('، ')]) }}</div>
+            <div v-if="m.tools && m.tools.length" class="caption t-3">{{ $t('من: {0}', [m.tools.map((x: any) => TOOL[x.name] || x.name).join('، ')]) }}</div>
           </div>
           <div v-if="busy" class="as-msg assistant"><div class="as-bubble t-3">{{ $t('بيدوّر في الأرقام…') }}</div></div>
         </div>
@@ -32,7 +32,7 @@
           <details v-for="tn in d.turns" :key="tn.id">
             <summary class="sm"><span class="t-3">{{ fmtDate(tn.at, true) }} · </span>{{ tn.question }}</summary>
             <p class="sm" style="white-space:pre-wrap;margin:8px 0">{{ tn.answer || tn.error }}</p>
-            <p v-if="tn.tools?.length" class="caption t-3">{{ $t('من: {0}', [tn.tools.map((x: any) => x.name).join('، ')]) }}</p>
+            <p v-if="tn.tools?.length" class="caption t-3">{{ $t('من: {0}', [tn.tools.map((x: any) => TOOL[x.name] || x.name).join('، ')]) }}</p>
           </details>
         </div>
       </section>
@@ -48,6 +48,12 @@ import { t } from '../../i18n';
 
 const d = ref<any>(null); const loading = ref(true); const busy = ref(false);
 const question = ref(''); const thread = ref<{ role: 'user' | 'assistant'; content: string; tools?: any[] }[]>([]);
+// the person reads which of the shop's own reports an answer came from, not the tool's internal name
+const TOOL: Record<string, string> = {
+  sales_totals: t('إجمالي المبيعات'), sales_by_day: t('المبيعات باليوم'), busy_hours: t('ساعات الزحمة'), top_items: t('الأكتر مبيعًا'),
+  sales_by_branch: t('المبيعات بالفرع'), sales_by_staff: t('المبيعات بالموظف'), sales_by_payment: t('طرق الدفع'), running_out: t('هيخلص قريب'),
+  dead_stock: t('البضاعة الراكدة'), branches: t('الفروع'),
+};
 const samples = [t('مبيعات امبارح كام؟'), t('إيه أكتر 5 أصناف بتتباع الشهر ده؟'), t('إيه اللي هيخلص الأسبوع ده؟'), t('أنهي ساعة أزحم ساعة في اليوم؟')];
 
 async function load() {

@@ -81,7 +81,7 @@
 </template>
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
-import { UiAlert, UiButton, UiField, UiIcon, UiInput, UiSkeleton } from '../../ui';
+import { UiAlert, UiButton, UiField, UiIcon, UiInput, UiSkeleton, fmtMoney } from '../../ui';
 import { t } from '../../i18n';
 import { applyTheme } from '../../theme';
 
@@ -97,7 +97,8 @@ const q = ref(''); const items = ref<any[]>([]); const searched = ref(false);
 const basket = ref<any[]>([]); const name = ref(''); const phone = ref(''); const done = ref<any>(null);
 const field = ref<any>(null);
 const total = computed(() => basket.value.reduce((n, b) => n + b.qty * b.price, 0));
-const money = (n: number) => new Intl.NumberFormat('ar-EG', { style: 'currency', currency: me.value?.store.currency || 'EGP' }).format(Number(n) || 0);
+// the same money format every other screen uses, so the price in the aisle reads like the price on the receipt
+const money = (n: number) => fmtMoney(Number(n) || 0, me.value?.store.currency || 'EGP');
 
 async function call(path: string, init: RequestInit = {}) {
   const r = await fetch(`/api/kiosk/v1${path}`, { ...init, credentials: 'omit', headers: { 'content-type': 'application/json', 'x-kiosk-token': token.value, ...(init.headers || {}) } });
@@ -156,7 +157,7 @@ onBeforeUnmount(() => clearTimeout(idle));
 .ks-store{display:block;font-size:20px;font-family:var(--display)}
 .ks-count{background:var(--brand);color:var(--brand-ink);padding:6px 12px;border-radius:var(--r-pill);font-weight:600}
 .ks-main{flex:1;padding:20px;max-width:1100px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:18px}
-.ks-search{display:flex;gap:10px}.ks-search .ui-control{font-size:20px;height:56px}.ks-search>:first-child{flex:1}
+.ks-search{display:flex;gap:10px;align-items:stretch}.ks-search .ui-control{font-size:20px;height:56px}.ks-search>:first-child{flex:1}.ks-search>.ui-btn{height:56px;min-width:96px;font-size:18px}
 .ks-hint,.ks-empty{text-align:center;color:var(--ink-3);padding:48px 16px;font-size:18px}
 .ks-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:14px}
 .ks-item{background:var(--tile);border:1px solid var(--line);border-radius:var(--r-3);overflow:hidden;display:flex;flex-direction:column}

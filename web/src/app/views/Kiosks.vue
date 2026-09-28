@@ -12,7 +12,7 @@
       <div class="panel-body flush">
         <UiEmpty v-if="!d.devices.length" :title="$t('مفيش أكشاك لسه')" />
         <UiTable v-else :columns="cols" :rows="d.devices" row-key="id">
-          <template #cell-name="{ row }"><strong>{{ row.name }}</strong><span class="caption t-3 mono ltr"> · {{ row.hint }}</span></template>
+          <template #cell-name="{ row }"><span class="stack" style="gap:0"><strong>{{ row.name }}</strong><span class="caption t-3 mono ltr" style="text-align:start">{{ row.hint }}</span></span></template>
           <template #cell-mode="{ row }"><UiBadge tone="neutral">{{ row.mode === 'order' ? $t('سعر + طلب') : $t('سعر بس') }}</UiBadge></template>
           <template #cell-last="{ row }"><span class="sm t-3">{{ row.last_seen_at ? fmtDate(row.last_seen_at, true) : $t('مااشتغلش لسه') }}</span></template>
           <template #cell-status="{ row }"><UiBadge :tone="row.status === 'active' ? 'success' : 'danger'" dot>{{ row.status === 'active' ? $t('شغّال') : $t('ملغي') }}</UiBadge></template>

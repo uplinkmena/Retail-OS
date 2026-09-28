@@ -3093,4 +3093,8 @@ export const en: Record<string, string> = {
 "مفيش أكشاك لسه": "No kiosks yet",
 "موجود في الفرع": "In stock here",
 "نموذج المساعد الذكي": "Assistant model",
+"المبيعات باليوم": "Sales by day",
+"المبيعات بالفرع": "Sales by branch",
+"المبيعات بالموظف": "Sales by staff",
+"البضاعة الراكدة": "Dead stock",
 };
