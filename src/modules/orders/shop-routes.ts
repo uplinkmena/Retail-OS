@@ -15,6 +15,7 @@ import { claimCart, lockCartForOrder, markOrdered } from '../chat/service';
 import { buyerFor } from '../pricing/lists';
 import { shopLoyaltyRoutes, shopReviewRoutes } from '../loyalty/shop-routes';
 import { shopBookingPublicRoutes, shopBookingRoutes } from '../services/shop-routes';
+import { sportsShopPublicRoutes, sportsShopRoutes } from '../sports/routes';
 import { shopPaymentRoutes } from '../payments/shop-routes';
 import { paymentSettings } from '../payments/service';
 import { modifierRules } from '../restaurant/modifiers';
@@ -37,7 +38,7 @@ function publicStore(t: ShopCtx, branches: any[], zones: any[]) {
   const cfg = orderSettings(t.settings);
   const tax = taxConfig(t.settings);
   return {
-    slug: t.slug, name: t.name, currency: t.currency,
+    slug: t.slug, name: t.name, currency: t.currency, timezone: t.timezone,
     branding: { look: t.branding?.look, mode: t.branding?.mode, brand: t.branding?.brand, logo_url: mediaUrl(t.branding?.logo_media_id, 'md') },
     accepting: cfg.accepting, min_order: cfg.min_order,
     pickup: t.modules.has('pickup'), delivery: t.modules.has('delivery'),
@@ -47,6 +48,8 @@ function publicStore(t: ShopCtx, branches: any[], zones: any[]) {
     // what else the customer's own app may offer: booking an hour, and a basket that repeats
     appointments: t.modules.has('appointments') && serviceSettings(t.settings).online_booking,
     recurring: t.modules.has('recurring_orders'),
+    // a sports complex: pitches to book, classes to join, and the member's card
+    sports: t.modules.has('sports_club'),
     payments: t.modules.has('online_payments') && paymentSettings(t.settings).enabled,
     tax_inclusive: tax.enabled ? tax.inclusive : true,
     branches: branches.map((b) => ({ id: b.id, name: b.name, city: b.city, address: b.address, phone: b.phone, location: b.location, opening_hours: b.opening_hours })),
@@ -202,6 +205,7 @@ export async function shopRoutes(app: FastifyInstance) {
 
   await app.register(shopReviewRoutes);
   await app.register(shopBookingPublicRoutes);
+  await app.register(sportsShopPublicRoutes);
   await app.register(shopperAuthRoutes);
 
   /* ---------------- signed in ---------------- */
@@ -210,6 +214,7 @@ export async function shopRoutes(app: FastifyInstance) {
     mine.addHook('preHandler', shopperGuard(app));
     await mine.register(shopLoyaltyRoutes);
     await mine.register(shopBookingRoutes);
+    await mine.register(sportsShopRoutes);
     await mine.register(shopPaymentRoutes);
 
     mine.get('/:slug/me', async (req) => {

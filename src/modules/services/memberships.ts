@@ -19,7 +19,7 @@ import { nextMembershipCode, ymd } from './service';
 export type MembershipCtx = { tenantId: string; actor: Actor; userId: string | null; userLabel: string };
 
 export type Membership = {
-  id: string; code: string; customer_id: string; name: string; kind: 'sessions' | 'credit';
+  id: string; code: string; customer_id: string; name: string; kind: 'sessions' | 'credit' | 'period';
   product_ids: string[]; branch_ids: string[];
   sessions_total: number; sessions_used: number; credit_total: number; credit_used: number;
   starts_on: string; expires_on: string | null; status: string;
@@ -57,7 +57,7 @@ const shape = (x: any): Membership => ({
 export async function sellMembership(
   c: PoolClient, ctx: MembershipCtx,
   input: { plan_id?: string | null; customer_id: string; sale_id?: string | null; starts_on?: string | null; note?: string | null;
-           name?: string; kind?: 'sessions' | 'credit'; sessions?: number; credit?: number; price?: number; validity_days?: number | null;
+           name?: string; kind?: 'sessions' | 'credit' | 'period'; sessions?: number; credit?: number; price?: number; validity_days?: number | null;
            product_ids?: string[]; branch_ids?: string[] },
 ): Promise<Membership> {
   const cust = await row<any>(c, `SELECT id, name, status FROM customers WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, input.customer_id]);
@@ -70,14 +70,16 @@ export async function sellMembership(
     if (!plan) throw errors.notFound('Plan');
     if (plan.status !== 'active') throw errors.state('This package is not on sale', `الباقة «${plan.name}» موقوفة`);
   }
-  const kind = (input.kind || plan?.kind) as 'sessions' | 'credit';
-  if (kind !== 'sessions' && kind !== 'credit') throw errors.validation('Pick a package kind', 'اختار نوع الباقة');
+  const kind = (input.kind || plan?.kind) as 'sessions' | 'credit' | 'period';
+  if (kind !== 'sessions' && kind !== 'credit' && kind !== 'period') throw errors.validation('Pick a package kind', 'اختار نوع الباقة');
   const sessions = kind === 'sessions' ? Math.max(1, Math.round(Number(input.sessions ?? plan?.sessions ?? 0))) : 0;
   const credit = kind === 'credit' ? m2(Number(input.credit ?? plan?.credit ?? 0)) : 0;
   if (kind === 'sessions' && !sessions) throw errors.validation('How many sessions?', 'الباقة دي كام جلسة؟');
   if (kind === 'credit' && credit <= 0) throw errors.validation('How much is it worth?', 'الباقة دي بكام رصيد؟');
 
   const days = input.validity_days === undefined ? plan?.validity_days ?? null : input.validity_days;
+  // a month of the gym is a stretch of days, so it has to have an end
+  if (kind === 'period' && !days) throw errors.validation('How long does it last?', 'الاشتراك ده مدته كام يوم؟');
   const code = await nextMembershipCode(c, ctx.tenantId);
   const made = await row<any>(c, `
     INSERT INTO memberships(tenant_id, code, plan_id, customer_id, name, kind, product_ids, branch_ids,

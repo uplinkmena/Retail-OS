@@ -61,6 +61,8 @@ export type SaleIn = {
   redeem_points?: number | null;       // the customer spending what they earned
   appointment_id?: string | null;      // the booking this invoice closes
   repair_id?: string | null;           // the repair ticket this invoice closes
+  /** A pitch or court booking this invoice settles; its deposit may be spent here. */
+  booking_id?: string | null;
   /** What a prepaid package covers of this bill — revenue taken the day it was sold, not today. */
   membership?: { id: string; amount: number } | null;
 };
@@ -137,6 +139,14 @@ function settle(payments: PaymentIn[], total: number) {
  * be a word a browser could type.
  */
 async function checkDeposit(c: PoolClient, ctx: PosCtx, input: SaleIn, amount: number): Promise<void> {
+  // a pitch booking's deposit, taken when it was booked, spent once on the invoice that settles it
+  if (input.booking_id) {
+    const b = await row<any>(c, `SELECT code, deposit_paid, sale_id FROM facility_bookings WHERE tenant_id=$1 AND id=$2 FOR UPDATE`, [ctx.tenantId, input.booking_id]);
+    if (!b) throw errors.notFound('Booking');
+    if (b.sale_id) throw errors.state('That booking is already invoiced', 'الحجز ده اتحاسب خلاص');
+    if (amount > num(b.deposit_paid) + 0.004) throw errors.validation('More than the deposit that was taken', `العربون المدفوع ${num(b.deposit_paid)} بس`);
+    return;
+  }
   // a special order's deposit, taken at the counter days ago, spent once on the invoice that closes it
   if (input.order_id && !input.appointment_id) {
     const o = await row<any>(c, `SELECT code, deposit_paid, sale_id FROM orders WHERE tenant_id=$1 AND id=$2 FOR UPDATE`, [ctx.tenantId, input.order_id]);

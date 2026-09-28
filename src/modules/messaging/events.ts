@@ -743,6 +743,68 @@ export const EVENTS: EventDef[] = [
 الميعاد: {{when}} ({{kind}})
 المتبقي: {{remaining}} {{currency}}`,
   },
+  {
+    key: 'member_card',
+    ar: 'كارنيه العضو',
+    en: 'Member card',
+    desc: 'أول ما العضو يشترك (أو لما تبعته تاني): لينك الكارنيه اللي بيتفتح على الموبايل بباركود يتمسح على الباب.',
+    descEn: 'When a member first subscribes (or when you send it again): the card link that opens on the phone with a barcode for the door.',
+    audience: 'customer', since: 20, module: 'sports_club', urgent: true, manual: true,
+    vars: [V.store, V.customer,
+      { key: 'code', ar: 'كود العضوية', en: 'Member code', sample: 'M-482913' },
+      { key: 'card', ar: 'لينك الكارنيه', en: 'Card link', sample: 'https://retail.uplink/card/…' }],
+    body: `*{{store}}*
+أهلاً {{customer}} 💪 ده كارنيه عضويتك — افتحه على الباب:
+{{card}}
+كود العضوية: {{code}}`,
+  },
+  {
+    key: 'membership_expiring',
+    ar: 'الاشتراك قرب يخلص',
+    en: 'Subscription ending',
+    desc: 'قبل ما الاشتراك يخلص بـ 3 أيام، مرة واحدة.',
+    descEn: 'Three days before a subscription ends, once.',
+    audience: 'customer', since: 20, module: 'sports_club',
+    vars: [V.store, V.customer,
+      { key: 'plan', ar: 'الاشتراك', en: 'Subscription', sample: 'جيم شهري' },
+      { key: 'until', ar: 'بيخلص يوم', en: 'Ends on', sample: 'الخميس 2 أكتوبر' },
+      { key: 'card', ar: 'لينك الكارنيه', en: 'Card link', sample: 'https://retail.uplink/card/…' }],
+    body: `*{{store}}*
+{{customer}}، اشتراك «{{plan}}» بيخلص {{until}}. جدّده من الاستقبال عشان ماتتقطعش 🏋️
+كارنيهك: {{card}}`,
+  },
+  {
+    key: 'facility_booked',
+    ar: 'تأكيد حجز ملعب',
+    en: 'Pitch booking confirmed',
+    desc: 'أول ما يتسجّل حجز ملعب أو كورت — من الاستقبال أو من التطبيق.',
+    descEn: 'As soon as a pitch or court is booked — at the desk or in the app.',
+    audience: 'customer', since: 20, module: 'facility_booking', urgent: true,
+    vars: [V.store, V.customer,
+      { key: 'facility', ar: 'الملعب', en: 'Facility', sample: 'ملعب خماسي 1' },
+      { key: 'when', ar: 'الميعاد', en: 'When', sample: 'الخميس 2 أكتوبر، 9:00 م' },
+      { key: 'code', ar: 'رقم الحجز', en: 'Booking number', sample: 'BKG-000012' },
+      { key: 'price', ar: 'السعر', en: 'Price', sample: '400' },
+      { key: 'deposit', ar: 'العربون (فاضي لو مفيش)', en: 'Deposit (empty when none)', sample: '100' }],
+    body: `*{{store}}*
+اتحجزلك {{facility}} ⚽
+الميعاد: {{when}}
+رقم الحجز: {{code}} — الحساب {{price}}`,
+  },
+  {
+    key: 'facility_reminder',
+    ar: 'تذكير بالحجز',
+    en: 'Booking reminder',
+    desc: 'قبل ميعاد الملعب بساعتين.',
+    descEn: 'Two hours before the pitch is booked.',
+    audience: 'customer', since: 20, module: 'facility_booking', urgent: true,
+    vars: [V.store, V.customer,
+      { key: 'facility', ar: 'الملعب', en: 'Facility', sample: 'ملعب خماسي 1' },
+      { key: 'when', ar: 'الميعاد', en: 'When', sample: '9:00 م' },
+      { key: 'code', ar: 'رقم الحجز', en: 'Booking number', sample: 'BKG-000012' }],
+    body: `*{{store}}*
+فكّرك إن {{facility}} محجوز لك {{when}} ⏰ (حجز {{code}})`,
+  },
 ];
 
 export const EVENT_KEYS = EVENTS.map((e) => e.key);

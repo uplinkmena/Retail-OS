@@ -4,7 +4,7 @@
  * has not shipped yet can still be enabled — the choice is stored and takes effect when it ships —
  * but the UI labels it honestly as "under construction" and nothing pretends it works.
  */
-export const BUILT_MILESTONE = 19;
+export const BUILT_MILESTONE = 20;
 
 export type ModuleDef = { key: string; ar: string; en: string; desc: string; group: string; since: number; core?: boolean; requires?: string[] };
 
@@ -14,6 +14,7 @@ export const MODULE_GROUPS: { key: string; ar: string; en: string }[] = [
   { key: 'customers', ar: 'العملاء والولاء', en: 'Customers & loyalty' },
   { key: 'orders', ar: 'الطلبات والتوصيل', en: 'Orders & delivery' },
   { key: 'food', ar: 'المطاعم والحلواني والإنتاج', en: 'Restaurants, sweets & production' },
+  { key: 'sports', ar: 'الصالات الرياضية والأكاديميات', en: 'Sports, gyms & academies' },
   { key: 'services', ar: 'الخدمات والمواعيد والصيانة', en: 'Services, bookings & repairs' },
   { key: 'supply', ar: 'الموردون والمشتريات', en: 'Suppliers & purchasing' },
   { key: 'comms', ar: 'الواتساب والتواصل', en: 'WhatsApp & messaging' },
@@ -64,6 +65,10 @@ export const MODULES: ModuleDef[] = [
   { key: 'recipes', ar: 'الوصفات وتكلفة الطبق', en: 'Recipes & plate cost', desc: 'الطبق بيخصم خاماته من المخزن وقت البيع، وتعرف تكلفة كل طبق ونسبة الخامات.', group: 'food', since: 18, requires: ['inventory'] },
   { key: 'custom_orders', ar: 'الطلبيات الخاصة (تورت ومناسبات)', en: 'Special orders (cakes & events)', desc: 'طلبية بميعاد تسليم وتفاصيل (الكتابة، عدد الأفراد، صورة) وعربون في الدرج، وتذكير واتساب قبلها بيوم.', group: 'food', since: 19, requires: ['online_store'] },
   { key: 'production', ar: 'الإنتاج اليومي والهالك', en: 'Daily production & waste', desc: 'اقتراح كميات الإنتاج من المبيعات والطلبيات، تسجيل الإنتاج بيخصم الخامات ويدخّل الصواني بتكلفتها وصلاحيتها، والهالك آخر اليوم بضغطة.', group: 'food', since: 19, requires: ['inventory', 'recipes'] },
+  // sports
+  { key: 'sports_club', ar: 'الأعضاء والاستقبال', en: 'Members & front desk', desc: 'اشتراكات بالمدة أو بالحصص لرياضة أو أكتر، كارت عضو على الموبايل بباركود، دخول من الباب يرفض المنتهي، تجميد، ومستويات وأحزمة لكل لاعب.', group: 'sports', since: 20, requires: ['crm', 'memberships', 'pos'] },
+  { key: 'facility_booking', ar: 'حجز الملاعب', en: 'Pitch & court booking', desc: 'ملاعب بسعر نهاري وليلي للساعة، لوحة اليوم بالمواعيد، عربون اختياري، حجز من تطبيق العميل وتأكيد وتذكير على واتساب.', group: 'sports', since: 20, requires: ['crm'] },
+  { key: 'classes', ar: 'الحصص والأكاديميات', en: 'Classes & academies', desc: 'جدول حصص أسبوعي بمدرب وسعة، حجز بالاشتراك، أكاديميات أطفال بمجموعات ثابتة وولي أمر، حضور وغياب، وحساب المدربين.', group: 'sports', since: 20, requires: ['sports_club'] },
   // services
   { key: 'appointments', ar: 'المواعيد والحجوزات', en: 'Appointments', desc: 'حجز بخدمة وموظف ووقت، الأوقات المتاحة بتتحسب من مواعيد العمل والإجازات، عربون وتذكير وحجز من تطبيق العميل.', group: 'services', since: 9, requires: ['services'] },
   { key: 'queue', ar: 'دور الانتظار', en: 'Walk-in queue', desc: 'أرقام بتبدأ من أول كل يوم، ترتيب مايتغيّرش، ورسالة «دورك قرّب» مرة واحدة.', group: 'services', since: 9, requires: ['appointments'] },

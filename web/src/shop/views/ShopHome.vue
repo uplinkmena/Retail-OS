@@ -3,7 +3,8 @@
     <UiInput v-model="q" icon="search" :placeholder="$t('دوّر على اللي إنت عايزه')" @enter="load" />
 
     <!-- a shop that sells hours says so on its front page, not from behind a menu -->
-    <div v-if="shop?.appointments || shop?.recurring" class="row wrap">
+    <div v-if="shop?.appointments || shop?.recurring || shop?.sports" class="row wrap">
+      <UiButton v-if="shop?.sports" variant="primary" icon="ball" :to="`/s/${slug}/sports`">{{ $t('احجز ملعب أو حصة') }}</UiButton>
       <UiButton v-if="shop?.appointments" variant="primary" icon="calendar" :to="`/s/${slug}/book`">{{ $t('احجز ميعاد') }}</UiButton>
       <UiButton v-if="shop?.recurring" variant="outline" icon="refresh" :to="`/s/${slug}/basket`">{{ $t('السلة الأسبوعية') }}</UiButton>
     </div>

@@ -32,6 +32,11 @@ const routes = [
   { path: '/restaurant', component: () => import('./views/RestaurantSetup.vue') },
   { path: '/custom-orders', component: () => import('./views/CustomOrders.vue') },
   { path: '/production', component: () => import('./views/Production.vue') },
+  // a sports complex: the front desk, the pitches, the timetable, and its setup
+  { path: '/desk', component: () => import('./views/SportsDesk.vue') },
+  { path: '/pitches', component: () => import('./views/SportsPitches.vue') },
+  { path: '/classes', component: () => import('./views/SportsClasses.vue') },
+  { path: '/sports-setup', component: () => import('./views/SportsSetup.vue') },
   { path: '/kitchen', component: () => import('./views/Kitchen.vue'), meta: { bare: true } },
   { path: '/checks/:id/print', component: () => import('./views/CheckPrint.vue'), meta: { bare: true } },
   { path: '/audit', component: () => import('./views/Audit.vue') },
@@ -89,6 +94,8 @@ const routes = [
   // the supplier's door: one link, one purchase order, no account
   { path: '/po/:token', component: () => import('./views/SupplierPortal.vue'), meta: { public: true, bare: true } },
   { path: '/kiosk', component: () => import('./views/Kiosk.vue'), meta: { public: true, bare: true } },
+  // the member's card on their own phone, by its link
+  { path: '/card/:token', component: () => import('./views/MemberCard.vue'), meta: { public: true, bare: true } },
   // the mall: its shoppers by its link, a tracking link per order, and its own manager and couriers
   { path: '/mall/:slug', component: () => import('../mall/MallShop.vue'), meta: { public: true, bare: true } },
   { path: '/mall-track/:token', component: () => import('../mall/MallTrack.vue'), meta: { public: true, bare: true } },
@@ -102,6 +109,7 @@ const routes = [
   { path: '/s/:slug/rewards', component: () => import('../shop/views/ShopRewards.vue'), meta: { shop: true, mine: true } },
   { path: '/s/:slug/ask', component: () => import('../shop/views/ShopAsk.vue'), meta: { shop: true, mine: true } },
   { path: '/s/:slug/orders/:id', component: () => import('../shop/views/ShopOrder.vue'), meta: { shop: true, mine: true } },
+  { path: '/s/:slug/sports', component: () => import('../shop/views/ShopSports.vue'), meta: { shop: true } },
   { path: '/s/:slug/book', component: () => import('../shop/views/ShopBook.vue'), meta: { shop: true, mine: true } },
   { path: '/s/:slug/pay', component: () => import('../shop/views/ShopPayments.vue'), meta: { shop: true, mine: true } },
   { path: '/s/:slug/basket', component: () => import('../shop/views/ShopBasket.vue'), meta: { shop: true, mine: true } },

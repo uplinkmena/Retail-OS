@@ -98,6 +98,12 @@ const groups = computed(() => [
     { to: '/price-lists', label: t('الجملة وقوائم الأسعار'), icon: 'tag', perm: 'product.view', mod: 'wholesale' },
     { to: '/rep', label: t('خط سيري'), icon: 'pin', perm: 'customer.view', mod: 'representatives' },
   ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
+  { label: t('الصالة الرياضية'), items: [
+    { to: '/desk', label: t('الاستقبال'), icon: 'qr', perm: 'sports.desk', mod: 'sports_club' },
+    { to: '/pitches', label: t('الملاعب'), icon: 'ball', perm: 'booking.manage|sports.desk', mod: 'facility_booking' },
+    { to: '/classes', label: t('الحصص والأكاديميات'), icon: 'calendar', perm: 'class.manage|sports.desk', mod: 'classes' },
+    { to: '/sports-setup', label: t('إعداد الصالة'), icon: 'sliders', perm: 'sports.manage', mod: 'sports_club' },
+  ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
   { label: t('الخدمات'), items: [
     { to: '/today', label: t('اليوم'), icon: 'calendar', perm: 'appointment.view', mod: 'appointments' },
     { to: '/appointments', label: t('المواعيد'), icon: 'clock', perm: 'appointment.view', mod: 'appointments' },
