@@ -16,4 +16,5 @@ export async function loadMe() {
 export const perms = computed<Set<string>>(() => new Set<string>(me.value?.permissions || []));
 export const mods = computed<Set<string>>(() => new Set<string>(me.value?.modules || []));
 export function can(p: string) { return perms.value.has(p); }
-export function hasModule(k: string) { return mods.value.has(k); }
+/** A module key, or several joined by «|» when any one of them is enough. */
+export function hasModule(k: string) { return k.split('|').some((x) => mods.value.has(x)); }

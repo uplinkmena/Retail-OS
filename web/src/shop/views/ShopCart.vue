@@ -8,16 +8,16 @@
 
     <template v-else>
       <div class="stack sm-gap">
-        <div v-for="l in cart.lines" :key="l.variant_id" class="sh-card">
+        <div v-for="l in cart.lines" :key="l.key || l.variant_id" class="sh-card">
           <ProductThumb :src="l.image_url" :name="l.name" size="sm" />
           <div class="grow stack" style="gap:6px;min-width:0">
             <strong class="sm truncate">{{ l.name }}</strong>
             <span class="caption t-3 num">{{ fmtMoney(l.price, currency) }}</span>
             <div class="row between">
               <div class="sh-qty">
-                <button type="button" :aria-label="$t('إنقاص الكمية')" @click="setQty(l.variant_id, Number(l.qty) - 1)">−</button>
+                <button type="button" :aria-label="$t('إنقاص الكمية')" @click="setQty(l.key || l.variant_id, Number(l.qty) - 1)">−</button>
                 <span class="num">{{ fmtNum(l.qty, 2) }}</span>
-                <button type="button" :aria-label="$t('زيادة الكمية')" @click="setQty(l.variant_id, Number(l.qty) + 1)">+</button>
+                <button type="button" :aria-label="$t('زيادة الكمية')" @click="setQty(l.key || l.variant_id, Number(l.qty) + 1)">+</button>
               </div>
               <strong class="num">{{ fmtMoney(lineGross(l), currency) }}</strong>
             </div>
@@ -137,7 +137,7 @@ async function reprice() {
   try {
     priced.value = await api.post(`/api/v1/shop/${slug.value}/price`, {
       type: type.value, zone_id: zone, branch_id: type.value === 'pickup' ? branchId.value || null : null,
-      lines: cart.lines.map((l) => ({ variant_id: l.variant_id, qty: Number(l.qty) })),
+      lines: cart.lines.map((l) => ({ variant_id: l.variant_id, qty: Number(l.qty), modifiers: l.modifiers?.length ? l.modifiers.map((m) => m.id) : undefined })),
     });
   } catch (e) { priceErr.value = errText(e); }
 }
@@ -164,7 +164,7 @@ async function place() {
       type: type.value, branch_id: branchId.value,
       address_id: type.value === 'delivery' ? addressId.value : null,
       note: note.value.trim() || null,
-      lines: cart.lines.map((l) => ({ variant_id: l.variant_id, qty: Number(l.qty) })),
+      lines: cart.lines.map((l) => ({ variant_id: l.variant_id, qty: Number(l.qty), modifiers: l.modifiers?.length ? l.modifiers.map((m) => m.id) : undefined })),
       chat_id: chatId(),
     });
     clearCart(); forgetChat();

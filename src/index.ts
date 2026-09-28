@@ -68,6 +68,7 @@ import { etaTick } from './modules/einvoice/service';
 import { kioskAdminRoutes, kioskRoutes } from './modules/kiosk/routes';
 import { mallPlatformRoutes, mallPublicRoutes, mallStoreRoutes } from './modules/mall/routes';
 import { chatAdminRoutes } from './modules/chat/routes';
+import { restaurantRoutes } from './modules/restaurant/routes';
 import { chatTick } from './modules/chat/service';
 import { assistantRoutes } from './modules/assistant/routes';
 
@@ -170,6 +171,7 @@ async function main() {
       await store.register(assistantRoutes);
       await store.register(mallStoreRoutes);
       await store.register(chatAdminRoutes);
+      await store.register(restaurantRoutes);
     });
   }, { prefix: '/api/v1' });
   // the kiosk door: a device token, one branch, prices and a pickup order, nothing else

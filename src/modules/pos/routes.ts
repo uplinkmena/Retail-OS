@@ -18,6 +18,7 @@ import { buyerFor } from '../pricing/lists';
 import { loyaltySettings, pointsValue, tierByKey } from '../loyalty/service';
 import { addMovement, closeShift, openShift, shiftTotals } from './shifts';
 import { OfflineAction, applyAction, markSynced, offlineLog, snapshot } from './offline';
+import { ticketForSale } from '../restaurant/kitchen';
 
 /** The till itself: what the cashier's screen calls while serving someone. */
 
@@ -30,6 +31,7 @@ const lineIn = z.object({
   discount_pct: z.coerce.number().min(0).max(100).nullish(),
   serials: z.array(z.string().trim().min(1).max(64)).max(200).optional(),
   note: optText(200),
+  modifiers: z.array(z.string().uuid()).max(30).nullish(),
 });
 const paymentIn = z.object({ method: z.enum(['cash', 'card', 'wallet', 'transfer', 'credit']), amount: z.coerce.number().positive().max(1e9), reference: optText(60) });
 const cartIn = z.object({
@@ -60,7 +62,7 @@ async function pointsBlock(c: PoolClient, t: any, customerId: string | null) {
 }
 
 /** Builds the till context for one request: which register, which drawer, and what this user may do. */
-async function posCtx(app: FastifyInstance, c: PoolClient, req: FastifyRequest, registerId: string, auth?: string | null): Promise<PosCtx> {
+export async function posCtx(app: FastifyInstance, c: PoolClient, req: FastifyRequest, registerId: string, auth?: string | null): Promise<PosCtx> {
   const t = tenant(req); const s = staff(req);
   const reg = await row<any>(c, `SELECT id, branch_id, warehouse_id, code, name, layout, status FROM registers WHERE tenant_id=$1 AND id=$2`, [t.id, registerId]);
   if (!reg) throw errors.notFound('Register');
@@ -218,7 +220,8 @@ export async function posRoutes(app: FastifyInstance) {
       const items = await rows<any>(c, `
         SELECT v.id AS variant_id, v.name AS variant_name, v.price, p.id AS product_id, p.name, p.image_media_id, p.kind,
                p.track_inventory, p.track_expiry, p.serial_kind, p.sold_by_weight, u.symbol AS unit_label, u.allows_decimal,
-               coalesce(l.on_hand, 0) - coalesce(l.reserved, 0) AS available
+               coalesce(l.on_hand, 0) - coalesce(l.reserved, 0) AS available,
+               EXISTS (SELECT 1 FROM product_modifier_groups g WHERE g.tenant_id=p.tenant_id AND g.product_id=p.id) AS has_choices
           FROM product_variants v
           JOIN products p ON p.id=v.product_id AND p.tenant_id=v.tenant_id
           JOIN units u ON u.id=p.base_unit_id AND u.tenant_id=p.tenant_id
@@ -239,7 +242,8 @@ export async function posRoutes(app: FastifyInstance) {
       if (!reg) throw errors.notFound('Register');
       const warehouseId = await registerWarehouse(c, t.id, reg);
       const pick = `p.id AS product_id, p.name, p.kind, p.image_media_id, p.track_inventory, p.track_expiry, p.serial_kind, p.sold_by_weight,
-                    v.id AS variant_id, v.name AS variant_name, v.price, u.symbol AS unit_label, u.allows_decimal`;
+                    v.id AS variant_id, v.name AS variant_name, v.price, u.symbol AS unit_label, u.allows_decimal,
+                    EXISTS (SELECT 1 FROM product_modifier_groups g WHERE g.tenant_id=p.tenant_id AND g.product_id=p.id) AS has_choices`;
       const hit = await row<any>(c, `
         SELECT ${pick}, pu.factor, pu.price AS pack_price, pun.name AS pack_unit
           FROM barcodes b
@@ -327,7 +331,10 @@ export async function posRoutes(app: FastifyInstance) {
     const b = cartIn.extend({ payments: z.array(paymentIn).min(1).max(6) }).parse(req.body);
     const out = await withTenant(t.id, async (c) => {
       const ctx = await posCtx(app, c, req, b.register_id, b.authorization);
-      return completeSale(c, ctx, b);
+      const sale = await completeSale(c, ctx, b);
+      // a restaurant's counter sale is a takeaway: the kitchen gets it as it is paid
+      if (t.modules.has('kitchen')) await ticketForSale(c, t.id, sale);
+      return sale;
     });
     reply.code(201);
     return { id: out.id, code: out.code, total: num(out.total), paid_total: num(out.paid_total), change_given: num(out.change_given), credit_total: num(out.credit_total), completed_at: out.completed_at };

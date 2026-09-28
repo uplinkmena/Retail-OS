@@ -99,6 +99,13 @@ export const PERMISSION_GROUPS = [
     ['warranty.manage', 'إدارة الضمانات', 'Manage warranties'],
     ['trade_in.manage', 'شراء الأجهزة المستعملة', 'Buy used devices in'],
   ] },
+  { key: 'restaurant', ar: 'الصالة والمطبخ', en: 'Floor & kitchen', perms: [
+    ['table.serve', 'فتح ترابيزة وتسجيل الأصناف وبعتها للمطبخ', 'Open tables, take orders and send them to the kitchen'],
+    ['table.void', 'إلغاء صنف راح المطبخ أو إلغاء حساب', 'Void an item the kitchen has, or a whole check'],
+    ['kitchen.view', 'شاشة المطبخ', 'See the kitchen screen'],
+    ['kitchen.bump', 'تحريك التذاكر (بيتجهّز / جاهز / اتقدّم)', 'Move tickets along (preparing / ready / served)'],
+    ['restaurant.manage', 'إعداد المنيو والإضافات والوصفات والترابيزات والمحطات', 'Set up menu choices, recipes, tables and stations'],
+  ] },
   { key: 'insight', ar: 'التقارير والتنبيهات', en: 'Reports & alerts', perms: [
     ['report.view', 'عرض التقارير التشغيلية', 'View operational reports'],
     ['report.financial', 'عرض الأرباح والتقارير المالية', 'View profit and financial reports'],
@@ -123,7 +130,7 @@ const only = (...keys: string[]) => ALL.filter((p) => keys.some((k) => p === k |
 export const ROLE_PRESETS: Record<string, { ar: string; en: string; perms: Permission[] }> = {
   owner: { ar: 'المالك', en: 'Owner', perms: ALL },
   manager: { ar: 'مدير', en: 'Manager', perms: without(['modules.manage', 'role.manage', 'audit.export', 'api.manage']) },
-  branch_manager: { ar: 'مدير فرع', en: 'Branch manager', perms: only('settings.view', 'branch.view', 'user.view', 'user.password', 'role.view', 'audit.view', 'product.', 'media.manage', 'inventory.', 'pos.', 'cash.', 'customer.view', 'customer.manage', 'customer.credit', 'review.moderate', 'request.manage', 'order.', 'delivery.assign', 'supplier.view', 'purchase.request', 'appointment.', 'repair.', 'warranty.manage', 'trade_in.manage', 'membership.manage', 'report.view', 'alert.view', 'approval.decide', 'payment.') },
+  branch_manager: { ar: 'مدير فرع', en: 'Branch manager', perms: only('table.', 'kitchen.', 'restaurant.manage', 'settings.view', 'branch.view', 'user.view', 'user.password', 'role.view', 'audit.view', 'product.', 'media.manage', 'inventory.', 'pos.', 'cash.', 'customer.view', 'customer.manage', 'customer.credit', 'review.moderate', 'request.manage', 'order.', 'delivery.assign', 'supplier.view', 'purchase.request', 'appointment.', 'repair.', 'warranty.manage', 'trade_in.manage', 'membership.manage', 'report.view', 'alert.view', 'approval.decide', 'payment.') },
   cashier: { ar: 'كاشير', en: 'Cashier', perms: only('product.view', 'media.manage', 'inventory.view', 'pos.sell', 'pos.discount', 'pos.reprint', 'cash.shift', 'customer.view', 'customer.manage', 'order.view', 'order.manage', 'appointment.view', 'payment.view') },
   sales: { ar: 'مبيعات', en: 'Sales', perms: only('product.view', 'media.manage', 'inventory.view', 'pos.sell', 'pos.discount', 'customer.view', 'customer.manage', 'order.view', 'order.manage', 'appointment.view', 'appointment.manage') },
   inventory_manager: { ar: 'مسؤول مخزن', en: 'Inventory manager', perms: only('branch.view', 'product.view', 'product.manage', 'product.cost', 'media.manage', 'inventory.', 'supplier.view', 'supplier.manage', 'purchase.request', 'report.view', 'alert.view') },
@@ -132,5 +139,8 @@ export const ROLE_PRESETS: Record<string, { ar: string; en: string; perms: Permi
   stylist: { ar: 'مصفف / حلاق', en: 'Stylist / barber', perms: only('product.view', 'customer.view', 'appointment.view', 'appointment.manage', 'membership.manage', 'pos.sell') },
   delivery_agent: { ar: 'مندوب توصيل', en: 'Delivery agent', perms: only('order.view', 'delivery.perform') },
   representative: { ar: 'مندوب مبيعات', en: 'Sales representative', perms: only('product.view', 'inventory.view', 'customer.view', 'customer.manage', 'order.view', 'order.manage', 'supplier.view', 'purchase.request') },
+  waiter: { ar: 'ويتر', en: 'Waiter', perms: only('product.view', 'customer.view', 'table.serve', 'kitchen.view') },
+  captain: { ar: 'كابتن صالة', en: 'Floor captain', perms: only('product.view', 'customer.view', 'customer.manage', 'table.', 'kitchen.view', 'pos.sell', 'pos.discount', 'pos.reprint', 'cash.shift') },
+  chef: { ar: 'شيف / مطبخ', en: 'Chef / kitchen', perms: only('product.view', 'inventory.view', 'kitchen.view', 'kitchen.bump') },
   support_agent: { ar: 'خدمة عملاء', en: 'Support agent', perms: only('customer.view', 'customer.manage', 'order.view', 'review.moderate', 'request.manage', 'repair.view', 'appointment.view', 'appointment.manage') },
 };

@@ -11,6 +11,7 @@ import { recordPromotions, releasePromotions } from '../pricing/promotions';
 import { warrantiesForSale } from '../services/warranty';
 import { loyaltySettings, movePoints, pointsFor, settleReferral, tierByKey } from '../loyalty/service';
 import { onReferralPaid, onTierChanged } from '../loyalty/hooks';
+import { consumeRecipe, returnIngredients } from '../restaurant/recipes';
 
 /**
  * A sale is one transaction: the money, the stock and the customer's account all move together or not at all.
@@ -36,6 +37,8 @@ export type PosCtx = {
   modules: Set<string>;
   /** False when the prices were already agreed elsewhere (an order placed last night keeps last night's deal). */
   offers?: boolean;
+  /** Choices made elsewhere (offline, on an order) are not refused for a missing group. */
+  lenientModifiers?: boolean;
   can: (perm: string) => boolean;
   /** A manager who typed their password at the till to allow one thing. */
   authorized: { userId: string; label: string; actions: Set<string> } | null;
@@ -65,7 +68,7 @@ export type SaleIn = {
 async function priced(c: PoolClient, ctx: PosCtx, input: { lines: CartLineIn[]; discount_amount?: number | null; discount_pct?: number | null }, buyer?: Buyer | null): Promise<PricedCart> {
   return priceCart(c, {
     tenantId: ctx.tenantId, tax: taxConfig(ctx.settings), canOverridePrice: ctx.pos.price_override && allows(ctx, 'pos.price_override'), modules: ctx.modules,
-    buyer: buyer ?? null, branchId: ctx.branchId, channel: 'pos', timezone: ctx.timezone, offers: ctx.offers !== false,
+    buyer: buyer ?? null, branchId: ctx.branchId, channel: 'pos', timezone: ctx.timezone, offers: ctx.offers !== false, lenientModifiers: ctx.lenientModifiers,
   }, input);
 }
 
@@ -84,7 +87,11 @@ function checkDiscount(ctx: PosCtx, cart: PricedCart, shopOwn = 0) {
 /** Takes the sold quantity off the shelf, piece by piece where pieces are tracked, and returns what it cost. */
 async function issueStock(c: PoolClient, ctx: PosCtx, sale: { id: string; code: string }, line: PricedLine): Promise<number> {
   const v = line.info;
-  if (v.kind === 'service' || !v.track_inventory) return 0;
+  // a dish takes its ingredients (and those of its chosen extras) with it
+  const recipe = ctx.modules.has('recipes')
+    ? (await consumeRecipe(c, { tenantId: ctx.tenantId, actor: ctx.actor, inv: ctx.inv, warehouseId: ctx.warehouseId }, sale, { product_id: v.product_id, qty: line.qty, name: line.name, modifiers: line.modifiers })).cost
+    : 0;
+  if (v.kind === 'service' || !v.track_inventory) return recipe;
   const common = { warehouseId: ctx.warehouseId, variantId: v.variant_id, productId: v.product_id, reason: 'sale' as const, docType: 'sale' as const, docId: sale.id, docCode: sale.code, note: line.note };
   const moveCtx = { tenantId: ctx.tenantId, actor: ctx.actor, settings: ctx.inv };
   let cost = 0;
@@ -106,7 +113,7 @@ async function issueStock(c: PoolClient, ctx: PosCtx, sale: { id: string; code: 
     cost = line.qty * num(r.unitCost);
   }
   await syncReserved(c, ctx.tenantId, ctx.warehouseId, v.variant_id);
-  return cost;
+  return cost + recipe;
 }
 
 /** Money check: everything must be covered, and only cash may hand change back. */
@@ -192,13 +199,15 @@ export async function parkSale(c: PoolClient, ctx: PosCtx, input: { lines: CartL
   return { id, code, total: cart.total, lines: cart.lines.length };
 }
 
+const lineKey = (l: PricedLine) => `${l.variant_id}|${(l.modifiers || []).map((m) => m.id).sort().join(',')}`;
+
 async function writeLines(c: PoolClient, ctx: PosCtx, saleId: string, cart: PricedCart, costs?: Map<string, number>) {
   let i = 0;
   for (const l of cart.lines) {
-    await c.query(`INSERT INTO sale_lines(tenant_id, sale_id, variant_id, product_id, name, unit_label, qty, unit_price, list_price, discount_amount, tax_rate, tax_amount, total, unit_cost, serials, note, sort)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+    await c.query(`INSERT INTO sale_lines(tenant_id, sale_id, variant_id, product_id, name, unit_label, qty, unit_price, list_price, discount_amount, tax_rate, tax_amount, total, unit_cost, serials, note, sort, modifiers)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
       [ctx.tenantId, saleId, l.variant_id, l.product_id, l.name, l.unit_label, l.qty, l.unit_price, l.list_price, l.discount_amount, l.tax_rate, l.tax_amount, l.total,
-       costs ? m2((costs.get(l.variant_id) || 0) / (l.qty || 1)) : null, l.serials, l.note, i++]);
+       costs ? m2((costs.get(lineKey(l)) || 0) / (l.qty || 1)) : null, l.serials, l.note, i++, JSON.stringify(l.modifiers || [])]);
   }
 }
 
@@ -243,8 +252,9 @@ export async function completeSale(c: PoolClient, ctx: PosCtx, input: SaleIn): P
     id = r!.id as string;
   }
 
+  // cost is kept per line (a variant and its choices), so a burger with extra cheese costs what it really did
   const costs = new Map<string, number>();
-  for (const l of cart.lines) costs.set(l.variant_id, (costs.get(l.variant_id) || 0) + (await issueStock(c, ctx, { id: id!, code }, l)));
+  for (const l of cart.lines) costs.set(lineKey(l), (costs.get(lineKey(l)) || 0) + (await issueStock(c, ctx, { id: id!, code }, l)));
   await writeLines(c, ctx, id!, cart, costs);
 
   for (const p of money.clean) {
@@ -339,6 +349,7 @@ export async function voidSale(c: PoolClient, ctx: PosCtx, id: string, reason: s
     if (!v || v.kind === 'service' || !v.track_inventory) continue;
     await restock(c, ctx, { id: sale.id, code: sale.code }, v, num(l.qty), l.serials || [], `إلغاء ${sale.code}`);
   }
+  await returnIngredients(c, { tenantId: ctx.tenantId, actor: ctx.actor, inv: ctx.inv }, { id: sale.id, code: sale.code });
   if (num(sale.credit_total) > 0 && sale.customer_id) await releaseCredit(c, ctx, sale.customer_id, num(sale.credit_total), sale.id, `إلغاء ${sale.code}`);
   if (sale.customer_id) await c.query(`UPDATE customers SET orders_count = greatest(orders_count - 1, 0), total_spent = greatest(total_spent - $3, 0) WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, sale.customer_id, num(sale.total)]);
   if (sale.shift_id) await c.query(`UPDATE shifts SET sales_count = greatest(sales_count - 1, 0), sales_total = sales_total - $3 WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, sale.shift_id, num(sale.total)]);

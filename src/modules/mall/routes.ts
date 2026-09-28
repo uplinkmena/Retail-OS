@@ -71,7 +71,7 @@ export async function mallPublicRoutes(app: FastifyInstance) {
       const member = (await activeMembers(mall.id)).find((s) => s.tenant_id === store);
       if (!member) throw errors.notFound('Store');
       return withTenant(store, async (c) => {
-        const where = ['p.tenant_id=$1', `p.status='active'`, `v.is_default`, `v.status='active'`, `(p.sku IS NULL OR p.sku <> $2)`, `p.kind <> 'service'`];
+        const where = ['p.tenant_id=$1', `p.status='active'`, `v.is_default`, `v.status='active'`, `(p.sku IS NULL OR (p.sku <> $2 AND left(p.sku, 2) <> '__')) AND p.menu_hidden IS NOT TRUE`, `p.kind <> 'service'`];
         const params: any[] = [store, DELIVERY_SKU];
         if (qs.q) { params.push(like(qs.q)); where.push(`(p.name ILIKE $${params.length} OR p.name_en ILIKE $${params.length})`); }
         // stock is the prep branch's shelf, since that is where the courier picks it up

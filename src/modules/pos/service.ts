@@ -3,6 +3,7 @@ import { row, rows } from '../../platform/db';
 import { errors } from '../../platform/errors';
 import { nextCounter } from '../catalog/service';
 import { VariantInfo, itemLabel, num, q4, variantInfo } from '../inventory/service';
+import { ChosenModifier, applyModifiers, modifierRules, withChoices } from '../restaurant/modifiers';
 import { Buyer, NO_BUYER, buyerPrice, listPrices } from '../pricing/lists';
 import { PromoLine, applyPromotions, livePromotions, promoLineInfo } from '../pricing/promotions';
 
@@ -60,6 +61,8 @@ export type CartLineIn = {
   discount_pct?: number | null;
   serials?: string[];
   note?: string | null;
+  /** Modifier option ids — a size, a sauce, «من غير بصل». Priced here, never by the caller. */
+  modifiers?: string[] | null;
 };
 export type PriceSource = 'retail' | 'list' | 'list_pct' | 'wholesale';
 export type PricedLine = {
@@ -70,6 +73,7 @@ export type PricedLine = {
   price_source: PriceSource;
   tax_rate: number; tax_amount: number; net: number; total: number;
   serials: string[]; note: string | null; info: VariantInfo;
+  modifiers: ChosenModifier[];
 };
 export type PricedPromo = { id: string; code: string; name: string; text: string; amount: number };
 export type PricedCart = {
@@ -114,6 +118,8 @@ export type PriceCtx = {
   timezone?: string;
   /** Automatic offers run unless a caller turns them off — an order priced last night keeps last night's deal. */
   offers?: boolean;
+  /** A choice already made elsewhere (offline, an order agreed earlier) is not refused for a missing group. */
+  lenientModifiers?: boolean;
 };
 
 /**
@@ -128,6 +134,7 @@ export async function priceCart(c: PoolClient, ctx: PriceCtx, input: { lines: Ca
   const prices = await priceRows(c, ctx.tenantId, ids);
   const buyer: Buyer = ctx.buyer ?? NO_BUYER;
   const steps = buyer.list ? await listPrices(c, ctx.tenantId, buyer.list.id, ids) : new Map();
+  const mods = ctx.modules.has('modifiers') ? await modifierRules(c, ctx.tenantId, [...new Set([...info.values()].map((v) => v.product_id))]) : new Map();
   const lines: PricedLine[] = [];
 
   for (const l of input.lines) {
@@ -142,7 +149,8 @@ export async function priceCart(c: PoolClient, ctx: PriceCtx, input: { lines: Ca
     // the shelf price, then what this particular buyer is entitled to pay for this quantity
     const list = m2(p.price);
     const own = buyerPrice(buyer, list, p.wholesale_price, qty, steps.get(l.variant_id));
-    let unit = m2(own.price);
+    const choice = ctx.modules.has('modifiers') ? applyModifiers(mods.get(v.product_id), l.modifiers || [], itemLabel(v), !ctx.lenientModifiers) : { delta: 0, chosen: [] };
+    let unit = m2(own.price + choice.delta);
     if (l.unit_price !== undefined && l.unit_price !== null && m2(l.unit_price) !== unit) {
       if (!ctx.canOverridePrice) throw errors.forbidden('Price override not allowed', 'pos.price_override');
       unit = m2(Math.max(0, l.unit_price));
@@ -153,10 +161,10 @@ export async function priceCart(c: PoolClient, ctx: PriceCtx, input: { lines: Ca
     if (discount > gross) discount = gross;
     const rate = ctx.tax.enabled ? (p.tax_rate ?? ctx.tax.rate) : 0;
     lines.push({
-      variant_id: v.variant_id, product_id: v.product_id, name: itemLabel(v), unit_label: p.unit_label,
+      variant_id: v.variant_id, product_id: v.product_id, name: withChoices(itemLabel(v), choice.chosen), unit_label: p.unit_label,
       qty, list_price: list, unit_price: unit, discount_amount: discount, promo_discount: 0, price_source: own.source,
       tax_rate: rate, tax_amount: 0, net: 0, total: m2(gross - discount),
-      serials: l.serials || [], note: l.note ?? null, info: v,
+      serials: l.serials || [], note: l.note ?? null, info: v, modifiers: choice.chosen,
     });
   }
 

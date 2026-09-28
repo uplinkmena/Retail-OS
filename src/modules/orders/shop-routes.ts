@@ -17,6 +17,7 @@ import { shopLoyaltyRoutes, shopReviewRoutes } from '../loyalty/shop-routes';
 import { shopBookingPublicRoutes, shopBookingRoutes } from '../services/shop-routes';
 import { shopPaymentRoutes } from '../payments/shop-routes';
 import { paymentSettings } from '../payments/service';
+import { modifierRules } from '../restaurant/modifiers';
 
 /**
  * The shop as the customer sees it: one store, by its own link, in its own colours.
@@ -114,12 +115,13 @@ export async function shopRoutes(app: FastifyInstance) {
           FROM categories k LEFT JOIN products p ON p.category_id=k.id AND p.tenant_id=k.tenant_id AND p.status='active'
          WHERE k.tenant_id=$1 GROUP BY k.id, k.name, k.parent_id HAVING count(p.id) > 0 ORDER BY k.sort, k.name`, [t.id]);
       // the delivery fee is a service the shop sells, but nobody browses for it
-      const where = ['p.tenant_id=$1', `p.status='active'`, `v.is_default`, `v.status='active'`, `(p.sku IS NULL OR p.sku <> $2)`];
+      const where = ['p.tenant_id=$1', `p.status='active'`, `v.is_default`, `v.status='active'`, `(p.sku IS NULL OR (p.sku <> $2 AND left(p.sku, 2) <> '__')) AND p.menu_hidden IS NOT TRUE`];
       const params: any[] = [t.id, DELIVERY_SKU];
       if (qs.q) { params.push(like(qs.q)); where.push(`(p.name ILIKE $${params.length} OR p.name_en ILIKE $${params.length})`); }
       if (qs.category) { params.push(qs.category); where.push(`p.category_id=$${params.length}`); }
       const items = await rows<any>(c, `
         SELECT p.id, p.name, p.kind, p.category_id, p.image_media_id, p.track_inventory, v.id AS variant_id, v.price, u.symbol AS unit_label,
+               EXISTS (SELECT 1 FROM product_modifier_groups g WHERE g.tenant_id=p.tenant_id AND g.product_id=p.id) AS has_choices,
                coalesce((SELECT sum(sl.on_hand - sl.reserved) FROM stock_levels sl
                           JOIN warehouses w ON w.id=sl.warehouse_id AND w.tenant_id=sl.tenant_id AND w.status='active'
                          WHERE sl.tenant_id=p.tenant_id AND sl.variant_id=v.id), 0) AS available
@@ -135,6 +137,7 @@ export async function shopRoutes(app: FastifyInstance) {
           price: num(p.price), unit_label: p.unit_label, image_url: mediaUrl(p.image_media_id, 'sm'),
           // a shop that does not track stock is always in stock; one that does tells the truth
           in_stock: !p.track_inventory || num(p.available) > 0,
+          has_choices: t.modules.has('modifiers') && !!p.has_choices,
           available: p.track_inventory ? num(p.available) : null,
         })),
         limit, offset,
@@ -143,13 +146,21 @@ export async function shopRoutes(app: FastifyInstance) {
   });
 
   /** What this basket really costs, worked out on the server before anyone commits to it. */
+  /** The questions a dish asks (a size, extras) — the customer picks, the server prices. */
+  app.get('/:slug/products/:id/modifiers', async (req) => {
+    const t = shop(req);
+    if (!t.modules.has('modifiers')) return { groups: [] };
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    return withTenant(t.id, async (c) => ({ groups: (await modifierRules(c, t.id, [id])).get(id) || [] }));
+  });
+
   app.post('/:slug/price', { preHandler: shopperGuard(app, false) }, async (req) => {
     const t = shop(req);
     const b = z.object({
       type: z.enum(['delivery', 'pickup']),
       zone_id: z.string().uuid().nullish(),
       branch_id: z.string().uuid().nullish(),
-      lines: z.array(z.object({ variant_id: z.string().uuid(), qty: z.coerce.number().positive().max(1e4) })).min(1).max(100),
+      lines: z.array(z.object({ variant_id: z.string().uuid(), qty: z.coerce.number().positive().max(1e4), modifiers: z.array(z.string().uuid()).max(30).nullish() })).min(1).max(100),
     }).parse(req.body);
     const priced = await withTenant(t.id, async (c) => priceOrder(c, {
       tenantId: t.id, settings: t.settings, modules: t.modules, timezone: t.timezone,
@@ -279,7 +290,7 @@ export async function shopRoutes(app: FastifyInstance) {
         address_id: z.string().uuid().nullish(),
         note: optText(300),
         payment_method: z.enum(['cash', 'card']).default('cash'),
-        lines: z.array(z.object({ variant_id: z.string().uuid(), qty: z.coerce.number().positive().max(1e4), note: optText(120) })).min(1).max(100),
+        lines: z.array(z.object({ variant_id: z.string().uuid(), qty: z.coerce.number().positive().max(1e4), note: optText(120), modifiers: z.array(z.string().uuid()).max(30).nullish() })).min(1).max(100),
         // the chat basket this came from, when it did: the order is then a chat order, tied back to its chat
         chat_id: z.string().uuid().nullish(),
       }).parse(req.body);

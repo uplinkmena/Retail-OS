@@ -203,6 +203,8 @@
     </UiModal>
 
     <!-- ===== serial picker ===== -->
+    <ModifierPicker :open="!!choiceAsk" :title="choiceAsk?.item.name || ''" :groups="choiceAsk?.groups || []" :base-price="Number(choiceAsk?.item.price || 0)" :currency="currency" with-qty with-note
+                    @close="choiceAsk = null" @confirm="applyChoices" />
     <UiModal :open="!!serialAsk" :title="$t('اختار الرقم التسلسلي')" size="sm" @close="serialAsk = null">
       <div class="stack sm-gap">
         <p class="caption t-3">{{ $t('محتاج {0} رقم', [serialAsk?.need]) }}</p>
@@ -272,6 +274,7 @@ import { canSellOffline, forget, loadLocalState, localSale, localScan, localSear
 import ScanLayout from '../pos/ScanLayout.vue';
 import GridLayout from '../pos/GridLayout.vue';
 import TouchLayout from '../pos/TouchLayout.vue';
+import ModifierPicker from '../components/ModifierPicker.vue';
 
 const router = useRouter();
 const boot = ref<any>(null);
@@ -410,6 +413,8 @@ async function addItem(item: any, qty = 1) {
     return toast.error(t('الأصناف اللي بسيريال محتاجة اتصال — الرقم نفسه بيتحجز على السيرفر'));
   }
   if (item.serial_kind && item.serial_kind !== 'none') return askSerials(item, qty);
+  // a dish that asks a question (a size, an extra) is asked before it reaches the basket
+  if (item.has_choices && !item.modifiers && !offline.value) return askChoices(item, qty);
   const line = cart.add(item, qty);
   lastAdded.value = { name: line.name, code: item.code };
 }
@@ -419,6 +424,18 @@ async function askSerials(item: any, qty: number) {
     serialPick.value = [];
     serialAsk.value = { item, need: Math.max(1, Math.round(qty)), options: r.items };
   } catch (e) { toast.error(errText(e)); }
+}
+const choiceAsk = ref<any>(null);
+async function askChoices(item: any, qty: number) {
+  try { const r = await api.get(`/api/v1/products/${item.product_id}/modifiers`); choiceAsk.value = { item, qty, groups: r.groups }; }
+  catch (e) { toast.error(errText(e)); }
+}
+function applyChoices(v: { chosen: any[]; delta: number; qty: number; note: string | null }) {
+  const { item, qty } = choiceAsk.value;
+  const name = v.chosen.length ? `${item.name}${item.variant_name ? ` — ${item.variant_name}` : ''} (${v.chosen.map((m: any) => m.name).join('، ')})` : item.name;
+  const line = cart.add({ ...item, name, price: Number(item.price) + v.delta, unit_price: Number(item.price) + v.delta, modifiers: v.chosen, note: v.note }, qty * v.qty);
+  lastAdded.value = { name: line.name };
+  choiceAsk.value = null;
 }
 const serialAsk = ref<any>(null); const serialPick = ref<string[]>([]);
 function applySerials() {
@@ -532,6 +549,7 @@ async function priceNow(body: any) {
       variant_id: l.variant_id, qty: l.qty,
       unit_price: l.unit_price !== l.list_price ? l.unit_price : null,
       discount_amount: l.discount_amount || null,
+      modifiers: l.modifiers?.length ? l.modifiers.map((m) => m.id) : undefined,
     })),
     ...body,
   });

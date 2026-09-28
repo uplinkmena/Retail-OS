@@ -110,7 +110,7 @@ export async function orderRoutes(app: FastifyInstance) {
       address_id: z.string().uuid().nullish(),
       note: optText(300),
       payment_method: z.enum(['cash', 'card', 'wallet', 'transfer', 'credit']).default('cash'),
-      lines: z.array(z.object({ variant_id: z.string().uuid(), qty: z.coerce.number().positive().max(1e4), note: optText(120) })).min(1).max(200),
+      lines: z.array(z.object({ variant_id: z.string().uuid(), qty: z.coerce.number().positive().max(1e4), note: optText(120), modifiers: z.array(z.string().uuid()).max(30).nullish() })).min(1).max(200),
     }).parse(req.body);
     if (b.payment_method === 'credit' && !can(req, 'customer.credit')) throw errors.forbidden('Credit orders are not allowed for this user', 'customer.credit');
     const out = await withTenant(t.id, (c) => placeOrder(c, orderCtx(req), { ...b, channel: 'phone' }));
@@ -126,7 +126,7 @@ export async function orderRoutes(app: FastifyInstance) {
       zone_id: z.string().uuid().nullish(),
       branch_id: z.string().uuid().nullish(),
       customer_id: z.string().uuid().nullish(),
-      lines: z.array(z.object({ variant_id: z.string().uuid(), qty: z.coerce.number().positive().max(1e4) })).min(1).max(200),
+      lines: z.array(z.object({ variant_id: z.string().uuid(), qty: z.coerce.number().positive().max(1e4), modifiers: z.array(z.string().uuid()).max(30).nullish() })).min(1).max(200),
     }).parse(req.body);
     const p = await withTenant(t.id, async (c) => priceOrder(c, {
       tenantId: t.id, settings: t.settings, modules: t.modules, timezone: t.timezone,

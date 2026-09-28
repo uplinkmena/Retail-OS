@@ -80,7 +80,7 @@ async function freeStock(c: PoolClient, ctx: OrderCtx, order: any, how: 'release
 export type OrderIn = {
   type: 'delivery' | 'pickup';
   branch_id: string;
-  lines: { variant_id: string; qty: number; note?: string | null }[];
+  lines: { variant_id: string; qty: number; note?: string | null; modifiers?: string[] | null }[];
   customer_id?: string | null;
   customer_label?: string | null;
   phone?: string | null;
@@ -154,9 +154,9 @@ export async function placeOrder(c: PoolClient, ctx: OrderCtx, input: OrderIn): 
 
   let i = 0;
   for (const l of priced.cart.lines) {
-    await c.query(`INSERT INTO order_lines(tenant_id, order_id, variant_id, product_id, name, unit_label, qty, unit_price, list_price, discount_amount, tax_rate, tax_amount, total, note, sort)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
-      [ctx.tenantId, o!.id, l.variant_id, l.product_id, l.name, l.unit_label, l.qty, l.unit_price, l.list_price, l.discount_amount, l.tax_rate, l.tax_amount, l.total, l.note, i++]);
+    await c.query(`INSERT INTO order_lines(tenant_id, order_id, variant_id, product_id, name, unit_label, qty, unit_price, list_price, discount_amount, tax_rate, tax_amount, total, note, sort, modifiers)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+      [ctx.tenantId, o!.id, l.variant_id, l.product_id, l.name, l.unit_label, l.qty, l.unit_price, l.list_price, l.discount_amount, l.tax_rate, l.tax_amount, l.total, l.note, i++, JSON.stringify(l.modifiers || [])]);
   }
   if (priced.cart.promotions.length) {
     await recordPromotions(c, ctx.tenantId, priced.cart.promotions.map((x) => ({ promotion: { id: x.id }, amount: x.amount })), { customerId: input.customer_id ?? null, orderId: o!.id });
@@ -256,7 +256,7 @@ export async function completeOrder(c: PoolClient, ctx: OrderCtx, id: string, in
     throw errors.validation('Wrong pickup code', 'كود الاستلام غلط');
   }
 
-  const lines = await rows<any>(c, `SELECT variant_id, qty, unit_price, discount_amount, note FROM order_lines WHERE tenant_id=$1 AND order_id=$2 ORDER BY sort`, [ctx.tenantId, id]);
+  const lines = await rows<any>(c, `SELECT variant_id, qty, unit_price, discount_amount, note, modifiers FROM order_lines WHERE tenant_id=$1 AND order_id=$2 ORDER BY sort`, [ctx.tenantId, id]);
   await freeStock(c, ctx, o, 'fulfilled');
   // money that arrived before the goods did: a confirmed transfer settles into the invoice as a transfer
   // payment, named after the payment request, so the drawer never sees it and the customer is not asked twice
@@ -274,7 +274,7 @@ export async function completeOrder(c: PoolClient, ctx: OrderCtx, id: string, in
     settings: ctx.settings, timezone: ctx.timezone, pos: { max_discount_pct: 100, price_override: true, require_shift: false, park_hours: 24, receipt_footer: '', layout: 'auto' },
     inv: ctx.inv, modules: ctx.modules, authorized: null,
     // the offers were already worked out the night this order was placed; running them again would pay twice
-    offers: false,
+    offers: false, lenientModifiers: true,
     /**
      * The prices on an order — and the offers that came off them — were agreed with the customer and written
      * down by this server when it was placed. Honouring them at the door is not a person typing over a price or
@@ -284,7 +284,7 @@ export async function completeOrder(c: PoolClient, ctx: OrderCtx, id: string, in
     can: (perm: string) => (perm === 'pos.price_override' || perm === 'pos.discount' ? true : ctx.can(perm)),
   };
   const sale = await completeSale(c, posCtx, {
-    lines: lines.map((l) => ({ variant_id: l.variant_id, qty: num(l.qty), unit_price: num(l.unit_price), discount_amount: num(l.discount_amount), note: l.note })),
+    lines: lines.map((l) => ({ variant_id: l.variant_id, qty: num(l.qty), unit_price: num(l.unit_price), discount_amount: num(l.discount_amount), note: l.note, modifiers: (l.modifiers || []).map((m: any) => m.id) })),
     customer_id: o.customer_id,
     note: [o.note, input.note].filter(Boolean).join(' · ') || null,
     payments: input.payments,

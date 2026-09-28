@@ -13,6 +13,8 @@ export type CartLine = {
   tax_rate: number;
   serials: string[]; serial_kind: 'none' | 'serial' | 'imei'; track_expiry: boolean;
   thumb: string | null; available: number; note: string | null;
+  /** Chosen menu options — a size, an extra. Their price is already in unit_price; the server adds it up again. */
+  modifiers: { id: string; name: string; price: number }[];
 };
 export type TaxCfg = { enabled: boolean; rate: number; inclusive: boolean };
 export const m2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -107,7 +109,7 @@ export function useCart(tax: () => TaxCfg) {
   /** Everything the server needs to price this basket; when it changes, any quote on screen is stale. */
   function quoteKey() {
     return JSON.stringify([
-      state.lines.map((l) => [l.variant_id, l.qty, l.unit_price, l.discount_amount, l.discount_pct]),
+      state.lines.map((l) => [l.variant_id, l.qty, l.unit_price, l.discount_amount, l.discount_pct, (l.modifiers || []).map((m) => m.id)]),
       state.discount.amount, state.discount.pct,
       state.customer?.id ?? null, state.offer.coupon_code, state.offer.redeem_points,
     ]);
@@ -130,7 +132,9 @@ export function useCart(tax: () => TaxCfg) {
   const change = computed(() => m2(Math.max(0, paid.value - totals.value.total)));
 
   function add(item: any, qty = 1) {
-    const i = state.lines.findIndex((l) => l.variant_id === item.variant_id && l.serial_kind === 'none' && !l.discount_amount);
+    // the same dish with different choices is a different line: a large one and a small one are two plates
+    const sig = (m: { id: string }[] | undefined) => (m || []).map((x) => x.id).sort().join(',');
+    const i = state.lines.findIndex((l) => l.variant_id === item.variant_id && l.serial_kind === 'none' && !l.discount_amount && sig(l.modifiers) === sig(item.modifiers));
     if (i >= 0 && item.match !== 'scale') {
       state.lines[i].qty = q3(state.lines[i].qty + qty);
       state.selected = i;
@@ -142,7 +146,8 @@ export function useCart(tax: () => TaxCfg) {
       qty: q3(qty), unit_price: Number(item.unit_price ?? item.price ?? 0), list_price: Number(item.unit_price ?? item.price ?? 0),
       discount_amount: 0, discount_pct: null, tax_rate: Number(item.tax_rate ?? 0),
       serials: [], serial_kind: item.serial_kind || 'none', track_expiry: !!item.track_expiry,
-      thumb: item.thumb ?? null, available: Number(item.available ?? 0), note: null,
+      thumb: item.thumb ?? null, available: Number(item.available ?? 0), note: item.note ?? null,
+      modifiers: item.modifiers || [],
     };
     state.lines.push(line);
     state.selected = state.lines.length - 1;
@@ -193,6 +198,7 @@ export function useCart(tax: () => TaxCfg) {
         discount_amount: l.discount_amount || null,
         serials: l.serials.length ? l.serials : undefined,
         note: l.note,
+        modifiers: l.modifiers?.length ? l.modifiers.map((m) => m.id) : undefined,
       })),
       payments: state.payments.filter((p) => Number(p.amount) > 0).map((p) => ({ method: p.method, amount: Number(p.amount), reference: p.reference || null })),
     };

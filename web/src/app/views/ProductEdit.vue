@@ -106,6 +106,9 @@
             </div>
           </section>
 
+          <!-- a dish: its choices and its recipe -->
+          <DishPanel v-if="!isNew && (hasModule('modifiers') || hasModule('recipes'))" :product-id="String(route.params.id)" :price="Number(v0?.price || 0)" />
+
           <!-- units & weight -->
           <section v-if="form.kind === 'product'" class="panel">
             <div class="panel-head"><h2>{{ $t('الوحدة والتعبئة') }}</h2></div>
@@ -202,6 +205,7 @@ import PageHeader from '../../shell/PageHeader.vue';
 import ProductThumb from '../components/ProductThumb.vue';
 import BarcodeChips from '../components/BarcodeChips.vue';
 import ChipsInput from '../components/ChipsInput.vue';
+import DishPanel from '../components/DishPanel.vue';
 import { UiButton, UiBadge, UiField, UiInput, UiSelect, UiTextarea, UiSwitch, UiAlert, UiIcon, UiMenu, UiSkeleton, UiError, fmtNum, fmtRel, toast, confirm, prompt } from '../../ui';
 import { api, errText } from '../../api';
 import { can, hasModule } from '../session';

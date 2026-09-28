@@ -192,7 +192,7 @@ async function replaySale(
     // the prices are what the customer paid; the shelf is allowed to go negative because the goods are gone
     pos: { max_discount_pct: 100, price_override: true, require_shift: false, park_hours: 24, receipt_footer: '', layout: 'auto' },
     inv: { ...ctx.inv, allow_negative: true },
-    modules: ctx.modules, offers: false, authorized: null,
+    modules: ctx.modules, offers: false, authorized: null, lenientModifiers: true,
     can: (perm: string) => (perm === 'pos.price_override' || perm === 'pos.discount' ? true : ctx.can(perm)),
   };
   const input: SaleIn = {

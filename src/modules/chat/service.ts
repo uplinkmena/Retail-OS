@@ -46,7 +46,7 @@ export async function sellable(c: PoolClient, tenantId: string): Promise<Catalog
            coalesce(v.image_media_id, p.image_media_id) AS image_media_id
       FROM product_variants v JOIN products p ON p.id = v.product_id AND p.tenant_id = v.tenant_id
       LEFT JOIN units u ON u.id = p.base_unit_id AND u.tenant_id = p.tenant_id
-     WHERE v.tenant_id=$1 AND v.status='active' AND p.status='active' AND p.kind='product' AND (p.sku IS NULL OR p.sku <> $2)
+     WHERE v.tenant_id=$1 AND v.status='active' AND p.status='active' AND p.kind='product' AND (p.sku IS NULL OR (p.sku <> $2 AND left(p.sku, 2) <> '__')) AND p.menu_hidden IS NOT TRUE
      ORDER BY p.name LIMIT 20000`, [tenantId, DELIVERY_SKU]);
   const items = list.map((r) => ({ variant_id: r.variant_id, name: r.name, price: num(r.price), unit_label: r.unit_label, by_weight: !!r.by_weight, image_url: mediaUrl(r.image_media_id, 'sm') }));
   cache.set(tenantId, { at: Date.now(), items });
