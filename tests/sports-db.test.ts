@@ -42,7 +42,11 @@ const sctx = () => ({ tenantId: T, actor: actor(), userId: userA, userLabel: 'ه
 let MODULES: Set<string>;
 const till = () => ({ tenantId: T, actor: actor(), userId: userA, userLabel: 'هشام', register: { id: REG, branch_id: BRANCH, name: 'استقبال' }, branchId: BRANCH, warehouseId: WH, shiftId: SHIFT,
   settings: {}, pos: pos!.posSettings({}), inv: inv!.invSettings({}), modules: MODULES, can: () => true, authorized: null } as any);
-const cairoDay = (plus = 0) => new Date(Date.now() + plus * 86400000).toLocaleDateString('en-CA', { timeZone: TZ });
+/** Cairo's calendar day, `plus` days on — calendar arithmetic, because adding 24-hour steps lands on the wrong day across a DST change. */
+const cairoDay = (plus = 0) => {
+  const [y, m, d] = new Date().toLocaleDateString('en-CA', { timeZone: TZ }).split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d + plus)).toISOString().slice(0, 10);
+};
 /** h:mm on Cairo's clock, `plus` days from today, as an instant. */
 const cairoAt = (plus: number, h: number, m = 0) => {
   const day = cairoDay(plus);

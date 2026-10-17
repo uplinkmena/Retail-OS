@@ -25,7 +25,8 @@ function pickBranch(req: FastifyRequest, wanted?: string | null, list: { id: str
   if (!s.allBranches && !branchAllowed(req, id)) throw errors.forbidden('That branch is not yours');
   return id;
 }
-const localDay = (tz: string, offsetDays = 0) => { const d = new Date(Date.now() + offsetDays * 86400000); return d.toLocaleDateString('en-CA', { timeZone: tz }); };
+// calendar arithmetic, not 24-hour steps (those land on the wrong day across a DST change)
+const localDay = (tz: string, offsetDays = 0) => { const [y, m, d] = new Date().toLocaleDateString('en-CA', { timeZone: tz }).split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + offsetDays)).toISOString().slice(0, 10); };
 
 export async function sweetsRoutes(app: FastifyInstance) {
   app.addContentTypeParser(IMAGE_TYPES, { parseAs: 'buffer', bodyLimit: MAX_IMAGE_BYTES }, (_req, body, done) => done(null, body));

@@ -35,7 +35,8 @@ export function delta(cur: number, prev: number) { if (!prev && !cur) return nul
 /* ---------- the store's own clock ---------- */
 /** A day in the store's timezone (YYYY-MM-DD), today or a few days from it — never the browser's. */
 export function storeDay(tz: string, offsetDays = 0): string {
-  return new Date(Date.now() + offsetDays * 86400000).toLocaleDateString('en-CA', { timeZone: tz });
+  // calendar arithmetic: 24-hour steps land on the wrong day in the hour after midnight across a DST change
+  const [y, m, d] = new Date().toLocaleDateString('en-CA', { timeZone: tz }).split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + offsetDays)).toISOString().slice(0, 10);
 }
 /** «Thursday at 17:00» in the store's timezone, as the instant the server stores. */
 export function zonedIso(day: string, time: string, tz: string): string {

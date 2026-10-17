@@ -26,7 +26,7 @@ function span(req: any): an.Span {
   const q = z.object({ from: dateStr.nullish(), to: dateStr.nullish(), branch_id: z.string().uuid().nullish() }).parse(req.query || {});
   const tz = t.timezone || 'Africa/Cairo';
   const today = new Date().toLocaleDateString('en-CA', { timeZone: tz });
-  const back = new Date(Date.now() - 29 * 86400000).toLocaleDateString('en-CA', { timeZone: tz });
+  const back = (() => { const [y, m, d] = new Date().toLocaleDateString('en-CA', { timeZone: tz }).split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + -29)).toISOString().slice(0, 10); })();
   return { from: q.from || back, to: q.to || today, branchId: q.branch_id ?? null, timezone: tz };
 }
 /** Profit is the one figure here that is not for everybody. */

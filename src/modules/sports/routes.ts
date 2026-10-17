@@ -24,7 +24,8 @@ const uuid = z.string().uuid();
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const paymentIn = z.object({ method: z.enum(['cash', 'card', 'wallet', 'transfer', 'credit']), amount: z.coerce.number().positive().max(1e9), reference: optText(60) });
 const sctx = (req: FastifyRequest): SportCtx => { const t = tenant(req); const s = staff(req); return { tenantId: t.id, actor: actorOf(req), userId: s.id, userLabel: s.name, timezone: t.timezone }; };
-const today = (tz: string, plus = 0) => new Date(Date.now() + plus * 86400000).toLocaleDateString('en-CA', { timeZone: tz });
+// calendar arithmetic, not 24-hour steps (those land on the wrong day across a DST change)
+const today = (tz: string, plus = 0) => { const [y, m, d] = new Date().toLocaleDateString('en-CA', { timeZone: tz }).split('-').map(Number); return new Date(Date.UTC(y, m - 1, d + plus)).toISOString().slice(0, 10); };
 function mustBranch(req: FastifyRequest, id: string) { if (!branchAllowed(req, id)) throw errors.forbidden('That branch is not yours'); }
 
 export async function sportsRoutes(app: FastifyInstance) {
