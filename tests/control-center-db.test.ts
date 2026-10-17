@@ -115,12 +115,22 @@ test('a lease that could not be renewed keeps the shop selling for as long as th
   assert.equal(s.read_only, false);
   await lic!.assertGrowthAllowed('branch', tenantId);
 
-  // and past even that, it sells but stops growing — it never stops selling
+  // and past even that: UPLINK's server being off for two months is not the shop's fault — it keeps working
+  // in full until the licence's own end date
   lic!.forgetLicense();
   await db!.pq(`DELETE FROM licenses WHERE tenant_id IS NOT NULL`);
   const far = await lic!.saveLicense(ulc({ lease: { ttl: 86400, seq: 1, srv: now() - 60 * day }, off: 30 }), { tenantId, source: 'control-center' });
-  assert.equal(far.mode, 'restricted');
+  assert.equal(far.mode, 'offline_grace');
+  assert.equal(far.blocked, false);
   assert.equal(far.read_only, false, 'still selling');
+  await lic!.assertGrowthAllowed('branch', tenantId);
+
+  // the licence's own date still counts: past its end and its grace, it sells but stops growing
+  lic!.forgetLicense();
+  await db!.pq(`DELETE FROM licenses WHERE tenant_id IS NOT NULL`);
+  const ended = await lic!.saveLicense(ulc({ lease: { ttl: 86400, seq: 1, srv: now() - 60 * day }, off: 30, exp: now() - 40 * day, grace: 14 }), { tenantId, source: 'control-center' });
+  assert.equal(ended.mode, 'restricted');
+  assert.equal(ended.read_only, false, 'still selling');
   await assert.rejects(() => lic!.assertGrowthAllowed('branch', tenantId), /no new branch/);
 });
 

@@ -324,7 +324,13 @@ async function verifyRow(row: Row): Promise<LicenseState> {
     const s = stateFromUlc1(r.payload, 'blocked', r.reason, null);
     return { ...s, status: 'invalid', reason_ar: r.reason === 'clock_rollback' ? 'ساعة الجهاز اترجّعت لورا — صلّح الوقت وجرّب تاني' : r.reason === 'stale_token' ? 'الترخيص ده أقدم من اللي النظام شافه قبل كده' : MODE_AR.blocked };
   }
-  return stateFromUlc1(r.payload, r.mode as Mode, r.reason, r.renewBy);
+  // The rule for installed copies (Ibrahim, 2026-10-10): with UPLINK's own servers switched off — for however
+  // long — a shop keeps working in full until its licence's own end date. A lease that could not be renewed
+  // is therefore never a reason to restrict; only the dates written in the licence are (and those the
+  // verifier has already applied: expiry, grace, revocation). Copying to another machine is stopped by the
+  // instance binding, not by the lease.
+  const mode = r.mode === 'restricted' && r.reason === 'lease_expired' ? 'offline_grace' : (r.mode as Mode);
+  return stateFromUlc1(r.payload, mode, r.reason, r.renewBy);
 }
 
 /** The state for one shop, or for the installation itself when no tenant is named. Cached for a minute. */
