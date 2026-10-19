@@ -79,6 +79,22 @@ export type LicenseState = {
 };
 
 const PRODUCT = 'trendora-cloud';
+// Licences issued before the product was renamed say 'retail-os'. They are the same product, so they are
+// still accepted; the verifier itself is a verbatim copy of the Control Center's and is not touched here.
+const LEGACY_PRODUCTS = ['retail-os'];
+const PRODUCT_IDS = [PRODUCT, ...LEGACY_PRODUCTS];
+
+/** Verify against the current product slug, falling back to the pre-rename ones. */
+function verifyForProduct(token: string, opts: { publicKeys: any; instanceId?: string; state: VerifierState }) {
+  let last = verifyLicenseToken(token, { ...opts, system: PRODUCT });
+  if (last.payload || last.reason !== 'wrong_system') return last;
+  for (const sys of LEGACY_PRODUCTS) {
+    const r = verifyLicenseToken(token, { ...opts, system: sys });
+    if (r.payload || r.reason !== 'wrong_system') return r;
+    last = r;
+  }
+  return last;
+}
 
 /**
  * The keys that may sign a hand-cut licence for this product. A shipping build has UPLINK's key compiled in
@@ -144,7 +160,7 @@ export function readLicense(token: string): { ok: true; claims: LicenseClaims } 
   if (!good) return { ok: false, reason: 'The signature does not match', reason_ar: 'التوقيع مش مظبوط — المفتاح ده مش من UPLINK أو اتعدّل' };
 
   const aud = Array.isArray(claims.aud) ? claims.aud : claims.aud ? [claims.aud] : [];
-  if (aud.length && !aud.includes(PRODUCT)) return { ok: false, reason: `This licence is for ${aud.join(', ')}`, reason_ar: 'الترخيص ده مش لنظام Trendora Cloud' };
+  if (aud.length && !aud.some((a) => PRODUCT_IDS.includes(a))) return { ok: false, reason: `This licence is for ${aud.join(', ')}`, reason_ar: 'الترخيص ده مش لنظام Trendora Cloud' };
 
   const now = Math.floor(Date.now() / 1000);
   if (claims.nbf && now < claims.nbf) return { ok: false, reason: 'This licence has not started yet', reason_ar: 'الترخيص ده لسه مابدأش' };
@@ -315,7 +331,7 @@ async function verifyRow(row: Row): Promise<LicenseState> {
   const keys = await ccKeys();
   const cc = await ccSettings();
   const state: VerifierState = { lastSeq: Number(row.lease_seq) || 0, lastServerTime: Number(row.lease_srv) || 0 };
-  const r = verifyLicenseToken(row.token, { publicKeys: keys, system: PRODUCT, instanceId: cc.instance_id ?? undefined, state });
+  const r = verifyForProduct(row.token, { publicKeys: keys, instanceId: cc.instance_id ?? undefined, state });
   if (!r.payload) return { ...NONE(false), mode: 'blocked', status: 'invalid', reason: r.reason, reason_ar: MODE_AR.blocked };
   if (r.state.lastSeq !== state.lastSeq || r.state.lastServerTime !== state.lastServerTime) {
     await pq(`UPDATE licenses SET lease_seq=$2, lease_srv=$3, checked_at=now() WHERE id=$1`, [row.id, r.state.lastSeq, r.state.lastServerTime]);
@@ -425,7 +441,7 @@ export async function saveLicense(token: string, o: { tenantId?: string | null; 
     // rather than written down and noticed on the next read
     const prev = await rowFor(tenantId);
     const known: VerifierState = { lastSeq: Number(prev?.lease_seq) || 0, lastServerTime: Number(prev?.lease_srv) || 0 };
-    const r = verifyLicenseToken(t, { publicKeys: keys, system: PRODUCT, instanceId: cc.instance_id ?? undefined, state: known });
+    const r = verifyForProduct(t, { publicKeys: keys, instanceId: cc.instance_id ?? undefined, state: known });
     if (!r.payload) { await logLicense('rejected', { detail: { reason: r.reason }, actor: o.actor }); throw new ApiError(400, 'bad_license', `The licence could not be read (${r.reason})`, 'الترخيص مش مقروء'); }
     const REFUSE: Record<string, string> = {
       bad_signature: 'التوقيع مش مظبوط', unknown_key: 'مفيش مفتاح عام للتحقق — اربط مركز التحكم الأول',
