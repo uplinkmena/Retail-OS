@@ -200,7 +200,7 @@ async function main() {
       return reply.sendFile('index.html');
     });
   } else {
-    app.get('/', async () => ({ name: 'UPLINK Retail OS', version: VERSION }));
+    app.get('/', async () => ({ name: 'Trendora Cloud', version: VERSION }));
   }
 
   if (redis.status === 'wait') await redis.connect().catch((e) => app.log.error(e, 'redis connect failed'));

@@ -1,4 +1,4 @@
--- UPLINK Retail OS — M19: the sweets shop (حلواني وهريسة).
+-- Trendora Cloud — M19: the sweets shop (حلواني وهريسة).
 --
 -- Three things a sweets shop does that a grocery does not:
 --   * it sells one thing three ways — a piece, a kilo, a tray — each at its own price. A pack becomes part of

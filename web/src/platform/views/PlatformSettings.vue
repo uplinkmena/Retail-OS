@@ -11,7 +11,7 @@
         <UiAlert tone="info">
           {{ $t('ده العنوان اللي أي حد بره المحل بيفتح منه: لينك طلب الشراء اللي بيروح للمورد، صفحة الحجز والسلة الأسبوعية بتاعت العميل، وعنوان الـwebhook بتاع الواتساب. سيبه فاضي عشان ياخد عنوان السيرفر زي ما هو متظبط في التشغيل.') }}
         </UiAlert>
-        <UiField :label="$t('الدومين أو العنوان')" :hint="$t('مثال: https://retail.example.com — من غير / في الآخر.')" v-slot="x">
+        <UiField :label="$t('الدومين أو العنوان')" :hint="$t('مثال: https://trendora.example.com — من غير / في الآخر.')" v-slot="x">
           <UiInput :id="x.id" v-model="url" mono dir="ltr" placeholder="https://" />
         </UiField>
         <dl class="kv">

@@ -1,4 +1,4 @@
--- UPLINK Retail OS — M17: the customer types an order on WhatsApp and gets back a basket to confirm.
+-- Trendora Cloud — M17: the customer types an order on WhatsApp and gets back a basket to confirm.
 --
 -- UPLINK WA already forwards every message a customer sends (event `message.received`, signed with the
 -- store's webhook secret). Each one is written down once, by its provider id, whatever happens to it next:

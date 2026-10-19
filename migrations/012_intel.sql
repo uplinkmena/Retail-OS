@@ -1,4 +1,4 @@
--- UPLINK Retail OS — M11 the shop noticing things on its own.
+-- Trendora Cloud — M11 the shop noticing things on its own.
 --
 -- Everything here reads what the previous ten milestones already write down; almost nothing new is stored.
 -- The two exceptions are the rules a shop writes for itself ("if a customer has not come in sixty days,

@@ -78,7 +78,7 @@ export type LicenseState = {
   unenforced: boolean;
 };
 
-const PRODUCT = 'retail-os';
+const PRODUCT = 'trendora-cloud';
 
 /**
  * The keys that may sign a hand-cut licence for this product. A shipping build has UPLINK's key compiled in
@@ -144,7 +144,7 @@ export function readLicense(token: string): { ok: true; claims: LicenseClaims } 
   if (!good) return { ok: false, reason: 'The signature does not match', reason_ar: 'التوقيع مش مظبوط — المفتاح ده مش من UPLINK أو اتعدّل' };
 
   const aud = Array.isArray(claims.aud) ? claims.aud : claims.aud ? [claims.aud] : [];
-  if (aud.length && !aud.includes(PRODUCT)) return { ok: false, reason: `This licence is for ${aud.join(', ')}`, reason_ar: 'الترخيص ده مش لنظام Retail OS' };
+  if (aud.length && !aud.includes(PRODUCT)) return { ok: false, reason: `This licence is for ${aud.join(', ')}`, reason_ar: 'الترخيص ده مش لنظام Trendora Cloud' };
 
   const now = Math.floor(Date.now() / 1000);
   if (claims.nbf && now < claims.nbf) return { ok: false, reason: 'This licence has not started yet', reason_ar: 'الترخيص ده لسه مابدأش' };
@@ -429,7 +429,7 @@ export async function saveLicense(token: string, o: { tenantId?: string | null; 
     if (!r.payload) { await logLicense('rejected', { detail: { reason: r.reason }, actor: o.actor }); throw new ApiError(400, 'bad_license', `The licence could not be read (${r.reason})`, 'الترخيص مش مقروء'); }
     const REFUSE: Record<string, string> = {
       bad_signature: 'التوقيع مش مظبوط', unknown_key: 'مفيش مفتاح عام للتحقق — اربط مركز التحكم الأول',
-      wrong_system: 'الترخيص ده مش لنظام Retail OS', wrong_instance: 'الترخيص ده لتركيب تاني',
+      wrong_system: 'الترخيص ده مش لنظام Trendora Cloud', wrong_instance: 'الترخيص ده لتركيب تاني',
       wrong_issuer: 'الترخيص ده مش صادر من مركز تحكم UPLINK', stale_token: 'الترخيص ده أقدم من اللي النظام شافه قبل كده',
       clock_rollback: 'ساعة الجهاز اترجّعت لورا — صلّح الوقت وجرّب تاني',
     };

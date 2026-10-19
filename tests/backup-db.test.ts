@@ -1,5 +1,5 @@
 /**
- * Backups, against a real PostgreSQL (TEST_DATABASE_URL = retail_os_test, wiped here).
+ * Backups, against a real PostgreSQL (TEST_DATABASE_URL = trendora_cloud_test, wiped here).
  *
  * A backup is only worth the claim you can make about it, so these prove the claims and nothing softer: the
  * file really holds the database and the photos, encryption really round-trips (and a wrong passphrase
@@ -36,7 +36,7 @@ const setSettings = (over: any = {}) => db!.pq(
 
 before(async () => {
   if (!db) return;
-  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'retail_os_test');
+  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'trendora_cloud_test');
   await db.pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await db.migrate();
   await plat!.createStore({ template: 'GROCERY', name: 'محل النسخ', slug: 'bk-a', owner: { name: 'A', username: 'owner' }, branch: { name: 'الفرع الرئيسي' } }, platformActor);
@@ -51,7 +51,7 @@ test('a backup holds the database and the photos, and says where it went', { ski
   await setSettings();
   const r = await bk!.runBackup({ trigger: 'manual' });
   assert.equal(r.status, 'ok', r.error || '');
-  assert.match(r.code, /^retail-os-\d{8}-\d{6}$/);
+  assert.match(r.code, /^trendora-cloud-\d{8}-\d{6}$/);
   assert.ok(r.file && fs.existsSync(r.file), 'the file is where the row says it is');
   assert.ok(r.size > 1000, 'and it is not an empty promise');
 
@@ -143,12 +143,12 @@ test('an encrypted backup opens with the passphrase and with nothing else', { sk
 test('nothing is ever deleted unless a retention was asked for in so many words', { skip }, async () => {
   await setSettings();
   for (let i = 0; i < 3; i++) await bk!.runBackup({ trigger: 'manual' });
-  const before = fs.readdirSync(LOCAL).filter((f) => f.startsWith('retail-os-')).length;
+  const before = fs.readdirSync(LOCAL).filter((f) => f.startsWith('trendora-cloud-')).length;
   assert.ok(before >= 3, 'three runs leave three files');
 
   await setSettings({ keep_local: 2 });
   await bk!.runBackup({ trigger: 'manual' });
-  const after = fs.readdirSync(LOCAL).filter((f) => f.startsWith('retail-os-'));
+  const after = fs.readdirSync(LOCAL).filter((f) => f.startsWith('trendora-cloud-'));
   assert.equal(after.length, 2, 'and only a retention the owner set removes any of them');
   assert.deepEqual([...after].sort().reverse(), after.sort().reverse(), 'the newest are the ones kept');
 });

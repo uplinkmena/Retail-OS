@@ -14,13 +14,13 @@ PORT="${PORT:-8080}"
 stamp="$(date +%Y%m%d-%H%M%S)"
 mkdir -p data/backups
 say "[1/4] نسخة احتياطية قبل أي حاجة…"
-docker compose exec -T db pg_dump -U retail -d retail_os -Fc > "data/backups/before-update-$stamp.dump" \
+docker compose exec -T db pg_dump -U retail -d trendora_cloud -Fc > "data/backups/before-update-$stamp.dump" \
   || die "النسخة الاحتياطية فشلت — والتحديث مابيكملش من غيرها."
 say "      data/backups/before-update-$stamp.dump ($(du -h "data/backups/before-update-$stamp.dump" | cut -f1))"
 
 say "[2/4] بيحتفظ بالنسخة الشغالة دلوقتي…"
 cur="$(docker compose images -q app 2>/dev/null | head -1)"
-[ -n "$cur" ] && docker tag "$cur" uplink-retail-os:previous
+[ -n "$cur" ] && docker tag "$cur" trendora-cloud:previous
 
 say "[3/4] بيبني الجديد ويشغّله…"
 docker compose build >/dev/null
@@ -37,7 +37,7 @@ if [ -z "$ok" ]; then
   say "النسخة الجديدة ماردّتش — بيرجّع القديمة."
   docker compose logs --tail 40 app || true
   if [ -n "$cur" ]; then
-    ROS_VERSION=previous docker compose up -d --no-build >/dev/null || true
+    TC_VERSION=previous docker compose up -d --no-build >/dev/null || true
     say "رجعت النسخة القديمة. النسخة الاحتياطية في data/backups/before-update-$stamp.dump"
   fi
   die "التحديث ماكملش."

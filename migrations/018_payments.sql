@@ -1,4 +1,4 @@
--- UPLINK Retail OS — M13: money that arrives before the goods do.
+-- Trendora Cloud — M13: money that arrives before the goods do.
 --
 -- A payment intent is a promise the shop is waiting on: "this order / this booking / this instalment will
 -- be paid this way, this much". It is not money. Money is what the shop's own ledgers already record — the

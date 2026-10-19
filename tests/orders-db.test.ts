@@ -1,5 +1,5 @@
 /**
- * Orders against a real PostgreSQL (TEST_DATABASE_URL = retail_os_test, wiped here): what a basket costs with
+ * Orders against a real PostgreSQL (TEST_DATABASE_URL = trendora_cloud_test, wiped here): what a basket costs with
  * a delivery fee, the stock an order holds from the moment it is confirmed, the invoice the handover writes,
  * the driver's cash custody, and the messages the customer gets on the way.
  */
@@ -88,7 +88,7 @@ function installFakeCarrier() {
 
 before(async () => {
   if (!db) return;
-  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'retail_os_test');
+  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'trendora_cloud_test');
   await db.pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await db.migrate();
   A = await plat!.createStore({ template: 'GROCERY', name: 'بقالة الطلبات', slug: 'ord-a', owner: { name: 'A', username: 'owner' }, branch: { name: 'الفرع الرئيسي' } }, platformActor);

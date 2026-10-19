@@ -1,4 +1,4 @@
--- UPLINK Retail OS — M15: a screen the customer serves themselves at, and a colleague you ask in Arabic.
+-- Trendora Cloud — M15: a screen the customer serves themselves at, and a colleague you ask in Arabic.
 --
 -- A kiosk is a device, not a person: it has no staff login and no permissions, only a token minted by the
 -- shop and shown once. It may read prices and it may place a pickup order for a customer standing in front

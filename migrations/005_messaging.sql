@@ -1,4 +1,4 @@
--- UPLINK Retail OS — M5 messaging: the store's own WhatsApp number, a template per event, an outbox that
+-- Trendora Cloud — M5 messaging: the store's own WhatsApp number, a template per event, an outbox that
 -- survives a restart, and the in-app notification centre. Nothing is sent from a request handler: a sale writes
 -- its message inside the same transaction that writes the sale, so a rolled-back sale can never text a customer,
 -- and the dispatcher picks the row up afterwards and reports back what the provider did with it.

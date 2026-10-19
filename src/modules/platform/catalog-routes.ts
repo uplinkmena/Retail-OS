@@ -89,7 +89,7 @@ export async function platformCatalogRoutes(p: FastifyInstance) {
   p.put('/settings/public-url', { preHandler: platformRole('owner') }, async (req) => {
     const b = z.object({ url: z.string().trim().max(200) }).parse(req.body);
     if (b.url && !/^https?:\/\/[a-z0-9.-]+(:\d+)?(\/.*)?$/i.test(b.url)) {
-      throw errors.validation('That is not an address', 'اكتب العنوان كامل، مثال: https://retail.example.com');
+      throw errors.validation('That is not an address', 'اكتب العنوان كامل، مثال: https://trendora.example.com');
     }
     const effective = await setPublicUrl(b.url || null, actorOf(req).id ?? null);
     await platformAudit({ actor: actorOf(req), action: 'platform.public_url_set', after: { url: b.url, effective } });

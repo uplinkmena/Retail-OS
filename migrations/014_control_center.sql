@@ -1,4 +1,4 @@
--- UPLINK Retail OS — M12: licences that come from UPLINK Control Center, and one place to keep them.
+-- Trendora Cloud — M12: licences that come from UPLINK Control Center, and one place to keep them.
 --
 -- 013 kept the single signed licence in platform_settings, which was right while a licence belonged to the
 -- whole installation. The Control Center issues one per **customer** (`ten`/`ext`), so a hosted deployment

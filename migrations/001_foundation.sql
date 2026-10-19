@@ -1,4 +1,4 @@
--- UPLINK Retail OS — M1 foundation: stores (tenants), branches, warehouses, staff, roles, modules, media, audit.
+-- Trendora Cloud — M1 foundation: stores (tenants), branches, warehouses, staff, roles, modules, media, audit.
 -- Isolation: every tenant table has Row-Level Security (FORCE) keyed on the transaction settings
 -- app.tenant_id / app.bypass_rls (see src/platform/db.ts). Cross-store references are also impossible at the
 -- FK level: child tables reference (tenant_id, id) pairs, never a bare id.

@@ -60,7 +60,7 @@ const sessionsLeft = async (id: string) => { const r = await db!.tone<any>(T, `S
 
 before(async () => {
   if (!db) return;
-  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'retail_os_test');
+  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'trendora_cloud_test');
   await db.pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await db.migrate();
   const A = await plat!.createStore({ template: 'SPORTS_CLUB', name: 'نادي الأبطال', slug: 'club-a', owner: { name: 'هشام', username: 'owner' }, branch: { name: 'الرئيسي' } }, platformActor);

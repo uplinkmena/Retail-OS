@@ -1,5 +1,5 @@
 /**
- * The till against a real PostgreSQL (TEST_DATABASE_URL = retail_os_test, wiped here): pricing with tax and
+ * The till against a real PostgreSQL (TEST_DATABASE_URL = trendora_cloud_test, wiped here): pricing with tax and
  * discounts, the stock that leaves the shelf with each sale, change and short payments, parked baskets,
  * credit sales and the customer's book, returns and voids, and the shift that has to add up at closing.
  */
@@ -58,7 +58,7 @@ const sell = (tenantId: string, input: any, over: any = {}) => db!.withTenant(te
 
 before(async () => {
   if (!db) return;
-  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'retail_os_test');
+  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'trendora_cloud_test');
   await db.pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await db.migrate();
   A = await plat!.createStore({ template: 'ENTERPRISE_RETAIL', name: 'ماركت أ', slug: 'pos-a', owner: { name: 'A', username: 'owner' }, branch: { name: 'الفرع الرئيسي' } }, platformActor);

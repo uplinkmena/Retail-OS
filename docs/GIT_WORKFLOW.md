@@ -1,4 +1,4 @@
-# UPLINK Retail OS — Git workflow (mandatory)
+# Trendora Cloud — Git workflow (mandatory)
 
 Repository: git@github.com:uplinkmena/Retail-OS.git (existing, private). Never create another repository, never force-push, never rewrite history or delete branches unless explicitly instructed.
 

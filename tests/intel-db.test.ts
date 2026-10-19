@@ -1,5 +1,5 @@
 /**
- * The shop noticing things, against a real PostgreSQL (TEST_DATABASE_URL = retail_os_test, wiped here).
+ * The shop noticing things, against a real PostgreSQL (TEST_DATABASE_URL = trendora_cloud_test, wiped here).
  *
  * The claims worth proving here are the ones a shop would be angry about if they were wrong: the money
  * adds up and profit is only shown to somebody allowed to see it; an automation touches a person once and
@@ -77,7 +77,7 @@ const sell = (input: any, over: any = {}) => db!.withTenant(A.tenant.id, (c) => 
 
 before(async () => {
   if (!db) return;
-  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'retail_os_test');
+  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'trendora_cloud_test');
   await db.pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await db.migrate();
   A = await plat!.createStore({ template: 'SUPERMARKET', name: 'ماركت الذكاء', slug: 'intel-a', owner: { name: 'A', username: 'owner' }, branch: { name: 'الفرع الرئيسي' } }, platformActor);

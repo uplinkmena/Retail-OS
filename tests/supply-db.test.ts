@@ -1,5 +1,5 @@
 /**
- * Suppliers and purchasing against a real PostgreSQL (TEST_DATABASE_URL = retail_os_test, wiped here): the
+ * Suppliers and purchasing against a real PostgreSQL (TEST_DATABASE_URL = trendora_cloud_test, wiped here): the
  * account a shop keeps with the people it buys from, the life of a purchase order from draft to received, the
  * door the supplier answers it through, and what a short delivery leaves behind.
  */
@@ -55,7 +55,7 @@ const poLines = (tenantId: string, id: string) => db!.tq<any>(tenantId, `SELECT 
 
 before(async () => {
   if (!db) return;
-  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'retail_os_test');
+  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'trendora_cloud_test');
   await db.pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await db.migrate();
   A = await plat!.createStore({ template: 'GROCERY', name: 'بقالة المشتريات', slug: 'sup-a', owner: { name: 'A', username: 'owner' }, branch: { name: 'الفرع الرئيسي' } }, platformActor);

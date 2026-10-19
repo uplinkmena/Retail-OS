@@ -1,5 +1,5 @@
 /**
- * Wholesale prices and automatic offers against a real PostgreSQL (TEST_DATABASE_URL = retail_os_test, wiped
+ * Wholesale prices and automatic offers against a real PostgreSQL (TEST_DATABASE_URL = trendora_cloud_test, wiped
  * here): the price a particular buyer is entitled to, the four shapes of offer, the windows that switch them
  * on and off, and what a sale and a void do to the count of who has had one.
  */
@@ -110,7 +110,7 @@ const clearPromos = (tenantId: string) => db!.pq(`DELETE FROM promotions WHERE t
 
 before(async () => {
   if (!db) return;
-  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'retail_os_test');
+  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'trendora_cloud_test');
   await db.pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await db.migrate();
   A = await plat!.createStore({ template: 'GROCERY', name: 'بقالة الجملة', slug: 'pr-a', owner: { name: 'A', username: 'owner' }, branch: { name: 'الفرع الرئيسي' } }, platformActor);

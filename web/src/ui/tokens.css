@@ -1,4 +1,4 @@
-/* ===== UPLINK Retail OS · three looks, one component library (docs/DESIGN.md) =====
+/* ===== Trendora Cloud · three looks, one component library (docs/DESIGN.md) =====
    data-look  = wardiya (الوردية: dark, dense, keyboard) | raff (الرف: light, image-first) | souq (السوق: touch, signage)
    data-theme = light | dark (resolved by src/theme.ts; "auto" follows the device)
    --brand    = the store's own colour, set at runtime; every derived brand token is computed here. */

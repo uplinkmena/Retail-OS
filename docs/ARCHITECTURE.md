@@ -24,7 +24,7 @@ A store = template + its own overrides.
 2. Requests run inside `withTenant(id, fn)`, which sets `app.tenant_id` for that transaction only. Platform work uses `asPlatform()` (`app.bypass_rls`). With neither set, queries see **no** tenant rows (fails closed).
 3. Child tables reference `(tenant_id, id)` pairs, so a row can never point at another store's row.
 4. App code still filters by `tenant_id` everywhere; RLS is the second wall.
-Proven by `tests/isolation.test.ts` against a real database (`retail_os_test`).
+Proven by `tests/isolation.test.ts` against a real database (`trendora_cloud_test`).
 
 ## Auth & sessions
 - Staff: store code + username + password (scrypt). JWT in an httpOnly cookie (`ros_staff`, SameSite=Lax, 12 h) carrying user, store and `session_version`; every request reloads the user, roles, modules and store status, so disabling a user, resetting a password or suspending a store takes effect immediately.
@@ -40,7 +40,7 @@ Nobody can grant a role, create a role, or act on a colleague holding permission
 `audit_log` is append-only (trigger) and hash-chained **per store** (advisory lock per store), recording actor, IP, request id, before/after. `GET /audit/verify` recomputes the chain. Platform actions go to `platform_audit_log` (and to the store's own log when they touch a store).
 
 ## Media
-Uploads are decoded and re-encoded to WebP by sharp (validates the file, strips EXIF/GPS, no SVG). Files are content-addressed under `/srv/data/retail-os/media/blobs/aa/bb/<sha256>-<variant>.webp`, so identical images are stored once; each store still gets its own `media_assets` row. `tenant_id NULL` rows are the platform-global catalogue (readable by every store, writable only by the platform) — used by the shared barcode catalogue in M2.
+Uploads are decoded and re-encoded to WebP by sharp (validates the file, strips EXIF/GPS, no SVG). Files are content-addressed under `/srv/data/trendora-cloud/media/blobs/aa/bb/<sha256>-<variant>.webp`, so identical images are stored once; each store still gets its own `media_assets` row. `tenant_id NULL` rows are the platform-global catalogue (readable by every store, writable only by the platform) — used by the shared barcode catalogue in M2.
 
 ## Catalogue (M2)
 - **Every sellable thing is a variant.** A simple product has exactly one default `product_variants` row; stock (M3) and sales (M4) always reference variants. Removed variants are archived, never deleted, so history keeps its references.
@@ -174,7 +174,7 @@ Uploads are decoded and re-encoded to WebP by sharp (validates the file, strips 
 - **It is checked on the machine.** The verifier is vendored, unchanged, from the Control Center's own SDK, and is the only thing that decides what a licence permits. The Control Center is never on the critical path: a copy that cannot reach it carries on with the licence it holds until the lease's own offline allowance runs out, and then sells without growing.
 - **Running out never stops a sale.** Expiry, a lease that could not be renewed and a licence nobody installed all land on `restricted`, which blocks the four kinds of growth — a new store, branch, till or user — and nothing else. The only states that stop a shop writing are `read_only` and `suspended`, and both of them exist because an operator chose that behaviour while revoking. That is one hook on the whole store API rather than a check sprinkled through the modules, because "read only" has to mean every write.
 - **The two counters that must only rise** — the highest lease sequence and the latest trusted server time — live in the licence row, not in memory. That is what catches a replayed old lease and a clock turned back, and it is why installing a new licence updates the row instead of replacing it.
-- **What leaves the building is identifiers, states and counters.** Never a product, a customer, a price or a message. The Control Center decides who runs, under what licence, on which machine; Retail OS keeps running the shop.
+- **What leaves the building is identifiers, states and counters.** Never a product, a customer, a price or a message. The Control Center decides who runs, under what licence, on which machine; Trendora Cloud keeps running the shop.
 
 ## A door for other programs (M12)
 - **A key walks through the same gates a person does.** The public API's guard builds a `Staff` whose permissions are what the key's scopes add up to, and a real `TenantCtx`; every route on `/api/public/v1` is then gated by the same `need()` and `needModule()` the staff routes use. There is one mapping from scope to permission (`src/catalog/api-scopes.ts`) and a list of what no scope may ever reach, with a test that reads it.
@@ -229,4 +229,4 @@ Uploads are decoded and re-encoded to WebP by sharp (validates the file, strips 
 - **The club's clock** (`sportsTick`, hourly): a freeze thaws when its allowance is spent, a subscription ending in three days gets one reminder with the member's existing card link, and a pitch gets a reminder two hours before — only once the store's WhatsApp line is connected, so nothing is marked sent that was never sent.
 
 ## Integrations
-UPLINK Control Center already reserves slug `retail-os`, `https://retail.uplink` and `http://retail-os:3000/health`; licensing/SSO wiring is M12.
+UPLINK Control Center already reserves slug `trendora-cloud`, `https://trendora.uplink` and `http://trendora-cloud:3000/health`; licensing/SSO wiring is M12.

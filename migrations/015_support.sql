@@ -1,4 +1,4 @@
--- UPLINK Retail OS — M12: letting UPLINK in, on purpose, for a while.
+-- Trendora Cloud — M12: letting UPLINK in, on purpose, for a while.
 --
 -- A shop that needs help is a shop that has to let somebody in, and the two dishonest ways to arrange that
 -- are a permanent account nobody remembers and a back door nobody mentions. This is the third way: the

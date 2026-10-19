@@ -20,7 +20,7 @@ let A: any, B: any;
 before(async () => {
   if (!db) return;
   const name = (await db.pool.query('SELECT current_database() AS d')).rows[0].d;
-  assert.equal(name, 'retail_os_test', 'refusing to reset a database that is not retail_os_test');
+  assert.equal(name, 'trendora_cloud_test', 'refusing to reset a database that is not trendora_cloud_test');
   await db.pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await db.migrate();
   A = await svc!.createStore({ template: 'SUPERMARKET', name: 'Store A', slug: 'store-a', owner: { name: 'Owner A', username: 'owner' }, branch: { name: 'A main' } }, actor);

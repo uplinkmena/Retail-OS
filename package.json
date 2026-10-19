@@ -1,8 +1,8 @@
 {
-  "name": "uplink-retail-os",
+  "name": "trendora-cloud",
   "version": "0.20.1",
   "private": true,
-  "description": "UPLINK Retail OS - multi-tenant, multi-business commerce platform (POS, inventory, orders, customers, WhatsApp)",
+  "description": "Trendora Cloud - multi-tenant, multi-business commerce platform (POS, inventory, orders, customers, WhatsApp)",
   "main": "dist/index.js",
   "scripts": {
     "build": "tsc -p tsconfig.json",

@@ -1,4 +1,4 @@
--- UPLINK Retail OS — M10 the till that keeps working when the line goes down.
+-- Trendora Cloud — M10 the till that keeps working when the line goes down.
 --
 -- One idea carries this whole file: a sale that happened is a fact, and a fact is not allowed to happen
 -- twice. The till gives every action it takes an id of its own before it tries to send it, and the server

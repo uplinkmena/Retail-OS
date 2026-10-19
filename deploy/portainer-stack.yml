@@ -1,7 +1,7 @@
-# Portainer-managed stack for UPLINK Retail OS. Image is built on the host from this repo:
-#   docker build -t uplink-retail-os:latest /opt/docker/uplink-retail-os
-# Secrets come from the stack environment (fed from /opt/docker/uplink-retail-os/.env by deploy/portainer.sh).
-#   api   - HTTP API + web app (stateless; product photos and logos live on /srv/data/retail-os/media)
+# Portainer-managed stack for Trendora Cloud. Image is built on the host from this repo:
+#   docker build -t trendora-cloud:latest /opt/docker/trendora-cloud
+# Secrets come from the stack environment (fed from /opt/docker/trendora-cloud/.env by deploy/portainer.sh).
+#   api   - HTTP API + web app (stateless; product photos and logos live on /srv/data/trendora-cloud/media)
 #   redis - rate limits, idempotency, queues (from M5)
 x-env: &env
   PORT: "3000"
@@ -24,13 +24,13 @@ x-env: &env
 
 services:
   api:
-    image: uplink-retail-os:latest
-    container_name: retail-os
+    image: trendora-cloud:latest
+    container_name: trendora-cloud
     restart: unless-stopped
     environment: *env
     volumes:
-      - /srv/data/retail-os/media:/data/media
-      - /srv/data/retail-os/backups:/data/backups
+      - /srv/data/trendora-cloud/media:/data/media
+      - /srv/data/trendora-cloud/backups:/data/backups
       # a flash drive or external disk plugged into the host shows up here, and the backup finds it by its
       # own marker file rather than by a letter or a name that changes every time it is plugged in
       - /media:/media:rw
@@ -42,15 +42,15 @@ services:
     labels:
       - traefik.enable=true
       - traefik.docker.network=proxy
-      - traefik.http.routers.retail-os.rule=Host(`retail.uplink`)
-      - traefik.http.routers.retail-os.entrypoints=websecure
-      - traefik.http.routers.retail-os.tls=true
-      - traefik.http.routers.retail-os.service=retail-os
-      - traefik.http.services.retail-os.loadbalancer.server.port=3000
+      - traefik.http.routers.trendora-cloud.rule=Host(`trendora.uplink`)
+      - traefik.http.routers.trendora-cloud.entrypoints=websecure
+      - traefik.http.routers.trendora-cloud.tls=true
+      - traefik.http.routers.trendora-cloud.service=trendora-cloud
+      - traefik.http.services.trendora-cloud.loadbalancer.server.port=3000
 
   redis:
     image: redis:7-alpine
-    container_name: retail-os-redis
+    container_name: trendora-cloud-redis
     restart: unless-stopped
     command: redis-server --save 60 1 --appendonly yes
     volumes:
@@ -60,7 +60,7 @@ services:
 
 volumes:
   redis_data:
-    name: uplink-retail-os_redis_data
+    name: trendora-cloud_redis_data
     external: true
 
 networks:

@@ -25,7 +25,7 @@
 
     <footer class="sh-foot">
       <span class="caption t-3">{{ shop?.name }}</span>
-      <span class="caption t-3">{{ $t('بواسطة UPLINK Retail OS') }}</span>
+      <span class="caption t-3">{{ $t('بواسطة Trendora Cloud') }}</span>
     </footer>
   </div>
 </template>

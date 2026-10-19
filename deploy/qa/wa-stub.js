@@ -1,7 +1,7 @@
 /**
  * A stand-in for UPLINK WA, for QA only.
  *
- * It answers the calls Retail OS makes on UPLINK WA's own /v1 paths — who does this key belong to, take this message, where did it
+ * It answers the calls Trendora Cloud makes on UPLINK WA's own /v1 paths — who does this key belong to, take this message, where did it
  * get to — so a throwaway instance can be driven from linking a number all the way to "delivered" without a
  * real WhatsApp account and without sending anything to a real phone.
  *

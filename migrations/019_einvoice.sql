@@ -1,4 +1,4 @@
--- UPLINK Retail OS — M14: the tax authority's copy of the receipt.
+-- Trendora Cloud — M14: the tax authority's copy of the receipt.
 --
 -- Egypt's e-invoicing system (ETA) wants every receipt as a document in its own shape, submitted, and then
 -- either accepted or rejected with reasons. Two decisions shape these tables:

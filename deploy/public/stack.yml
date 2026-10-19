@@ -1,4 +1,4 @@
-# بوابة UPLINK Retail OS العامة عبر Tailscale Funnel — https://uplink-retail.tailddcdfa.ts.net
+# بوابة Trendora Cloud العامة عبر Tailscale Funnel — https://uplink-retail.tailddcdfa.ts.net
 # (طلب ابراهيم 2026-10-02: «افتح علي النت»)
 # - ts: جهاز Tailscale مستقل اسمه uplink-retail (لا يلمس web01 ولا مسارات الشبكة)، Funnel على 443 فقط
 # - gateway: nginx داخل شبكة ts — يمرر المحلات وتطبيق العميل والبوابات، ويغلق لوحة المنصة على الإنترنت
@@ -17,7 +17,7 @@ services:
       TS_SERVE_CONFIG: /config/serve.json
     volumes:
       - ts_state:/var/lib/tailscale
-      - /opt/docker/uplink-retail-os/deploy/public/serve.json:/config/serve.json:ro
+      - /opt/docker/trendora-cloud/deploy/public/serve.json:/config/serve.json:ro
     networks:
       - proxy
 
@@ -29,7 +29,7 @@ services:
     depends_on:
       - ts
     volumes:
-      - /opt/docker/uplink-retail-os/deploy/public/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - /opt/docker/trendora-cloud/deploy/public/nginx.conf:/etc/nginx/conf.d/default.conf:ro
 
 volumes:
   ts_state:

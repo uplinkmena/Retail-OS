@@ -1,4 +1,4 @@
--- UPLINK Retail OS — M4 point of sale: customers, registers, shifts and their cash movements, sales with their
+-- Trendora Cloud — M4 point of sale: customers, registers, shifts and their cash movements, sales with their
 -- lines and payments, returns, and the customer credit ledger. A completed sale is the only document that moves
 -- money; it moves stock through the same engine M3 built, so the ledger keeps explaining every balance.
 

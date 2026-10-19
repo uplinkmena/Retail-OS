@@ -1,4 +1,4 @@
--- UPLINK Retail OS — M3 inventory: an append-only stock ledger, a balance per (warehouse, variant), adjustments
+-- Trendora Cloud — M3 inventory: an append-only stock ledger, a balance per (warehouse, variant), adjustments
 -- (with optional approval), transfers between locations, stock counts, batches with expiry dates (FEFO) and
 -- per-piece serial/IMEI tracking. Stock always belongs to a product_variant inside a warehouse; every change to a
 -- balance is written as a stock_moves row in the same transaction, so the ledger always explains the number.

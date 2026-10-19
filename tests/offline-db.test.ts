@@ -1,5 +1,5 @@
 /**
- * The till on its own, against a real PostgreSQL (TEST_DATABASE_URL = retail_os_test, wiped here).
+ * The till on its own, against a real PostgreSQL (TEST_DATABASE_URL = trendora_cloud_test, wiped here).
  *
  * The three things worth proving: a sale taken while the line was down reaches the books exactly once, the
  * price the customer actually paid survives the trip (and the difference from the shop's own rules is named
@@ -63,7 +63,7 @@ const action = (kind: any, data: any, client_id = `c-${Math.random().toString(36
 
 before(async () => {
   if (!db) return;
-  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'retail_os_test');
+  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'trendora_cloud_test');
   await db.pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await db.migrate();
   A = await plat!.createStore({ template: 'SUPERMARKET', name: 'ماركت النت', slug: 'off-a', owner: { name: 'A', username: 'owner' }, branch: { name: 'الفرع الرئيسي' } }, platformActor);

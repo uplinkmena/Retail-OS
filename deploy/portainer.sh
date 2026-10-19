@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Manage the UPLINK Retail OS stack in Portainer through its API.
-#   deploy/portainer.sh create   - create stack "uplink-retail-os" from deploy/portainer-stack.yml + .env
+# Manage the Trendora Cloud stack in Portainer through its API.
+#   deploy/portainer.sh create   - create stack "trendora-cloud" from deploy/portainer-stack.yml + .env
 #   deploy/portainer.sh update   - push current stack file + .env to the existing stack and redeploy
 #   deploy/portainer.sh status   - show stack + containers
 # Token: $PORTAINER_TOKEN or /root/.portainer_token (never printed).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 PORTAINER_URL="${PORTAINER_URL:-https://portainer.uplink}"
-STACK_NAME="${STACK_NAME:-uplink-retail-os}"
+STACK_NAME="${STACK_NAME:-trendora-cloud}"
 TOKEN="${PORTAINER_TOKEN:-$(cat /root/.portainer_token)}"
 [ -n "$TOKEN" ] || { echo "no Portainer token: save it with  read -rsp 'token: ' T && printf '%s' \"\$T\" > /root/.portainer_token && chmod 600 /root/.portainer_token"; exit 1; }
 case "$TOKEN" in ptr_*) ;; *) echo "the saved token does not look like a Portainer access token (should start with ptr_). Re-save /root/.portainer_token."; exit 1 ;; esac
@@ -31,7 +31,7 @@ for line in open(".env"):
     env.append({"name": k, "value": v})
 content = open("deploy/portainer-stack.yml").read()
 if mode == "create":
-    print(json.dumps({"name": "uplink-retail-os", "stackFileContent": content, "env": env, "fromAppTemplate": False}))
+    print(json.dumps({"name": "trendora-cloud", "stackFileContent": content, "env": env, "fromAppTemplate": False}))
 else:
     print(json.dumps({"stackFileContent": content, "env": env, "prune": False, "pullImage": False}))
 PY
@@ -49,6 +49,6 @@ case "${1:-status}" in
     papi -X PUT "$PORTAINER_URL/api/stacks/$ID?endpointId=$EP" -H "Content-Type: application/json" --data @"$TMP" | jq "{Id, Name, Status}" ;;
   status)
     papi "$PORTAINER_URL/api/stacks" | jq -r --arg n "$STACK_NAME" ".[] | select(.Name==\$n) | \"stack \(.Id) \(.Name) status=\(.Status)\""
-    docker ps --filter name=retail-os --format "table {{.Names}}\t{{.Status}}" ;;
+    docker ps --filter name=trendora-cloud --format "table {{.Names}}\t{{.Status}}" ;;
   *) echo "usage: $0 create|update|status"; exit 1 ;;
 esac

@@ -6,7 +6,7 @@ import { VERSION } from '../config';
 
 /**
  * The line to UPLINK Control Center — the operator's control plane, which decides who is running, under what
- * licence, on which machine. Retail OS keeps running the shop; the Control Center never touches its books.
+ * licence, on which machine. Trendora Cloud keeps running the shop; the Control Center never touches its books.
  *
  * Three rules, taken from the integration contract rather than invented here:
  *
@@ -212,7 +212,7 @@ export async function ccHeartbeat(payload: { status: string; license: any; count
   try {
     const { installation } = await ccInstallation();
     const answer = await call('POST', '/heartbeat',
-      { product: 'retail-os', version: VERSION, app_version: VERSION, ...(installation ? { installation } : {}), ...payload },
+      { product: 'trendora-cloud', version: VERSION, app_version: VERSION, ...(installation ? { installation } : {}), ...payload },
       { timeoutMs: 10000 });
     return { sent: true, answer };
   } catch (e: any) {

@@ -1,4 +1,4 @@
--- UPLINK Retail OS — M7 customers and loyalty: points that are earned and spent like money, tiers a shop
+-- Trendora Cloud — M7 customers and loyalty: points that are earned and spent like money, tiers a shop
 -- names itself, coupons with real limits, referrals that cannot be gamed, reviews somebody reads before they
 -- are published, a place for customers to ask for things, and "tell me when it is back".
 --

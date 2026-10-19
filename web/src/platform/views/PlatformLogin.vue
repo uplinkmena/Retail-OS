@@ -3,7 +3,7 @@
     <section class="auth-card settle">
       <header class="auth-head">
         <span class="auth-mono" aria-hidden="true"><UiIcon name="cart" :size="24" /></span>
-        <div><h1 class="ltr" style="text-align:start">UPLINK Retail OS</h1><p class="sm t-2">{{ $t('لوحة المنصة لفريق UPLINK: إنشاء المتاجر ومتابعتها.') }}</p></div>
+        <div><h1 class="ltr" style="text-align:start">Trendora Cloud</h1><p class="sm t-2">{{ $t('لوحة المنصة لفريق UPLINK: إنشاء المتاجر ومتابعتها.') }}</p></div>
       </header>
       <UiAlert v-if="route.query.expired" tone="warning">{{ $t('انتهت الجلسة، سجّل الدخول مرة أخرى.') }}</UiAlert>
       <form v-if="!supportMode" class="stack" @submit.prevent="submit" novalidate>

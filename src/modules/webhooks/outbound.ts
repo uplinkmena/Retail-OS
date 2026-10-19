@@ -84,7 +84,7 @@ export async function post(url: URL, body: string, headers: Record<string, strin
     const req = lib.request({
       protocol: url.protocol, hostname: url.hostname, port: url.port || (url.protocol === 'https:' ? 443 : 80),
       path: url.pathname + url.search, method: 'POST',
-      headers: { ...headers, 'content-type': 'application/json', 'content-length': String(Buffer.byteLength(body)), 'user-agent': 'UPLINK-RetailOS-Webhooks/1' },
+      headers: { ...headers, 'content-type': 'application/json', 'content-length': String(Buffer.byteLength(body)), 'user-agent': 'Trendora-Cloud-Webhooks/1' },
       timeout: timeoutMs,
       // the address that passed the check is the one that gets connected to. Node asks with `all: true`
       // when it may pick between families, and then expects a list — answering a string there is an

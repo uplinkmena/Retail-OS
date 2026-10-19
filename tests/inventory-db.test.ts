@@ -1,5 +1,5 @@
 /**
- * The stock engine against a real PostgreSQL (TEST_DATABASE_URL = retail_os_test, wiped here): balances and the
+ * The stock engine against a real PostgreSQL (TEST_DATABASE_URL = trendora_cloud_test, wiped here): balances and the
  * append-only ledger, weighted average cost, the negative-stock guard, FEFO on expiry lots, serial/IMEI tracking,
  * transfers (including a short delivery), counts posted against live stock, approvals, reservations and isolation.
  */
@@ -50,7 +50,7 @@ async function adjust(tenantId: string, userId: string, input: any, settings: an
 
 before(async () => {
   if (!db) return;
-  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'retail_os_test');
+  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'trendora_cloud_test');
   await db.pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await db.migrate();
   A = await plat!.createStore({ template: 'ENTERPRISE_RETAIL', name: 'مخزن أ', slug: 'inv-a', owner: { name: 'A', username: 'owner' }, branch: { name: 'الفرع الرئيسي' } }, platformActor);

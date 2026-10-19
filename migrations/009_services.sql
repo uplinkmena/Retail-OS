@@ -1,4 +1,4 @@
--- UPLINK Retail OS — M9 the businesses that sell time instead of goods: a chair, an hour, a technician's
+-- Trendora Cloud — M9 the businesses that sell time instead of goods: a chair, an hour, a technician's
 -- bench. Appointments with free slots worked out from real working hours, the queue for people who just walk
 -- in, packages paid for up front and drawn down session by session, repair tickets with the customer's own
 -- approval on the quote, warranties that expire, used devices bought in — and, kept from M7 and M8, the

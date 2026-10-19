@@ -1,4 +1,4 @@
--- UPLINK Retail OS — M12: telling somebody else's program what just happened.
+-- Trendora Cloud — M12: telling somebody else's program what just happened.
 --
 -- Three tables, all per shop, all under RLS. The events are append-only: the record of what this shop told
 -- the outside world is not editable after an argument starts. The deliveries are not, because their status

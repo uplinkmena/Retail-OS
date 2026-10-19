@@ -1,5 +1,5 @@
 /**
- * The licence, against a real PostgreSQL (TEST_DATABASE_URL = retail_os_test, wiped here).
+ * The licence, against a real PostgreSQL (TEST_DATABASE_URL = trendora_cloud_test, wiped here).
  *
  * The claims worth proving are the ones a customer would argue about: a key that was edited stops working,
  * a key for somebody else's product is refused, a licence that ran out still sells but stops growing, and a
@@ -32,11 +32,11 @@ function issue(claims: any, key: any = privateKey): string {
 }
 const day = 86400;
 const now = () => Math.floor(Date.now() / 1000);
-const base = (over: any = {}) => ({ iss: 'uplink-licensor', sub: 'LIC-TEST', aud: 'retail-os', iat: now(), exp: now() + 30 * day, customer: { name: 'محل الاختبار' }, plan: 'standard', grace_days: 7, ...over });
+const base = (over: any = {}) => ({ iss: 'uplink-licensor', sub: 'LIC-TEST', aud: 'trendora-cloud', iat: now(), exp: now() + 30 * day, customer: { name: 'محل الاختبار' }, plan: 'standard', grace_days: 7, ...over });
 
 before(async () => {
   if (!db) return;
-  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'retail_os_test');
+  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'trendora_cloud_test');
   await db.pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await db.migrate();
 });

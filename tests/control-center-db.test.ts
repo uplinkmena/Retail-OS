@@ -34,7 +34,7 @@ const day = 86400;
 function ulc(over: any = {}, key: any = privateKey): string {
   const payload = {
     v: 1, kid: KID, iss: 'uplink-control-center',
-    lic: 'LIC-000123', ten: 'TEN-000017', ext: null, sys: 'retail-os',
+    lic: 'LIC-000123', ten: 'TEN-000017', ext: null, sys: 'trendora-cloud',
     typ: 'annual', st: 'active',
     iat: now() - 60, nbf: now() - 60, exp: now() + 365 * day,
     grace: 14, off: 30, rb: 'restricted',
@@ -56,7 +56,7 @@ let tenantId = '';
 
 before(async () => {
   if (!db) return;
-  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'retail_os_test');
+  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'trendora_cloud_test');
   await db.pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await db.migrate();
   await putKeys({ [KID]: PUB });

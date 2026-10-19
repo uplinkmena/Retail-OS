@@ -1,4 +1,4 @@
--- UPLINK Retail OS — M6 orders from home: one order engine for every channel, the customer's own addresses and
+-- Trendora Cloud — M6 orders from home: one order engine for every channel, the customer's own addresses and
 -- the store's delivery zones, an append-only timeline for every order, and the driver's cash custody.
 --
 -- An order is a promise, not money. It reserves stock when it is confirmed and releases it if it is cancelled;

@@ -1,5 +1,5 @@
 /**
- * WhatsApp against a real PostgreSQL (TEST_DATABASE_URL = retail_os_test, wiped here): filling a template,
+ * WhatsApp against a real PostgreSQL (TEST_DATABASE_URL = trendora_cloud_test, wiped here): filling a template,
  * writing a phone number, what a sale puts in the outbox, and what the dispatcher does with it when the
  * carrier answers well, badly, or not at all. The carrier itself is a stand-in — no message ever leaves.
  */
@@ -110,7 +110,7 @@ function installFakeCarrier() {
 
 before(async () => {
   if (!db) return;
-  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'retail_os_test');
+  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'trendora_cloud_test');
   await db.pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await db.migrate();
   A = await plat!.createStore({ template: 'GROCERY', name: 'ماركت الرسايل', slug: 'wa-a', owner: { name: 'A', username: 'owner' }, branch: { name: 'الفرع الرئيسي' } }, platformActor);

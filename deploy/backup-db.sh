@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Consistent backup of the Retail OS database (custom format), verified before it is reported.
+# Consistent backup of the Trendora Cloud database (custom format), verified before it is reported.
 # Every store table has FORCE row-level security, so a plain pg_dump as the app role fails
 # ("query would be affected by row-level security policy"). The dump runs with the app's own
 # platform bypass (app.bypass_rls) and --enable-row-security, which returns every row.
-#   bash deploy/backup-db.sh            -> /root/backups/retail-os-db-<timestamp>.dump (600)
+#   bash deploy/backup-db.sh            -> /root/backups/trendora-cloud-db-<timestamp>.dump (600)
 set -euo pipefail
 cd "$(dirname "$0")/.."
 TS=$(date +%Y%m%d-%H%M%S)
-OUT=/root/backups/retail-os-db-$TS.dump
+OUT=/root/backups/trendora-cloud-db-$TS.dump
 mkdir -p /root/backups
 URL=$(grep '^DATABASE_URL=' .env | cut -d= -f2-)
 docker run --rm --network host -e PGOPTIONS="-c app.bypass_rls=on" -v /root/backups:/b postgres:16-alpine \

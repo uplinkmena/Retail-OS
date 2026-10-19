@@ -1,4 +1,4 @@
--- UPLINK Retail OS — M12: a door for somebody else's program.
+-- Trendora Cloud — M12: a door for somebody else's program.
 --
 -- A key is a principal with no roles and no person behind it. It gets a row in the shop's own tables and
 -- RLS like everything else, with one exception written down here: **the hash index is global**, because the

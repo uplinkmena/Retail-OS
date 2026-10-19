@@ -1,5 +1,5 @@
-# بوابة Retail OS على الدومين — https://retail.uplinko-tech.com
-# Cloudflare Tunnel (حاوية uplinko-cloudflared، مساراته من لوحة Cloudflare) → هذه البوابة → retail-os:3000
+# بوابة Trendora Cloud على الدومين — https://trendora.uplinko-tech.com
+# Cloudflare Tunnel (حاوية uplinko-cloudflared، مساراته من لوحة Cloudflare) → هذه البوابة → trendora-cloud:3000
 # تمرر المحلات وتطبيق العميل والبوابات، وتغلق لوحة المنصة على الإنترنت. لا أسرار هنا.
 # التشغيل: docker compose -p uplink-retail-cloudflare -f deploy/cloudflare/compose.yml up -d
 services:
@@ -8,7 +8,7 @@ services:
     container_name: uplink-retail-cloudflare-gateway
     restart: unless-stopped
     volumes:
-      - /opt/docker/uplink-retail-os/deploy/cloudflare/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - /opt/docker/trendora-cloud/deploy/cloudflare/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     networks:
       - proxy
 

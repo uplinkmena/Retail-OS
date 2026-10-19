@@ -23,7 +23,7 @@
         <UiAlert v-if="error" tone="danger">{{ error }}</UiAlert>
         <UiButton type="submit" variant="primary" block :loading="busy" :disabled="!form.store || !form.username || !form.password">{{ $t('دخول') }}</UiButton>
       </form>
-      <footer class="auth-foot caption t-3"><span>UPLINK Retail OS</span><button type="button" class="link-btn" @click="switchLocale(locale === 'ar' ? 'en' : 'ar')">{{ locale === 'ar' ? 'English' : 'العربية' }}</button><a href="/platform/login">{{ $t('دخول فريق UPLINK') }}</a></footer>
+      <footer class="auth-foot caption t-3"><span>Trendora Cloud</span><button type="button" class="link-btn" @click="switchLocale(locale === 'ar' ? 'en' : 'ar')">{{ locale === 'ar' ? 'English' : 'العربية' }}</button><a href="/platform/login">{{ $t('دخول فريق UPLINK') }}</a></footer>
     </section>
   </div>
 </template>

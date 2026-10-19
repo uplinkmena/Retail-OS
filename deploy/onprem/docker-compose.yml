@@ -1,4 +1,4 @@
-# UPLINK Retail OS — a shop's own copy, on its own machine.
+# Trendora Cloud — a shop's own copy, on its own machine.
 #
 # Everything the shop needs is here and nothing else is: the app, its database, and redis. No proxy, no
 # cloud, no account with anybody. The machine can be a laptop behind the counter or a small server in the
@@ -9,16 +9,16 @@
 #
 # The data lives in ./data next to this file — photos, backups, and the database itself — so "where is my
 # shop?" has one answer a person can point at, copy, or carry away.
-# One name for the whole thing, so the containers are retail-os-app-1, retail-os-db-1, retail-os-redis-1
+# One name for the whole thing, so the containers are trendora-cloud-app-1, trendora-cloud-db-1, trendora-cloud-redis-1
 # and nothing collides with anything else the machine happens to be running.
-name: retail-os
+name: trendora-cloud
 
 services:
   app:
     build:
       context: ../..
       dockerfile: Dockerfile
-    image: uplink-retail-os:${ROS_VERSION:-local}
+    image: trendora-cloud:${TC_VERSION:-local}
     restart: unless-stopped
     depends_on:
       db: { condition: service_healthy }
@@ -26,7 +26,7 @@ services:
     environment:
       PORT: "3000"
       PUBLIC_URL: ${PUBLIC_URL}
-      DATABASE_URL: postgres://retail:${DB_PASSWORD}@db:5432/retail_os
+      DATABASE_URL: postgres://retail:${DB_PASSWORD}@db:5432/trendora_cloud
       # on its own machine the app owns its database, so a test restore can make itself a scratch copy
       REDIS_URL: redis://redis:6379
       JWT_SECRET: ${JWT_SECRET}
@@ -61,12 +61,12 @@ services:
     environment:
       POSTGRES_USER: retail
       POSTGRES_PASSWORD: ${DB_PASSWORD}
-      POSTGRES_DB: retail_os
+      POSTGRES_DB: trendora_cloud
       TZ: ${TZ:-Africa/Cairo}
     volumes:
       - ./data/db:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U retail -d retail_os"]
+      test: ["CMD-SHELL", "pg_isready -U retail -d trendora_cloud"]
       interval: 10s
       timeout: 5s
       retries: 10

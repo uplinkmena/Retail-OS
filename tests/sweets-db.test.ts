@@ -62,7 +62,7 @@ const tomorrowAt = (h: number) => {
 
 before(async () => {
   if (!db) return;
-  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'retail_os_test');
+  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'trendora_cloud_test');
   await db.pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await db.migrate();
   const A = await plat!.createStore({ template: 'SWEETS', name: 'حلواني الشيخ', slug: 'sweet-a', owner: { name: 'سعيد', username: 'owner' }, branch: { name: 'الرئيسي' } }, platformActor);

@@ -35,7 +35,7 @@
         <button class="side-icon-btn" type="button" :aria-label="$t('تبديل الوضع الفاتح والداكن')" :title="modeTitle" @click="cycleMode"><UiIcon :name="theme.resolved === 'dark' ? 'moon' : 'sun'" :size="18" /></button>
       </header>
       <main class="content" id="main"><slot /></main>
-      <footer class="foot caption t-3"><span>UPLINK Retail OS</span><span class="num ltr">v{{ me?.version }}</span></footer>
+      <footer class="foot caption t-3"><span>Trendora Cloud</span><span class="num ltr">v{{ me?.version }}</span></footer>
     </div>
     <UiCommand :open="cmdOpen" :commands="commands" @close="cmdOpen = false" />
   </div>

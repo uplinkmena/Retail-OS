@@ -1,4 +1,4 @@
--- UPLINK Retail OS — M18: the restaurant.
+-- Trendora Cloud — M18: the restaurant.
 --
 -- Four things a shop does not need and a kitchen cannot work without:
 --   * modifiers — a dish is chosen, not just picked: a size, a sauce, «من غير بصل», each with its own price;

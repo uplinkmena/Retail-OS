@@ -31,7 +31,7 @@ let A: any, userA: string, WH: string, BRANCH: string, piece: string, variant: s
 
 before(async () => {
   if (!db) return;
-  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'retail_os_test');
+  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'trendora_cloud_test');
   await db.pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await db.migrate();
   A = await plat!.createStore({ template: 'GROCERY', name: 'بقالة الكشك', slug: 'kio-a', owner: { name: 'منى', username: 'owner' }, branch: { name: 'الفرع الرئيسي' } }, platformActor);

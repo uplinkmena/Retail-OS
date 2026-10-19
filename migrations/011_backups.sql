@@ -1,4 +1,4 @@
--- UPLINK Retail OS — backups that leave the building.
+-- Trendora Cloud — backups that leave the building.
 --
 -- A backup nobody can find, nobody has tested and nobody is told about when it fails is not a backup. So
 -- every run is a row: when it started, how big it was, what its checksum is, which destinations took it and
@@ -9,7 +9,7 @@
 
 CREATE TABLE backups (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  code text NOT NULL,                                  -- retail-os-20260926-031500
+  code text NOT NULL,                                  -- trendora-cloud-20260926-031500
   started_at timestamptz NOT NULL DEFAULT now(),
   finished_at timestamptz,
   trigger text NOT NULL DEFAULT 'schedule' CHECK (trigger IN ('schedule', 'manual', 'deploy')),

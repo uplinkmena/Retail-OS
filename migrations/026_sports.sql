@@ -1,4 +1,4 @@
--- UPLINK Retail OS — M20: the sports complex (صالة ألعاب رياضية): gym, football, martial arts, all of it.
+-- Trendora Cloud — M20: the sports complex (صالة ألعاب رياضية): gym, football, martial arts, all of it.
 --
 -- One place for everything sporting a club sells:
 --   * subscriptions — a month of the gym with unlimited entry, twelve sessions of MMA, a kids' academy month.

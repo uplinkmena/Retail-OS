@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Issues a licence for a copy of UPLINK Retail OS, and makes the key pair to issue them with.
+ * Issues a licence for a copy of Trendora Cloud, and makes the key pair to issue them with.
  *
  * This exists so the product can be tested — and sold — before the licensing server is finished, and so
  * there is always a way to cut a licence by hand when something is on fire on a Friday. The licence it
@@ -60,7 +60,7 @@ const now = Math.floor(Date.now() / 1000);
 const claims = {
   iss: args.get('issuer') || 'uplink-licensor',
   sub: args.get('id') || `LIC-${randomUUID().slice(0, 8).toUpperCase()}`,
-  aud: args.get('product') || 'retail-os',
+  aud: args.get('product') || 'trendora-cloud',
   iat: now,
   ...(days > 0 ? { exp: now + Math.round(days * 86400) } : {}),
   customer: { name: args.get('customer') || 'UPLINK', ...(args.get('phone') ? { phone: args.get('phone') } : {}) },

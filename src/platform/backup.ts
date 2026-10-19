@@ -49,7 +49,7 @@ export const DEFAULT_BACKUP: BackupSettings = {
   local_dir: '/data/backups',
   keep_local: 0,
   removable: { enabled: false, marker: 'UPLINK-BACKUP.txt', roots: ['/media', '/run/media', '/mnt'], keep: 0 },
-  remote: { kind: 'none', url: '', user: '', password: '', dir: 'UPLINK-Retail-OS', keep: 0, ca_cert: '', pin: '' },
+  remote: { kind: 'none', url: '', user: '', password: '', dir: 'Trendora-Cloud', keep: 0, ca_cert: '', pin: '' },
   encrypt: false,
   passphrase: '',
 };
@@ -246,7 +246,7 @@ async function listWebdav(s: BackupSettings): Promise<string[]> {
   const ca = caArgs(s);
   try {
     const r = await run('curl', ['-sS', '--connect-timeout', '10', '--max-time', '60', ...ca.args, '-X', 'PROPFIND', '-H', 'Depth: 1', base, '--config', '-'], { stdin: `user = "${s.remote.user}:${s.remote.password}"\n` });
-    return [...r.out.matchAll(/<d:href>([^<]*retail-os-[^<]+)<\/d:href>/gi)].map((m) => decodeURIComponent(m[1]));
+    return [...r.out.matchAll(/<d:href>([^<]*trendora-cloud-[^<]+)<\/d:href>/gi)].map((m) => decodeURIComponent(m[1]));
   } finally { ca.done(); }
 }
 
@@ -283,7 +283,7 @@ export async function testWebdav(s: BackupSettings): Promise<{ ok: boolean; stat
 /** Keeps the newest `keep` files and removes the rest. Zero means keep everything, and that is the default. */
 function prune(dir: string, keep: number): number {
   if (!keep || !fs.existsSync(dir)) return 0;
-  const files = fs.readdirSync(dir).filter((f) => f.startsWith('retail-os-')).sort().reverse();
+  const files = fs.readdirSync(dir).filter((f) => f.startsWith('trendora-cloud-')).sort().reverse();
   let gone = 0;
   for (const f of files.slice(keep)) { try { fs.unlinkSync(path.join(dir, f)); gone++; } catch { /* already gone */ } }
   return gone;
@@ -300,10 +300,10 @@ export async function runBackup(opts: { trigger?: 'schedule' | 'manual' | 'deplo
   const s = backupSettings(raw);
   // the name is the timestamp, which reads well in a folder — and carries a suffix only when two runs land
   // in the same second, which a manual run right after a scheduled one really does
-  let code = `retail-os-${stamp()}`;
+  let code = `trendora-cloud-${stamp()}`;
   let row: any = null;
   for (let attempt = 0; attempt < 5 && !row; attempt++) {
-    if (attempt) code = `retail-os-${stamp()}-${randomBytes(2).toString('hex')}`;
+    if (attempt) code = `trendora-cloud-${stamp()}-${randomBytes(2).toString('hex')}`;
     row = await pone<any>(`INSERT INTO backups(code, trigger, status, version, created_by) VALUES ($1,$2,'running',$3,$4)
                            ON CONFLICT (code) DO NOTHING RETURNING id`, [code, opts.trigger || 'manual', VERSION, opts.by ?? null]);
   }

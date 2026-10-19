@@ -1,4 +1,4 @@
--- UPLINK Retail OS — M16: one basket from several shops, one courier to the door.
+-- Trendora Cloud — M16: one basket from several shops, one courier to the door.
 --
 -- A mall is run by its own management: a manager and couriers who are nobody's staff inside any shop. So a
 -- mall lives at platform level (no RLS, like backups and licences) and reaches into a shop only through the

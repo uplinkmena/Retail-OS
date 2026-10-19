@@ -1,4 +1,4 @@
--- UPLINK Retail OS — M8 the other side of the counter: the people a shop buys from, the order it sends them,
+-- Trendora Cloud — M8 the other side of the counter: the people a shop buys from, the order it sends them,
 -- the door they answer it through, the prices it gives its own wholesale customers, the reps who carry those
 -- prices to the street, and the offers that come off a basket without a cashier deciding anything.
 --

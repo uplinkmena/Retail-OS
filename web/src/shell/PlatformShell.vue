@@ -1,7 +1,7 @@
 <template>
   <div class="pshell">
     <header class="ptop">
-      <router-link to="/platform" class="pbrand"><span class="pbrand-mark" aria-hidden="true"><UiIcon name="cart" :size="18" /></span><span><strong class="ltr">UPLINK Retail OS</strong><span class="caption t-3">{{ $t('لوحة المنصة') }}</span></span></router-link>
+      <router-link to="/platform" class="pbrand"><span class="pbrand-mark" aria-hidden="true"><UiIcon name="cart" :size="18" /></span><span><strong class="ltr">Trendora Cloud</strong><span class="caption t-3">{{ $t('لوحة المنصة') }}</span></span></router-link>
       <nav class="pnav" :aria-label="$t('قائمة المنصة')">
         <router-link v-for="it in items" :key="it.to" :to="it.to" class="pnav-link" :class="{ on: isOn(it.to) }"><UiIcon :name="it.icon" :size="16" />{{ it.label }}</router-link>
       </nav>

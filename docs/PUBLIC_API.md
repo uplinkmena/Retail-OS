@@ -1,4 +1,4 @@
-# UPLINK Retail OS — الـ API العام
+# Trendora Cloud — الـ API العام
 
 عنوان الخدمة: `https://<عنوان المحل>/api/public/v1`
 

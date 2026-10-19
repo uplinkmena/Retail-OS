@@ -404,7 +404,7 @@ export const EVENTS: EventDef[] = [
     descEn: 'After an order is handed over, asks the customer to rate it.',
     audience: 'customer', since: 7, off: true, manual: true,
     vars: [V.store, V.customer, V.code,
-      { key: 'link', ar: 'لينك التقييم', en: 'The rating link', sample: 'https://retail.uplink/s/market/orders/…' }],
+      { key: 'link', ar: 'لينك التقييم', en: 'The rating link', sample: 'https://trendora.uplink/s/market/orders/…' }],
     body: `{{customer}}، إيه رأيك في طلبك *{{code}}* من *{{store}}*؟
 قيّمنا من هنا — بيفرق معانا:
 {{link}}`,
@@ -456,7 +456,7 @@ export const EVENTS: EventDef[] = [
       { key: 'expected', ar: 'التاريخ المطلوب (فاضي لو مفيش)', en: 'The date asked for (empty when there is none)', sample: '24 سبتمبر 2026' },
       { key: 'branch', ar: 'الفرع (فاضي لو مفيش)', en: 'Branch (empty when there is none)', sample: 'الفرع الرئيسي' },
       { key: 'note', ar: 'ملاحظة الطلب (فاضي لو مفيش)', en: 'The order note (empty when there is none)', sample: 'محتاجينها الصبح' },
-      { key: 'link', ar: 'لينك الرد', en: 'The link they answer on', sample: 'https://retail.uplink/po/xxxx' }],
+      { key: 'link', ar: 'لينك الرد', en: 'The link they answer on', sample: 'https://trendora.uplink/po/xxxx' }],
     body: `{{supplier}}، طلب شراء من *{{store}}* — *{{code}}*
 
 {{items}}
@@ -674,7 +674,7 @@ export const EVENTS: EventDef[] = [
     vars: [V.store, V.customer,
       { key: 'items', ar: 'اللي في السلة', en: 'What is in the basket', sample: '• عيش بلدي ×5\n• لبن ٢ لتر' },
       { key: 'name', ar: 'اسم السلة (فاضي لو مفيش)', en: 'The basket name', sample: 'طلب البيت' },
-      { key: 'link', ar: 'لينك التأكيد', en: 'The confirmation link', sample: 'https://retail.uplink/s/market/cart' }],
+      { key: 'link', ar: 'لينك التأكيد', en: 'The confirmation link', sample: 'https://trendora.uplink/s/market/cart' }],
     body: `{{customer}}، ميعاد سلتك من *{{store}}* 🛒
 
 {{items}}
@@ -702,7 +702,7 @@ export const EVENTS: EventDef[] = [
     audience: 'customer', since: 17, module: 'chat_ordering', urgent: true,
     vars: [V.store, V.customer, V.items, V.total, V.currency,
       { key: 'code', ar: 'رقم طلب الشات', en: 'Chat order number', sample: 'CHAT-000012' },
-      { key: 'link', ar: 'لينك التأكيد', en: 'Confirm link', sample: 'https://retail.uplink/s/nour/c/…' },
+      { key: 'link', ar: 'لينك التأكيد', en: 'Confirm link', sample: 'https://trendora.uplink/s/nour/c/…' },
       { key: 'hours', ar: 'اللينك شغال كام ساعة', en: 'Hours the link works', sample: '48' }],
     body: `*{{store}}*
 أهلاً {{customer}} 👋
@@ -752,7 +752,7 @@ export const EVENTS: EventDef[] = [
     audience: 'customer', since: 20, module: 'sports_club', urgent: true, manual: true,
     vars: [V.store, V.customer,
       { key: 'code', ar: 'كود العضوية', en: 'Member code', sample: 'M-482913' },
-      { key: 'card', ar: 'لينك الكارنيه', en: 'Card link', sample: 'https://retail.uplink/card/…' }],
+      { key: 'card', ar: 'لينك الكارنيه', en: 'Card link', sample: 'https://trendora.uplink/card/…' }],
     body: `*{{store}}*
 أهلاً {{customer}} 💪 ده كارنيه عضويتك — افتحه على الباب:
 {{card}}
@@ -768,7 +768,7 @@ export const EVENTS: EventDef[] = [
     vars: [V.store, V.customer,
       { key: 'plan', ar: 'الاشتراك', en: 'Subscription', sample: 'جيم شهري' },
       { key: 'until', ar: 'بيخلص يوم', en: 'Ends on', sample: 'الخميس 2 أكتوبر' },
-      { key: 'card', ar: 'لينك الكارنيه', en: 'Card link', sample: 'https://retail.uplink/card/…' }],
+      { key: 'card', ar: 'لينك الكارنيه', en: 'Card link', sample: 'https://trendora.uplink/card/…' }],
     body: `*{{store}}*
 {{customer}}، اشتراك «{{plan}}» بيخلص {{until}}. جدّده من الاستقبال عشان ماتتقطعش 🏋️
 كارنيهك: {{card}}`,

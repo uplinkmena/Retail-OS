@@ -1,5 +1,5 @@
 /**
- * Every permission that exists in Retail OS. Roles store subsets of these keys.
+ * Every permission that exists in Trendora Cloud. Roles store subsets of these keys.
  * Server routes check them with need(); the UI only hides what the server would refuse anyway.
  */
 export const PERMISSION_GROUPS = [

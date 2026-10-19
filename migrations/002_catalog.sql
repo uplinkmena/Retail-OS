@@ -1,4 +1,4 @@
--- UPLINK Retail OS — M2 catalogue: units, categories, brands, tax rates, products & services, variants (the sellable
+-- Trendora Cloud — M2 catalogue: units, categories, brands, tax rates, products & services, variants (the sellable
 -- item), packaging units, barcodes, product photos, price history, and the platform-wide UPLINK barcode catalogue.
 -- Every sellable thing is a variant: a simple product has exactly one (is_default), so stock (M3) and sales (M4)
 -- always point at product_variants.

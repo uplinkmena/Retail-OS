@@ -1,5 +1,5 @@
 /**
- * Catalogue against a real PostgreSQL (TEST_DATABASE_URL = retail_os_test, wiped here): products, variants, barcodes,
+ * Catalogue against a real PostgreSQL (TEST_DATABASE_URL = trendora_cloud_test, wiped here): products, variants, barcodes,
  * isolation of the new tables, and the shared UPLINK catalogue flow (store A photographs → UPLINK approves → store B gets it).
  */
 import { test, before, after } from 'node:test';
@@ -31,7 +31,7 @@ const simple = (unit: string, name: string, price: number, barcodes: string[] = 
 before(async () => {
   if (!db) return;
   const name = (await db.pool.query('SELECT current_database() AS d')).rows[0].d;
-  assert.equal(name, 'retail_os_test');
+  assert.equal(name, 'trendora_cloud_test');
   await db.pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await db.migrate();
   A = await plat!.createStore({ template: 'SUPERMARKET', name: 'A', slug: 'cat-a', owner: { name: 'A', username: 'owner' }, branch: { name: 'm' } }, actor);

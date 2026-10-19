@@ -1,5 +1,5 @@
 /**
- * Loyalty against a real PostgreSQL (TEST_DATABASE_URL = retail_os_test, wiped here): points earned and spent
+ * Loyalty against a real PostgreSQL (TEST_DATABASE_URL = trendora_cloud_test, wiped here): points earned and spent
  * like money, tiers that move on their own, coupons with limits that actually hold, referrals that cannot be
  * gamed, and what a void or a return does to all of it.
  */
@@ -91,7 +91,7 @@ async function coupon(tenantId: string, over: any = {}) {
 
 before(async () => {
   if (!db) return;
-  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'retail_os_test');
+  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'trendora_cloud_test');
   await db.pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await db.migrate();
   A = await plat!.createStore({ template: 'GROCERY', name: 'بقالة الولاء', slug: 'loy-a', owner: { name: 'A', username: 'owner' }, branch: { name: 'الفرع الرئيسي' } }, platformActor);

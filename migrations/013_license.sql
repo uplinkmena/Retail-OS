@@ -1,4 +1,4 @@
--- UPLINK Retail OS — M12: the licence a copy runs under.
+-- Trendora Cloud — M12: the licence a copy runs under.
 --
 -- The licence itself is one signed string and lives in platform_settings beside the other platform-level
 -- answers; there is no table of entitlements here, because the licence IS the entitlement and a second copy

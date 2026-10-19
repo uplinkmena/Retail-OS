@@ -1,6 +1,6 @@
 /**
  * The three promises M9 kept from earlier milestones, against a real PostgreSQL (TEST_DATABASE_URL =
- * retail_os_test, wiped here): paying over months, sending goods back to a supplier, and the basket that
+ * trendora_cloud_test, wiped here): paying over months, sending goods back to a supplier, and the basket that
  * repeats every week.
  */
 import { test, before, after } from 'node:test';
@@ -61,7 +61,7 @@ const owe = async (id: string) => inv!.num((await db!.tone<any>(A.tenant.id, `SE
 
 before(async () => {
   if (!db) return;
-  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'retail_os_test');
+  assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'trendora_cloud_test');
   await db.pool.query('DROP SCHEMA public CASCADE; CREATE SCHEMA public;');
   await db.migrate();
   A = await plat!.createStore({ template: 'GROCERY', name: 'محل التقسيط', slug: 'fin-a', owner: { name: 'A', username: 'owner' }, branch: { name: 'الفرع الرئيسي' } }, platformActor);
