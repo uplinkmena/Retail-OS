@@ -1,7 +1,7 @@
 <template>
   <div class="pshell">
     <header class="ptop">
-      <router-link to="/platform" class="pbrand"><span class="pbrand-mark" aria-hidden="true"><UiIcon name="cart" :size="18" /></span><span><strong class="ltr">UPLINK Retail OS</strong><span class="caption t-3">{{ $t('لوحة المنصة') }}</span></span></router-link>
+      <router-link to="/platform" class="pbrand"><BrandMark :size="36" /><span><strong class="ltr">{{ brand.name }}</strong><span class="caption t-3">{{ $t('لوحة المنصة') }}</span></span></router-link>
       <nav class="pnav" :aria-label="$t('قائمة المنصة')">
         <router-link v-for="it in items" :key="it.to" :to="it.to" class="pnav-link" :class="{ on: isOn(it.to) }"><UiIcon :name="it.icon" :size="16" />{{ it.label }}</router-link>
       </nav>
@@ -27,6 +27,8 @@ import { useRoute, useRouter } from 'vue-router';
 import { UiIcon, UiModal, UiField, UiInput, UiButton, UiAlert, toast } from '../ui';
 import { api, errText } from '../api';
 import { platformMe } from '../platform/session';
+import { brand } from '../brand';
+import BrandMark from './BrandMark.vue';
 import { t, locale, switchLocale } from '../i18n';
 const route = useRoute(); const router = useRouter();
 const items = computed(() => [
@@ -34,7 +36,7 @@ const items = computed(() => [
   { to: '/platform/stores', label: t('المتاجر'), icon: 'store' },
   { to: '/platform/stores/new', label: t('متجر جديد'), icon: 'plus' },
   { to: '/platform/malls', label: t('المولات'), icon: 'building' },
-  { to: '/platform/global-catalog', label: t('كتالوج UPLINK'), icon: 'image' },
+  { to: '/platform/global-catalog', label: t('كتالوج UPLINKO'), icon: 'image' },
   { to: '/platform/catalog', label: t('أنواع الأنشطة والخصائص'), icon: 'modules' },
   { to: '/platform/audit', label: t('سجل المنصة'), icon: 'activity' },
   { to: '/platform/license', label: t('الترخيص'), icon: 'shield' },
@@ -56,7 +58,6 @@ async function logout() { await api.post('/api/v1/platform/auth/logout').catch((
 .pbrand{display:flex;align-items:center;gap:10px;color:var(--ink);text-decoration:none!important}
 .pbrand > span:last-child{display:flex;flex-direction:column;line-height:1.3}
 .pmail{padding:6px 8px;border-radius:var(--r-2)} .pmail:hover{background:var(--tile-2);color:var(--ink)}
-.pbrand-mark{width:36px;height:36px;border-radius:var(--r-2);display:grid;place-items:center;background:var(--brand);color:var(--brand-ink)}
 .pnav{display:flex;gap:4px;flex-wrap:wrap}
 .pnav-link{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 12px;border-radius:var(--r-2);color:var(--ink-2);font-size:var(--fs-sm);text-decoration:none!important}
 .pnav-link:hover{background:var(--tile-2);color:var(--ink)}

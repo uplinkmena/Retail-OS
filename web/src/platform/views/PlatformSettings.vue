@@ -6,6 +6,22 @@
     </header>
 
     <section class="panel">
+      <div class="panel-head"><h2>{{ $t('شعار المنصة') }}</h2></div>
+      <div class="panel-body brand-row">
+        <div class="brand-box"><img v-if="brand.logo_url" :src="brand.logo_url" :alt="$t('شعار المنصة')" /><span v-else class="caption t-3">{{ $t('الشعار الأصلي') }}</span></div>
+        <div class="stack sm-gap grow">
+          <p class="sm t-2">{{ $t('بيظهر في لوحة المنصة، وصفحة دخول الموظفين، وأيقونة المتصفح والبرنامج المتثبّت، وتحت في كل شاشة. لوجو كل متجر بيفضل زي ما هو على شاشات المتجر نفسه.') }}</p>
+          <p class="caption t-3">{{ $t('PNG أو JPG أو WebP لحد 8 ميجا. الأفضل صورة مربعة.') }}</p>
+          <div class="row">
+            <label class="ui-btn secondary" :class="{ loading: logoBusy, disabled: !isOwner }"><UiIcon name="upload" :size="16" />{{ brand.logo_url ? $t('تغيير الشعار') : $t('رفع الشعار') }}<input type="file" accept="image/png,image/jpeg,image/webp,image/gif" class="sr-only" :disabled="!isOwner || logoBusy" @change="uploadLogo" /></label>
+            <UiButton v-if="brand.logo_url && isOwner" variant="ghost" icon="trash" @click="removeLogo">{{ $t('رجّع الشعار الأصلي') }}</UiButton>
+          </div>
+          <p v-if="!isOwner" class="caption t-3">{{ $t('المالك بس اللي يقدر يغيّر الشعار.') }}</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
       <div class="panel-head"><h2>{{ $t('العنوان العام') }}</h2></div>
       <div class="panel-body stack">
         <UiAlert tone="info">
@@ -169,9 +185,25 @@
 </template>
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { UiAlert, UiBadge, UiButton, UiEmpty, UiField, UiInput, UiSelect, UiSkeleton, UiSwitch, UiTable, UiTextarea, fmtDate, toast } from '../../ui';
+import { UiAlert, UiBadge, UiButton, UiEmpty, UiField, UiIcon, UiInput, UiSelect, UiSkeleton, UiSwitch, UiTable, UiTextarea, confirm, fmtDate, toast } from '../../ui';
 import { api, errText } from '../../api';
 import { t } from '../../i18n';
+import { brand, setBrand } from '../../brand';
+import { platformMe } from '../session';
+
+const isOwner = computed(() => platformMe.value?.role === 'owner');
+const logoBusy = ref(false);
+async function uploadLogo(e: Event) {
+  const input = e.target as HTMLInputElement; const file = input.files?.[0]; input.value = '';
+  if (!file) return;
+  logoBusy.value = true;
+  try { setBrand(await api.upload('/api/v1/platform/settings/branding/logo', file, file.name)); toast.success(t('الشعار اتغيّر')); }
+  catch (err) { toast.error(errText(err)); } finally { logoBusy.value = false; }
+}
+async function removeLogo() {
+  if (!(await confirm({ title: t('ترجع الشعار الأصلي؟'), confirmLabel: t('رجّعه'), danger: true }))) return;
+  try { setBrand(await api.del('/api/v1/platform/settings/branding/logo')); } catch (err) { toast.error(errText(err)); }
+}
 
 const data = ref<any>(null); const url = ref(''); const busy = ref(false);
 const b = ref<any>(null); const savingBackup = ref(false);
@@ -284,3 +316,9 @@ load();
 loadBackups();
 loadAi();
 </script>
+<style>
+.brand-row{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+.brand-box{width:120px;height:120px;flex:none;border-radius:var(--r-3);border:1px dashed var(--line-strong);display:grid;place-items:center;background:#fff;overflow:hidden}
+.brand-box img{width:100%;height:100%;object-fit:contain}
+.ui-btn.disabled{opacity:.5;pointer-events:none}
+</style>

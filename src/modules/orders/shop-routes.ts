@@ -1,4 +1,5 @@
 import { FastifyInstance, FastifyRequest } from 'fastify';
+import { brandView } from '../platform/brand';
 import { z } from 'zod';
 import { pone, row, rows, withTenant } from '../../platform/db';
 import { errors } from '../../platform/errors';
@@ -90,6 +91,7 @@ export async function shopRoutes(app: FastifyInstance) {
   app.get('/:slug/manifest.webmanifest', async (req, reply) => {
     const t = shop(req);
     const logo = mediaUrl(t.branding?.logo_media_id, 'md');
+    const platform = await brandView();
     reply.header('Content-Type', 'application/manifest+json').header('Cache-Control', 'public, max-age=300');
     return {
       name: t.name,
@@ -103,6 +105,8 @@ export async function shopRoutes(app: FastifyInstance) {
       background_color: t.branding?.mode === 'light' ? '#FFFFFF' : '#0E1013',
       icons: [
         ...(logo ? [{ src: logo, sizes: 'any', type: 'image/webp', purpose: 'any' }] : []),
+        // no logo of its own: the platform's, then the built-in icon
+        ...(!logo && platform.logo_url ? [{ src: platform.icon_large_url, sizes: '512x512', type: 'image/webp', purpose: 'any' }] : []),
         { src: '/icons/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
       ],
     };

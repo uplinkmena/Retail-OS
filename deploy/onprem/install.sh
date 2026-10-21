@@ -33,7 +33,7 @@ if [ -d /media ] || [ -d /run/media ]; then COMPOSE_FILE="docker-compose.yml:com
 
 umask 077
 cat > .env <<ENV
-# UPLINK Retail OS — إعدادات النسخة المحلية. الملف ده فيه أسرار: مايتبعتش لحد ومايترفعش على النت.
+# UPLINKO Retail OS — إعدادات النسخة المحلية. الملف ده فيه أسرار: مايتبعتش لحد ومايترفعش على النت.
 PORT=$PORT
 PUBLIC_URL=http://$IP:$PORT
 COMPOSE_FILE=$COMPOSE_FILE
@@ -78,7 +78,7 @@ if [ -z "$ok" ]; then
 fi
 
 cat > owner-credentials.txt <<TXT
-UPLINK Retail OS — دخول المالك
+UPLINKO Retail OS — دخول المالك
 العنوان : http://$IP:$PORT
 الإيميل  : $EMAIL
 الباسورد : $OWNER_PASS

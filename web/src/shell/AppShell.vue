@@ -35,7 +35,7 @@
         <button class="side-icon-btn" type="button" :aria-label="$t('تبديل الوضع الفاتح والداكن')" :title="modeTitle" @click="cycleMode"><UiIcon :name="theme.resolved === 'dark' ? 'moon' : 'sun'" :size="18" /></button>
       </header>
       <main class="content" id="main"><slot /></main>
-      <footer class="foot caption t-3"><span>UPLINK Retail OS</span><span class="num ltr">v{{ me?.version }}</span></footer>
+      <footer class="foot caption t-3"><span class="brand-line"><BrandMark :size="18" /><span class="ltr">{{ brand.name }}</span></span><span class="num ltr">v{{ me?.version }}</span></footer>
     </div>
     <UiCommand :open="cmdOpen" :commands="commands" @close="cmdOpen = false" />
   </div>
@@ -45,6 +45,8 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { UiIcon, UiCommand } from '../ui';
 import NotificationBell from './NotificationBell.vue';
+import BrandMark from './BrandMark.vue';
+import { brand } from '../brand';
 import { api } from '../api';
 import { me, can, hasModule } from '../app/session';
 import { theme, applyTheme } from '../theme';

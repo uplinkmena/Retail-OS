@@ -66,6 +66,7 @@ import { paymentRoutes } from './modules/payments/routes';
 import { einvoiceRoutes } from './modules/einvoice/routes';
 import { etaTick } from './modules/einvoice/service';
 import { kioskAdminRoutes, kioskRoutes } from './modules/kiosk/routes';
+import { publicBrandRoutes } from './modules/platform/brand';
 import { mallPlatformRoutes, mallPublicRoutes, mallStoreRoutes } from './modules/mall/routes';
 import { chatAdminRoutes } from './modules/chat/routes';
 import { restaurantRoutes } from './modules/restaurant/routes';
@@ -121,6 +122,8 @@ async function main() {
   });
 
   await app.register(mediaServeRoutes, { jwtVerify: (t: string) => app.jwt.verify<any>(t) } as any);
+  // the platform's own name and logo: /api/v1/brand, the favicon and the staff app's manifest
+  await app.register(publicBrandRoutes);
 
   // ---- API v1
   await app.register(async (v1) => {
@@ -200,7 +203,7 @@ async function main() {
       return reply.sendFile('index.html');
     });
   } else {
-    app.get('/', async () => ({ name: 'UPLINK Retail OS', version: VERSION }));
+    app.get('/', async () => ({ name: 'UPLINKO Retail OS', version: VERSION }));
   }
 
   if (redis.status === 'wait') await redis.connect().catch((e) => app.log.error(e, 'redis connect failed'));

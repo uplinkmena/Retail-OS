@@ -25,7 +25,7 @@
 
     <footer class="sh-foot">
       <span class="caption t-3">{{ shop?.name }}</span>
-      <span class="caption t-3">{{ $t('بواسطة UPLINK Retail OS') }}</span>
+      <span class="caption t-3 brand-line"><BrandMark :size="16" />{{ $t('بواسطة UPLINKO Retail OS') }}</span>
     </footer>
   </div>
 </template>
@@ -34,6 +34,7 @@ import { computed, onMounted, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { UiAlert, UiIcon, UiMenu, toast } from '../ui';
 import { api } from '../api';
+import BrandMark from '../shell/BrandMark.vue';
 import { t } from '../i18n';
 import { count, shop, shopper, signedOut, slug } from './store';
 

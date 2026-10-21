@@ -1,4 +1,4 @@
-/* ===== UPLINK Retail OS · three looks, one component library (docs/DESIGN.md) =====
+/* ===== UPLINKO Retail OS · three looks, one component library (docs/DESIGN.md) =====
    data-look  = wardiya (الوردية: dark, dense, keyboard) | raff (الرف: light, image-first) | souq (السوق: touch, signage)
    data-theme = light | dark (resolved by src/theme.ts; "auto" follows the device)
    --brand    = the store's own colour, set at runtime; every derived brand token is computed here. */
@@ -182,6 +182,7 @@ a.p-row:hover{background:var(--tile-2)}
 .auth-card{width:100%;max-width:420px;display:flex;flex-direction:column;gap:20px;padding:28px;background:var(--tile);border:1px solid var(--line);border-radius:var(--r-3);box-shadow:var(--shadow-pop)}
 .auth-head{display:flex;align-items:center;gap:14px}
 .auth-head h1{font-size:21px;line-height:30px}
+.brand-line{display:inline-flex;align-items:center;gap:6px}
 .auth-logo{width:52px;height:52px;border-radius:var(--r-2);object-fit:contain;background:var(--tile-2)}
 .auth-mono{width:52px;height:52px;flex:none;border-radius:var(--r-2);display:grid;place-items:center;background:var(--brand);color:var(--brand-ink);font-family:var(--display);font-size:24px;font-weight:700}
 .auth-foot{display:flex;justify-content:space-between;gap:12px;padding-top:14px;border-top:1px solid var(--line)}

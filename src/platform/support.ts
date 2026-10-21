@@ -96,7 +96,7 @@ async function ensureSupportAdmin(): Promise<{ id: string; session_version: numb
   // the password is not a way in: there is no way to set or use it, and the row is disabled between visits
   const r = await pone<any>(
     `INSERT INTO platform_admins (email, name, password_hash, role, status)
-     VALUES ($1, 'UPLINK Support', 'x-no-password-login', 'support', 'active') RETURNING id, session_version`, [SUPPORT_EMAIL]);
+     VALUES ($1, 'UPLINKO Support', 'x-no-password-login', 'support', 'active') RETURNING id, session_version`, [SUPPORT_EMAIL]);
   return r!;
 }
 

@@ -213,7 +213,7 @@ export async function productView(c: PoolClient, tenantId: string, id: string, c
   const units = await rows<any>(c, `SELECT pu.id, pu.unit_id, u.name AS unit_name, pu.factor, pu.price, pu.for_sale, pu.for_purchase, (SELECT code FROM barcodes b WHERE b.product_unit_id=pu.id AND b.tenant_id=pu.tenant_id LIMIT 1) AS barcode
     FROM product_units pu JOIN units u ON u.id=pu.unit_id AND u.tenant_id=pu.tenant_id WHERE pu.product_id=$1 AND pu.tenant_id=$2 ORDER BY pu.factor`, [id, tenantId]);
   const media = await rows<any>(c, `SELECT pm.media_id, pm.source, pm.sort, pm.variant_id FROM product_media pm WHERE pm.product_id=$1 AND pm.tenant_id=$2 ORDER BY pm.sort, pm.created_at`, [id, tenantId]);
-  const prices = await rows<any>(c, `SELECT pc.field, pc.old_value, pc.new_value, pc.at, pc.variant_id, coalesce(us.name, 'UPLINK') AS by FROM price_changes pc LEFT JOIN users us ON us.id=pc.changed_by AND us.tenant_id=pc.tenant_id
+  const prices = await rows<any>(c, `SELECT pc.field, pc.old_value, pc.new_value, pc.at, pc.variant_id, coalesce(us.name, 'UPLINKO') AS by FROM price_changes pc LEFT JOIN users us ON us.id=pc.changed_by AND us.tenant_id=pc.tenant_id
     WHERE pc.tenant_id=$1 AND pc.variant_id = ANY($2::uuid[]) ${canCost ? '' : `AND pc.field <> 'cost'`} ORDER BY pc.at DESC LIMIT 15`, [tenantId, variants.map((v) => v.id)]);
   const strip = (v: any) => (canCost ? v : { ...v, cost: undefined });
   return {
@@ -308,7 +308,7 @@ export async function approveContribution(c: PoolClient, contributionId: string,
     JOIN tenants t ON t.id=p.tenant_id WHERE b.code=$1 AND p.image_media_id IS NULL AND p.status <> 'archived' AND coalesce((t.settings->>'share_global')::boolean, true)`, [k.barcode]);
   for (const t of targets) {
     await addProductImage(c, t.tenant_id, t.id, k.media_id, 'global', null, true);
-    await auditIn(c, { tenantId: t.tenant_id, actor: { type: 'system', label: 'UPLINK catalogue' }, action: 'product.image_from_catalog', target: { type: 'product', id: t.id, label: t.name }, after: { barcode: k.barcode } });
+    await auditIn(c, { tenantId: t.tenant_id, actor: { type: 'system', label: 'UPLINKO catalogue' }, action: 'product.image_from_catalog', target: { type: 'product', id: t.id, label: t.name }, after: { barcode: k.barcode } });
   }
   const using = (await row<any>(c, `SELECT count(DISTINCT p.tenant_id)::int AS n FROM barcodes b JOIN product_variants v ON v.id=b.variant_id AND v.tenant_id=b.tenant_id JOIN products p ON p.id=v.product_id AND p.tenant_id=v.tenant_id WHERE b.code=$1 AND p.image_media_id=$2`, [k.barcode, k.media_id]))!.n;
   await c.query(`UPDATE global_products SET stores_using=$2 WHERE id=$1`, [g!.id, using]);

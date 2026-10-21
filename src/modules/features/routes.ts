@@ -36,7 +36,7 @@ export async function featureRoutes(app: FastifyInstance) {
     const t = tenant(req), s = staff(req);
     // a licence that names its features narrows what may be switched on; one that names none narrows nothing
     if (b.enabled && !(await licenseAllowsModule(key, t.id))) {
-      throw new ApiError(403, 'license_feature', `The licence does not cover ${key}`, 'الخاصية دي مش داخلة في ترخيصك — كلّم UPLINK');
+      throw new ApiError(403, 'license_feature', `The licence does not cover ${key}`, 'الخاصية دي مش داخلة في ترخيصك — كلّم UPLINKO');
     }
     return withTenant(t.id, async (c) => {
       const current = new Set((await rows<any>(c, `SELECT module FROM tenant_modules WHERE tenant_id=$1 AND enabled`, [t.id])).map((r) => r.module));

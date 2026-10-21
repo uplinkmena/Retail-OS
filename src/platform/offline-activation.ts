@@ -165,7 +165,7 @@ export async function readGrant(code: string, opts: { requireNonce?: boolean } =
   const input = Buffer.concat([Buffer.from('UCA1'), signed]);
   const keys = await ccKeys().catch(() => ({} as Record<string, string>));
   if (!Object.keys(keys).length)
-    throw new ApiError(400, 'no_keys', 'This copy holds no UPLINK public key to check the code against',
+    throw new ApiError(400, 'no_keys', 'This copy holds no UPLINKO public key to check the code against',
       'النسخة دي مالهاش مفتاح تحقق — لازم تتوصل بمركز التحكم مرة واحدة على الأقل، أو المفتاح يتحط وقت التركيب');
 
   let kid: string | null = null;
@@ -174,7 +174,7 @@ export async function readGrant(code: string, opts: { requireNonce?: boolean } =
     if (createHash('sha256').update(k).digest()[0] !== kidByte) continue;
     try { if (edVerify(null, input, createPublicKey(pem), signature)) { kid = k; break; } } catch { /* next key */ }
   }
-  if (!kid) throw new ApiError(400, 'bad_signature', 'The signature does not match', 'الكود مش موقّع من UPLINK — تأكد إنك كتبته صح');
+  if (!kid) throw new ApiError(400, 'bad_signature', 'The signature does not match', 'الكود مش موقّع من UPLINKO — تأكد إنك كتبته صح');
 
   const mine = (await machineDigest()).toString('hex');
   if (fp !== mine)

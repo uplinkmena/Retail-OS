@@ -55,7 +55,7 @@ export async function setAiSettings(patch: { base_url?: string; model?: string; 
   await pq(`INSERT INTO platform_settings(key, value, updated_by) VALUES ('assistant', $1, $2) ON CONFLICT (key) DO UPDATE SET value=$1, updated_by=$2, updated_at=now()`, [JSON.stringify(next), by]);
 }
 
-const SYSTEM = (store: { name: string; currency: string; timezone: string; today: string }) => `أنت مساعد داخل نظام UPLINK Retail OS لمحل اسمه «${store.name}». العملة ${store.currency}، التوقيت ${store.timezone}، والنهارده ${store.today}.
+const SYSTEM = (store: { name: string; currency: string; timezone: string; today: string }) => `أنت مساعد داخل نظام UPLINKO Retail OS لمحل اسمه «${store.name}». العملة ${store.currency}، التوقيت ${store.timezone}، والنهارده ${store.today}.
 قواعدك:
 - جاوب بالعربي المصري البسيط، وباختصار، وبالأرقام.
 - كل رقم تقوله لازم يكون جاي من نتيجة أداة في نفس المحادثة. لو ماعندكش الرقم، نادي الأداة المناسبة. لو مفيش أداة تجيبه، قول كده صراحة — ماتخمّنش ولا تقرّب من دماغك.
@@ -68,7 +68,7 @@ export type Msg = { role: 'system' | 'user' | 'assistant' | 'tool'; content: str
 /** One question, answered. Every tool call and the answer are written down before the caller sees them. */
 export async function ask(o: { tenantId: string; userId: string; store: { name: string; currency: string; timezone: string }; can: (p: string) => boolean; question: string; history?: { role: 'user' | 'assistant'; content: string }[] }): Promise<{ answer: string; tools: any[]; turn_id: number }> {
   const s = await aiSettings();
-  if (!s.base_url || !s.model) throw new ApiError(503, 'ai_not_configured', 'The assistant has no model configured', 'المساعد لسه مش متظبط — UPLINK محتاجة تحط عنوان النموذج ومفتاحه في إعدادات المنصة');
+  if (!s.base_url || !s.model) throw new ApiError(503, 'ai_not_configured', 'The assistant has no model configured', 'المساعد لسه مش متظبط — UPLINKO محتاجة تحط عنوان النموذج ومفتاحه في إعدادات المنصة');
   const used = await withTenant(o.tenantId, (c) => row<any>(c, `SELECT count(*)::int AS n FROM assistant_turns WHERE tenant_id=$1 AND at > now() - interval '24 hours'`, [o.tenantId]));
   if ((used?.n || 0) >= s.daily_cap) throw new ApiError(429, 'ai_cap', 'The store used up today’s questions', 'المحل استهلك أسئلة النهارده — بكرة تاني');
 

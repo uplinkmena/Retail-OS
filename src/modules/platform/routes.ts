@@ -13,6 +13,7 @@ import { TEMPLATES, templateByCode } from '../../catalog/templates';
 import { LOOKS, LOOK_KEYS } from '../../catalog/themes';
 import { moduleView, templateList } from '../features/routes';
 import { platformCatalogRoutes } from './catalog-routes';
+import { platformBrandRoutes } from './brand';
 import { publicUrlNow } from '../../platform/public-url';
 import { redeemSupport } from '../../platform/support';
 
@@ -159,7 +160,7 @@ export async function platformRoutes(app: FastifyInstance) {
         await c.query(`UPDATE users SET password_hash=$3, must_change_password=true, session_version=session_version+1, failed_logins=0, locked_until=NULL WHERE id=$1 AND tenant_id=$2`, [u.id, id, hashPassword(pw)]);
         const actor = actorOf(req);
         await platformAuditIn(c, { tenantId: id, actor, action: 'tenant.owner_password_reset', target: { type: 'user', id: u.id, label: u.username }, reason: b.reason });
-        await auditIn(c, { tenantId: id, actor, action: 'user.password_reset', target: { type: 'user', id: u.id, label: u.username }, reason: `UPLINK support: ${b.reason}` });
+        await auditIn(c, { tenantId: id, actor, action: 'user.password_reset', target: { type: 'user', id: u.id, label: u.username }, reason: `UPLINKO support: ${b.reason}` });
       });
       return { ok: true, temp_password: pw };
     });
@@ -177,5 +178,6 @@ export async function platformRoutes(app: FastifyInstance) {
 
     p.get('/templates', async () => ({ templates: TEMPLATES.map((t) => ({ ...t })) }));
     await p.register(platformCatalogRoutes);
+    await p.register(platformBrandRoutes);
   });
 }

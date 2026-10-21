@@ -35,7 +35,7 @@ export type Connection = { baseUrl: string; apiKey: string; sandbox?: boolean };
 /** Codes where sending again later could work; everything else is a decision, not a hiccup. */
 const RETRYABLE = new Set(['rate_limited', 'quota_exceeded', 'daily_cap_reached', 'channel_unavailable', 'send_failed', 'internal_error', 'network', 'timeout']);
 
-const TIMEOUT_MS = 60_000;   // UPLINK WA waits on the WhatsApp socket itself before it answers
+const TIMEOUT_MS = 60_000;   // UPLINKO WA waits on the WhatsApp socket itself before it answers
 
 export class UplinkWhatsAppProvider implements MessagingProvider {
   readonly name = 'uplink_wa';
@@ -53,7 +53,7 @@ export class UplinkWhatsAppProvider implements MessagingProvider {
       res = await fetch(this.url(path), { ...init, headers, signal: AbortSignal.timeout(TIMEOUT_MS) });
     } catch (e: any) {
       const timeout = e?.name === 'TimeoutError' || e?.name === 'AbortError';
-      throw new SendError(timeout ? 'timeout' : 'network', timeout ? 'UPLINK WA did not answer in time' : `Could not reach UPLINK WA: ${e?.message || e}`, true);
+      throw new SendError(timeout ? 'timeout' : 'network', timeout ? 'UPLINKO WA did not answer in time' : `Could not reach UPLINKO WA: ${e?.message || e}`, true);
     }
     let body: any = null;
     try { body = await res.json(); } catch { body = null; }
@@ -62,7 +62,7 @@ export class UplinkWhatsAppProvider implements MessagingProvider {
 
   private fail(status: number, body: any): never {
     const code = (body?.error as string) || (status >= 500 ? 'internal_error' : 'send_failed');
-    const message = (body?.message as string) || `UPLINK WA answered ${status}`;
+    const message = (body?.message as string) || `UPLINKO WA answered ${status}`;
     throw new SendError(code, message, RETRYABLE.has(code) || status >= 500 || status === 429, status);
   }
 
@@ -107,8 +107,8 @@ export class UplinkWhatsAppProvider implements MessagingProvider {
   async verify(): Promise<VerifyResult> {
     try {
       const { status, body } = await this.call('/account');
-      if (status === 401) return { ok: false, code: 'unauthorized', error: 'The key was refused by UPLINK WA' };
-      if (status < 200 || status >= 300) return { ok: false, code: (body?.error as string) || 'error', error: (body?.message as string) || `UPLINK WA answered ${status}` };
+      if (status === 401) return { ok: false, code: 'unauthorized', error: 'The key was refused by UPLINKO WA' };
+      if (status < 200 || status >= 300) return { ok: false, code: (body?.error as string) || 'error', error: (body?.message as string) || `UPLINKO WA answered ${status}` };
       return { ok: true, account: body, accountName: body?.client?.name ?? null, sandbox: !!body?.sandbox };
     } catch (e: any) {
       return { ok: false, code: e?.code || 'network', error: e?.message || String(e) };

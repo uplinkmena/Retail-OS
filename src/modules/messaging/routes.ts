@@ -86,7 +86,7 @@ export async function messagingRoutes(app: FastifyInstance) {
     const t = tenant(req);
     const baseUrl = (b.base_url || config.waBaseUrl).replace(/\/+$/, '');
     const check = await providerFor({ baseUrl, apiKey: b.api_key }).verify();
-    if (!check.ok) throw errors.validation(check.error || 'The key was refused', `UPLINK WA رفض المفتاح: ${check.error || 'غير معروف'}`);
+    if (!check.ok) throw errors.validation(check.error || 'The key was refused', `UPLINKO WA رفض المفتاح: ${check.error || 'غير معروف'}`);
 
     const hint = `${b.api_key.slice(0, 8)}…${b.api_key.slice(-4)}`;
     const saved = await withTenant(t.id, async (c) => {
@@ -220,7 +220,7 @@ export async function messagingRoutes(app: FastifyInstance) {
     const conn = await withTenant(t.id, (c) => openConnection(c, t.id));
     if (!conn) throw errors.state('WhatsApp is not connected', SKIP_AR.not_connected);
     const check = await providerFor(conn).verify();
-    if (!check.ok) throw errors.state(check.error || 'refused', PROVIDER_AR[check.code || ''] || `UPLINK WA رفض الاتصال: ${check.error || ''}`);
+    if (!check.ok) throw errors.state(check.error || 'refused', PROVIDER_AR[check.code || ''] || `UPLINKO WA رفض الاتصال: ${check.error || ''}`);
     await withTenant(t.id, (c) => c.query(`UPDATE wa_connections SET account=$2, last_checked_at=now(), status='connected', last_error=NULL WHERE tenant_id=$1`, [t.id, JSON.stringify(check.account || {})]));
     const issues = accountIssues(check.account);
     if (issues.length) throw errors.state(`account not ready: ${issues.map((i) => i.code).join(', ')}`, issues.map((i) => i.ar).join(' '));

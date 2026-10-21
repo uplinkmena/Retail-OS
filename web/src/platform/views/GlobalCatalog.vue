@@ -1,6 +1,6 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('كتالوج UPLINK')" :description="$t('لما محل يصوّر صنف عليه باركود حقيقي، الاسم والصورة بييجوا هنا للمراجعة. بعد الموافقة، كل محل عنده نفس الباركود ومن غير صورة بياخدها تلقائيًا. الأسعار والمخزون عمرها ما بتتشارك.')">
+    <PageHeader :title="$t('كتالوج UPLINKO')" :description="$t('لما محل يصوّر صنف عليه باركود حقيقي، الاسم والصورة بييجوا هنا للمراجعة. بعد الموافقة، كل محل عنده نفس الباركود ومن غير صورة بياخدها تلقائيًا. الأسعار والمخزون عمرها ما بتتشارك.')">
       <template #actions><UiSwitch v-if="platformMe?.role === 'owner'" :model-value="settings.auto_approve" :label="$t('موافقة تلقائية')" @update:model-value="setAuto" /></template>
     </PageHeader>
     <UiTabs v-model="tab" :tabs="tabs" />

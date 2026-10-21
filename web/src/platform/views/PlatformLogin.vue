@@ -2,8 +2,8 @@
   <div class="auth">
     <section class="auth-card settle">
       <header class="auth-head">
-        <span class="auth-mono" aria-hidden="true"><UiIcon name="cart" :size="24" /></span>
-        <div><h1 class="ltr" style="text-align:start">UPLINK Retail OS</h1><p class="sm t-2">{{ $t('لوحة المنصة لفريق UPLINK: إنشاء المتاجر ومتابعتها.') }}</p></div>
+        <BrandMark :size="52" />
+        <div><h1 class="ltr" style="text-align:start">{{ brand.name }}</h1><p class="sm t-2">{{ $t('لوحة المنصة لفريق UPLINKO: إنشاء المتاجر ومتابعتها.') }}</p></div>
       </header>
       <UiAlert v-if="route.query.expired" tone="warning">{{ $t('انتهت الجلسة، سجّل الدخول مرة أخرى.') }}</UiAlert>
       <form v-if="!supportMode" class="stack" @submit.prevent="submit" novalidate>
@@ -29,7 +29,9 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
-import { UiField, UiInput, UiButton, UiAlert, UiIcon } from '../../ui';
+import { UiField, UiInput, UiButton, UiAlert } from '../../ui';
+import BrandMark from '../../shell/BrandMark.vue';
+import { brand } from '../../brand';
 import { api, errText } from '../../api';
 import { loadPlatformMe } from '../session';
 import { applyTheme } from '../../theme';

@@ -82,14 +82,14 @@
       </form>
     </section>
 
-    <!-- catalogue: shared UPLINK catalogue, scale barcodes, custom product fields -->
+    <!-- catalogue: shared UPLINKO catalogue, scale barcodes, custom product fields -->
     <div v-else-if="tab === 'catalog'" class="stack lg settle">
       <UiSkeleton v-if="!cf" :lines="6" />
       <template v-else>
         <section class="panel">
-          <div class="panel-head"><h2>{{ $t('كتالوج UPLINK المشترك') }}</h2></div>
+          <div class="panel-head"><h2>{{ $t('كتالوج UPLINKO المشترك') }}</h2></div>
           <div class="panel-body stack">
-            <UiSwitch v-model="cf.share_global" :label="$t('شارك واستفيد من صور المنتجات')" :hint="$t('لما ترفع صورة لصنف عليه باركود حقيقي، اسمه وصورته بيتبعتوا لـ UPLINK للمراجعة، ولما يتقبلوا بيوصلوا لكل المحلات. وبالعكس، أي صنف عندك من غير صورة بياخد صورته من الكتالوج. الأسعار والمخزون وبيانات محلك عمرها ما بتتشارك.')" />
+            <UiSwitch v-model="cf.share_global" :label="$t('شارك واستفيد من صور المنتجات')" :hint="$t('لما ترفع صورة لصنف عليه باركود حقيقي، اسمه وصورته بيتبعتوا لـ UPLINKO للمراجعة، ولما يتقبلوا بيوصلوا لكل المحلات. وبالعكس، أي صنف عندك من غير صورة بياخد صورته من الكتالوج. الأسعار والمخزون وبيانات محلك عمرها ما بتتشارك.')" />
           </div>
         </section>
         <section v-if="hasModule('weights')" class="panel">

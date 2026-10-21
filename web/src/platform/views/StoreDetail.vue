@@ -53,7 +53,7 @@
         </div>
       </section>
       <section class="panel">
-        <div class="panel-head"><h2>{{ $t('نشاط UPLINK على المتجر') }}</h2></div>
+        <div class="panel-head"><h2>{{ $t('نشاط UPLINKO على المتجر') }}</h2></div>
         <div class="panel-body"><ul class="act"><li v-for="a in d.activity" :key="a.id"><span class="act-dot" :class="a.result" aria-hidden="true"></span><span class="grow sm"><span class="mono ltr">{{ a.actor_label }}</span> · {{ a.action }}<span v-if="a.target_label" class="t-3"> · {{ a.target_label }}</span></span><time class="caption t-3">{{ fmtRel(a.at) }}</time></li></ul></div>
       </section>
     </template>

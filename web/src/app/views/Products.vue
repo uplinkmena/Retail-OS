@@ -157,7 +157,7 @@ async function quickPhoto(p: any, e: Event) {
     if (blob.size > 8 * 1024 * 1024) throw new Error(t('الصورة أكبر من 8 ميجا'));
     const r = await api.upload(`/api/v1/products/${p.id}/images`, blob, file.name);
     p.image_url = r.product.image_url; p.thumb = r.product.image_url; missing.value = Math.max(0, missing.value - 1);
-    toast.success(r.submitted_to_catalog?.length ? t('الصورة اتحفظت، واتبعتت لكتالوج UPLINK عشان تفيد باقي المحلات بعد المراجعة') : t('الصورة اتحفظت وهتظهر في الكاشير وتطبيق العميل'));
+    toast.success(r.submitted_to_catalog?.length ? t('الصورة اتحفظت، واتبعتت لكتالوج UPLINKO عشان تفيد باقي المحلات بعد المراجعة') : t('الصورة اتحفظت وهتظهر في الكاشير وتطبيق العميل'));
   } catch (err) { toast.error(errText(err)); } finally { uploading.value = ''; }
 }
 

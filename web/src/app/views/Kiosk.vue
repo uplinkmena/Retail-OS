@@ -1,6 +1,7 @@
 <template>
   <div class="ks">
     <div v-if="!token" class="ks-setup">
+      <BrandMark :size="64" />
       <h1>{{ $t('تجهيز الكشك') }}</h1>
       <p class="t-2">{{ $t('الصق كود الجهاز اللي طلع لك من شاشة «الأكشاك» في النظام. بيتحفظ على الجهاز ده بس.') }}</p>
       <UiInput v-model="typed" mono dir="ltr" placeholder="rosk_kiosk_…" @enter="adopt" />
@@ -84,6 +85,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
 import { UiAlert, UiButton, UiField, UiIcon, UiInput, UiSkeleton, fmtMoney } from '../../ui';
 import { t } from '../../i18n';
 import { applyTheme } from '../../theme';
+import BrandMark from '../../shell/BrandMark.vue';
 
 /**
  * The screen in the aisle. It speaks to its own door (/api/kiosk/v1) with the device token and nothing

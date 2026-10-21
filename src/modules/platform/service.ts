@@ -100,7 +100,7 @@ export async function applyTemplate(c: PoolClient, tenantId: string, code: strin
 export async function bootstrapPlatform(): Promise<{ created: boolean }> {
   const any = await pone(`SELECT 1 FROM platform_admins LIMIT 1`);
   if (any || !config.bootstrapPlatformPassword) return { created: false };
-  await pq(`INSERT INTO platform_admins(email, name, password_hash, role) VALUES ($1,'UPLINK Owner',$2,'owner')`, [config.bootstrapPlatformEmail, hashPassword(config.bootstrapPlatformPassword)]);
+  await pq(`INSERT INTO platform_admins(email, name, password_hash, role) VALUES ($1,'UPLINKO Owner',$2,'owner')`, [config.bootstrapPlatformEmail, hashPassword(config.bootstrapPlatformPassword)]);
   return { created: true };
 }
 

@@ -95,37 +95,37 @@ export function accountIssues(account: any): AccountIssue[] {
   const out: AccountIssue[] = [];
   const services: any[] = Array.isArray(account.services) ? account.services : [];
   if (!services.some((x) => x?.code === 'whatsapp_notify')) {
-    out.push({ code: 'service_not_enabled', ar: 'خدمة إرسال الرسائل (whatsapp_notify) مش مفعّلة للحساب ده في UPLINK WA. فعّلها من لوحة UPLINK WA ← العميل ← الخدمات.' });
+    out.push({ code: 'service_not_enabled', ar: 'خدمة إرسال الرسائل (whatsapp_notify) مش مفعّلة للحساب ده في UPLINKO WA. فعّلها من لوحة UPLINKO WA ← العميل ← الخدمات.' });
   }
   const mode = account.client?.billing_mode;
   if (mode === 'prepaid') {
-    if (!account.wallet || Number(account.wallet.balance) <= 0) out.push({ code: 'insufficient_credits', ar: 'محفظة الحساب في UPLINK WA فاضية — اشحنها عشان الرسايل تخرج.' });
+    if (!account.wallet || Number(account.wallet.balance) <= 0) out.push({ code: 'insufficient_credits', ar: 'محفظة الحساب في UPLINKO WA فاضية — اشحنها عشان الرسايل تخرج.' });
   } else if (!account.subscription) {
-    out.push({ code: 'subscription_expired', ar: 'مفيش اشتراك فعّال للحساب ده في UPLINK WA — اعمله اشتراك من لوحة UPLINK WA.' });
+    out.push({ code: 'subscription_expired', ar: 'مفيش اشتراك فعّال للحساب ده في UPLINKO WA — اعمله اشتراك من لوحة UPLINKO WA.' });
   } else if (Number(account.subscription.remaining) <= 0) {
-    out.push({ code: 'quota_exceeded', ar: 'رصيد رسايل الشهر خلص على الاشتراك الحالي في UPLINK WA.' });
+    out.push({ code: 'quota_exceeded', ar: 'رصيد رسايل الشهر خلص على الاشتراك الحالي في UPLINKO WA.' });
   }
   return out;
 }
 
 /** The provider's own refusal, said in words a shop owner can act on. */
 export const PROVIDER_AR: Record<string, string> = {
-  service_not_enabled: 'خدمة إرسال الرسائل مش مفعّلة للحساب في UPLINK WA.',
-  subscription_expired: 'مفيش اشتراك فعّال للحساب في UPLINK WA.',
-  insufficient_credits: 'رصيد المحفظة في UPLINK WA خلص.',
+  service_not_enabled: 'خدمة إرسال الرسائل مش مفعّلة للحساب في UPLINKO WA.',
+  subscription_expired: 'مفيش اشتراك فعّال للحساب في UPLINKO WA.',
+  insufficient_credits: 'رصيد المحفظة في UPLINKO WA خلص.',
   quota_exceeded: 'رصيد رسايل الشهر خلص.',
   daily_cap_reached: 'الحد اليومي للحساب اتستهلك — هتكمل بكرة.',
-  channel_unavailable: 'مفيش قناة واتساب متصلة دلوقتي في UPLINK WA.',
+  channel_unavailable: 'مفيش قناة واتساب متصلة دلوقتي في UPLINKO WA.',
   phone_not_on_whatsapp: 'الرقم ده مش مسجّل على واتساب.',
   invalid_phone: 'الرقم مش صالح.',
   phone_blocked: 'الرقم ده محظور.',
-  client_suspended: 'الحساب موقوف في UPLINK WA.',
-  client_pending: 'الحساب لسه مستني التفعيل في UPLINK WA.',
-  unauthorized: 'المفتاح مرفوض — جدّده من UPLINK WA والصقه تاني.',
-  forbidden: 'الحساب مش مسموح له بالإجراء ده في UPLINK WA.',
+  client_suspended: 'الحساب موقوف في UPLINKO WA.',
+  client_pending: 'الحساب لسه مستني التفعيل في UPLINKO WA.',
+  unauthorized: 'المفتاح مرفوض — جدّده من UPLINKO WA والصقه تاني.',
+  forbidden: 'الحساب مش مسموح له بالإجراء ده في UPLINKO WA.',
   rate_limited: 'طلبات كتير في وقت قصير — بيحاول تاني لوحده.',
-  timeout: 'UPLINK WA ماردّش في الوقت المحدد — بيحاول تاني لوحده.',
-  network: 'مقدرناش نوصل لـUPLINK WA — بيحاول تاني لوحده.',
+  timeout: 'UPLINKO WA ماردّش في الوقت المحدد — بيحاول تاني لوحده.',
+  network: 'مقدرناش نوصل لـUPLINKO WA — بيحاول تاني لوحده.',
   send_failed: 'واتساب رفض الرسالة.',
   not_connected: 'مفيش رقم واتساب متربوط للمتجر.',
 };

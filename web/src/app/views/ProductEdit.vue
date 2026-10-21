@@ -3,7 +3,7 @@
     <UiError v-if="loadError" :request-id="loadError?.body?.request_id" @retry="init" />
     <UiSkeleton v-else-if="!meta" :lines="12" />
     <template v-else>
-      <PageHeader :title="isNew ? (form.kind === 'service' ? $t('خدمة جديدة') : $t('صنف جديد')) : form.name || $t('صنف')" :description="isNew ? $t('ابدأ بالباركود لو موجود: لو الصنف في كتالوج UPLINK هنجيب اسمه وصورته.') : `${original?.sku || ''}`">
+      <PageHeader :title="isNew ? (form.kind === 'service' ? $t('خدمة جديدة') : $t('صنف جديد')) : form.name || $t('صنف')" :description="isNew ? $t('ابدأ بالباركود لو موجود: لو الصنف في كتالوج UPLINKO هنجيب اسمه وصورته.') : `${original?.sku || ''}`">
         <template #status><UiBadge v-if="!isNew" :tone="form.status === 'active' ? 'success' : form.status === 'draft' ? 'warning' : 'neutral'" dot>{{ STATUS[form.status] }}</UiBadge></template>
         <template #actions>
           <UiButton icon="arrow-right" variant="ghost" to="/products">{{ $t('رجوع') }}</UiButton>
@@ -27,7 +27,7 @@
               <UiAlert v-if="lookup?.local" tone="warning" :title="$t('الصنف ده موجود عندك بالفعل')"><router-link :to="`/products/${lookup.local.id}`">{{ lookup.local.name }}</router-link></UiAlert>
               <div v-else-if="lookup?.global" class="gsug">
                 <ProductThumb :src="lookup.global.image_url" :name="lookup.global.name" size="md" />
-                <span class="grow stack" style="gap:2px"><span class="caption t-3">{{ $t('لقيناه في كتالوج UPLINK') }}</span><strong>{{ lookup.global.name }}</strong><span v-if="lookup.global.brand_name" class="caption t-3">{{ lookup.global.brand_name }}</span></span>
+                <span class="grow stack" style="gap:2px"><span class="caption t-3">{{ $t('لقيناه في كتالوج UPLINKO') }}</span><strong>{{ lookup.global.name }}</strong><span v-if="lookup.global.brand_name" class="caption t-3">{{ lookup.global.brand_name }}</span></span>
                 <UiButton variant="primary" size="sm" @click="useGlobal">{{ $t('استخدم الاسم') }}</UiButton>
               </div>
               <p v-else-if="lookup" class="caption t-3">{{ lookup.valid_gtin ? $t('باركود صحيح ومش موجود في الكتالوج. أول ما ترفع صورة هتتبعت للمراجعة وتفيد باقي المحلات.') : $t('كود داخلي أو غير قياسي، هيتسجل لمحلك بس.') }}</p>
@@ -173,11 +173,11 @@
                     <button v-if="!m.primary && m.media_id" type="button" :title="$t('اجعلها الأساسية')" :aria-label="$t('اجعلها الأساسية')" @click="makePrimary(m)"><UiIcon name="star" :size="14" /></button>
                     <button type="button" :title="$t('حذف')" :aria-label="$t('حذف')" @click="removeImage(m)"><UiIcon name="trash" :size="14" /></button>
                   </div>
-                  <span v-if="m.source === 'global'" class="pe-src">UPLINK</span>
+                  <span v-if="m.source === 'global'" class="pe-src">UPLINKO</span>
                 </div>
               </div>
               <label v-if="can('media.manage')" class="ui-btn secondary block" :class="{ loading: uploading }"><UiIcon :name="uploading ? 'spinner' : 'upload'" :size="16" :class="{ spin: uploading }" />{{ $t('إضافة صور') }}<input type="file" accept="image/*" multiple class="sr-only" :disabled="uploading" @change="pickImages" /></label>
-              <p class="caption t-3">{{ $t('الصورة بتظهر في الكاشير وتطبيق العميل والبحث. لو الصنف عليه باركود حقيقي، اسمه وصورته (من غير السعر) بيتبعتوا لكتالوج UPLINK بعد المراجعة.') }}</p>
+              <p class="caption t-3">{{ $t('الصورة بتظهر في الكاشير وتطبيق العميل والبحث. لو الصنف عليه باركود حقيقي، اسمه وصورته (من غير السعر) بيتبعتوا لكتالوج UPLINKO بعد المراجعة.') }}</p>
             </div>
           </section>
           <section class="panel">
@@ -284,13 +284,13 @@ async function uploadFiles(id: string, files: File[]) {
       const r = await api.upload(`/api/v1/products/${id}/images`, blob, f.name);
       original.value = r.product; shared = shared || !!r.submitted_to_catalog?.length;
     }
-    toast.success(shared ? t('الصور اتحفظت، واتبعتت لكتالوج UPLINK للمراجعة') : t('الصور اتحفظت'));
+    toast.success(shared ? t('الصور اتحفظت، واتبعتت لكتالوج UPLINKO للمراجعة') : t('الصور اتحفظت'));
   } catch (e) { toast.error(errText(e)); } finally { uploading.value = false; }
 }
 async function makePrimary(m: any) { try { await api.put(`/api/v1/products/${original.value.id}/images/${m.media_id}/primary`); original.value = await api.get(`/api/v1/products/${original.value.id}`); } catch (e) { toast.error(errText(e)); } }
 async function removeImage(m: any) {
   if (m.pending) { pending.value = pending.value.filter((p) => p.key !== m.key); return; }
-  if (!(await confirm({ title: t('حذف الصورة؟'), message: m.source === 'global' ? t('الصورة جاية من كتالوج UPLINK، هتتشال من صنفك بس.') : undefined, confirmLabel: t('حذف'), danger: true }))) return;
+  if (!(await confirm({ title: t('حذف الصورة؟'), message: m.source === 'global' ? t('الصورة جاية من كتالوج UPLINKO، هتتشال من صنفك بس.') : undefined, confirmLabel: t('حذف'), danger: true }))) return;
   try { await api.del(`/api/v1/products/${original.value.id}/images/${m.media_id}`); original.value = await api.get(`/api/v1/products/${original.value.id}`); } catch (e) { toast.error(errText(e)); }
 }
 

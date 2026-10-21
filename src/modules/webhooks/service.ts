@@ -78,7 +78,7 @@ export async function emitTest(c: PoolClient, tenantId: string, endpointId: stri
   const seq = await nextCounter(c, tenantId, 'webhook_event');
   const ev = await row<any>(c, `INSERT INTO webhook_events (tenant_id, seq, topic, subject_type, subject_label, payload)
     VALUES ($1,$2,$3,'webhook_endpoint',$4,$5) RETURNING id`,
-    [tenantId, seq, TEST_TOPIC, by, JSON.stringify({ message: 'This is a test delivery from UPLINK Retail OS', message_ar: 'دي رسالة تجربة من UPLINK Retail OS' })]);
+    [tenantId, seq, TEST_TOPIC, by, JSON.stringify({ message: 'This is a test delivery from UPLINKO Retail OS', message_ar: 'دي رسالة تجربة من UPLINKO Retail OS' })]);
   const d = await row<any>(c, `INSERT INTO webhook_deliveries (tenant_id, endpoint_id, event_id, topic) VALUES ($1,$2,$3,$4) RETURNING id`,
     [tenantId, endpointId, ev!.id, TEST_TOPIC]);
   return d!.id;

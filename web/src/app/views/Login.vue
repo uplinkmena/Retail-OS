@@ -3,7 +3,8 @@
     <section class="auth-card settle">
       <header class="auth-head">
         <img v-if="store?.logo_url" :src="store.logo_url" alt="" class="auth-logo" />
-        <span v-else class="auth-mono" aria-hidden="true">{{ (store?.name || 'U').charAt(0) }}</span>
+        <span v-else-if="store" class="auth-mono" aria-hidden="true">{{ store.name.charAt(0) }}</span>
+        <BrandMark v-else :size="52" />
         <div>
           <h1>{{ store?.name || $t('تسجيل دخول الموظفين') }}</h1>
           <p class="sm t-2">{{ store ? $t('أهلًا بيك، سجّل دخولك عشان تبدأ الوردية.') : $t('اكتب كود المتجر واسم المستخدم وكلمة المرور.') }}</p>
@@ -23,7 +24,7 @@
         <UiAlert v-if="error" tone="danger">{{ error }}</UiAlert>
         <UiButton type="submit" variant="primary" block :loading="busy" :disabled="!form.store || !form.username || !form.password">{{ $t('دخول') }}</UiButton>
       </form>
-      <footer class="auth-foot caption t-3"><span>UPLINK Retail OS</span><button type="button" class="link-btn" @click="switchLocale(locale === 'ar' ? 'en' : 'ar')">{{ locale === 'ar' ? 'English' : 'العربية' }}</button><a href="/platform/login">{{ $t('دخول فريق UPLINK') }}</a></footer>
+      <footer class="auth-foot caption t-3"><span class="brand-line"><BrandMark :size="18" /><span class="ltr">{{ brand.name }}</span></span><button type="button" class="link-btn" @click="switchLocale(locale === 'ar' ? 'en' : 'ar')">{{ locale === 'ar' ? 'English' : 'العربية' }}</button><a href="/platform/login">{{ $t('دخول فريق UPLINKO') }}</a></footer>
     </section>
   </div>
 </template>
@@ -34,12 +35,14 @@ import { UiField, UiInput, UiButton, UiAlert } from '../../ui';
 import { api, errText } from '../../api';
 import { loadMe, me } from '../session';
 import { applyTheme } from '../../theme';
+import BrandMark from '../../shell/BrandMark.vue';
+import { brand } from '../../brand';
 import { t, locale, switchLocale } from '../../i18n';
 
 const route = useRoute(); const router = useRouter();
 const form = reactive({ store: (route.query.store as string) || localStorage.getItem('ros.store') || '', username: '', password: '' });
 const store = ref<any>(null); const storeError = ref(''); const error = ref(''); const busy = ref(false);
-const storeHint = computed(() => (store.value ? t('متجر «{0}»', [store.value.name]) : t('الكود اللي وصلك من UPLINK أو من صاحب المحل')));
+const storeHint = computed(() => (store.value ? t('متجر «{0}»', [store.value.name]) : t('الكود اللي وصلك من UPLINKO أو من صاحب المحل')));
 let timer: any;
 function lookup() {
   clearTimeout(timer); storeError.value = '';

@@ -7,7 +7,7 @@ export const errors = {
   unauthorized: (m = 'Authentication required') => new ApiError(401, 'unauthorized', m, 'يلزم تسجيل الدخول'),
   badLogin: () => new ApiError(401, 'bad_credentials', 'Wrong store, username or password', 'بيانات الدخول غير صحيحة'),
   locked: (minutes: number) => new ApiError(429, 'locked', `Too many failed attempts. Try again in ${minutes} minutes.`, `محاولات خاطئة كثيرة. حاول بعد ${minutes} دقيقة.`),
-  storeInactive: () => new ApiError(403, 'store_inactive', 'This store is suspended', 'هذا المتجر موقوف حاليًا. تواصل مع UPLINK.'),
+  storeInactive: () => new ApiError(403, 'store_inactive', 'This store is suspended', 'هذا المتجر موقوف حاليًا. تواصل مع UPLINKO.'),
   forbidden: (m = 'Not allowed', perm?: string) => new ApiError(403, 'forbidden', perm ? `${m} (requires ${perm})` : m, 'ليس لديك صلاحية لهذا الإجراء'),
   moduleOff: (mod: string) => new ApiError(403, 'module_disabled', `Module ${mod} is not enabled for this store`, 'هذه الخاصية غير مفعّلة لمتجرك'),
   notFound: (what = 'Resource') => new ApiError(404, 'not_found', `${what} not found`, 'غير موجود'),

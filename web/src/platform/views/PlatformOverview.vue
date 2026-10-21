@@ -1,6 +1,6 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('نظرة عامة')" :description="$t('كل المتاجر على UPLINK Retail OS.')">
+    <PageHeader :title="$t('نظرة عامة')" :description="$t('كل المتاجر على UPLINKO Retail OS.')">
       <template #actions><UiButton variant="primary" icon="plus" to="/platform/stores/new">{{ $t('متجر جديد') }}</UiButton></template>
     </PageHeader>
     <UiError v-if="error" @retry="load" />

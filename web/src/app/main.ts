@@ -8,8 +8,10 @@ import { bootTheme } from '../theme';
 import { me, loadMe } from './session';
 import { platformMe, loadPlatformMe } from '../platform/session';
 import { loadShop, loadShopper, shopper } from '../shop/store';
+import { loadBrand } from '../brand';
 
 bootTheme();
+loadBrand();
 
 const routes = [
   // store back office
@@ -116,7 +118,7 @@ const routes = [
   { path: '/labels', component: () => import('./views/Labels.vue') },
   { path: '/labels/print', component: () => import('./views/LabelsPrint.vue'), meta: { bare: true } },
   { path: '/account', component: () => import('./views/Account.vue'), meta: { allowPending: true } },
-  // UPLINK platform console
+  // UPLINKO platform console
   { path: '/platform/login', component: () => import('../platform/views/PlatformLogin.vue'), meta: { public: true, platform: true } },
   { path: '/platform', component: () => import('../platform/views/PlatformOverview.vue'), meta: { platform: true } },
   { path: '/platform/stores', component: () => import('../platform/views/Stores.vue'), meta: { platform: true } },

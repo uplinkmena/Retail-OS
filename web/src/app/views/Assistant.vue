@@ -4,7 +4,7 @@
 
     <UiSkeleton v-if="loading" :lines="4" />
     <template v-else-if="d">
-      <UiAlert v-if="!d.settings.ready" tone="warning" :title="$t('المساعد لسه مش متظبط')">{{ $t('UPLINK محتاجة تحط عنوان النموذج واسمه في إعدادات المنصة.') }}</UiAlert>
+      <UiAlert v-if="!d.settings.ready" tone="warning" :title="$t('المساعد لسه مش متظبط')">{{ $t('UPLINKO محتاجة تحط عنوان النموذج واسمه في إعدادات المنصة.') }}</UiAlert>
 
       <section class="panel">
         <div class="panel-body stack as-thread">

@@ -16,7 +16,7 @@
     <UiSkeleton v-else-if="loading" :lines="12" />
     <template v-else>
       <UiAlert v-if="conn?.status === 'error'" tone="danger" :title="$t('الاتصال متوقف')">
-        {{ conn.last_error || $t('UPLINK WA رفض المفتاح.') }}
+        {{ conn.last_error || $t('UPLINKO WA رفض المفتاح.') }}
       </UiAlert>
       <UiAlert v-if="conn?.issues?.length" tone="warning" :title="$t('الرقم متربوط، بس الحساب مش مسموح له يبعت لسه')">
         <ul class="wa-issues">
@@ -29,18 +29,18 @@
         <div class="panel-head"><h2>{{ $t('اربط رقم المحل') }}</h2></div>
         <div class="panel-body stack lg">
           <ol class="wa-steps">
-            <li><strong>{{ $t('في UPLINK WA') }}</strong> {{ $t('اعمل قناة جديدة وامسح الـQR برقم واتساب المحل نفسه.') }}</li>
-            <li><strong>{{ $t('في UPLINK WA') }}</strong> {{ $t('اعمل عميل للمتجر ده، اربطه بالقناة، وطلّع منه مفتاح API.') }}</li>
+            <li><strong>{{ $t('في UPLINKO WA') }}</strong> {{ $t('اعمل قناة جديدة وامسح الـQR برقم واتساب المحل نفسه.') }}</li>
+            <li><strong>{{ $t('في UPLINKO WA') }}</strong> {{ $t('اعمل عميل للمتجر ده، اربطه بالقناة، وطلّع منه مفتاح API.') }}</li>
             <li><strong>{{ $t('هنا') }}</strong> {{ $t('الصق المفتاح. هنتأكد منه فورًا قبل ما نحفظه.') }}</li>
           </ol>
           <div class="form-grid">
-            <UiField :label="$t('مفتاح UPLINK WA')" :hint="$t('بيبدأ بـ sk_live_ أو sk_test_. بيتخزن مشفّر ومش بيتعرض تاني.')" required v-slot="x">
+            <UiField :label="$t('مفتاح UPLINKO WA')" :hint="$t('بيبدأ بـ sk_live_ أو sk_test_. بيتخزن مشفّر ومش بيتعرض تاني.')" required v-slot="x">
               <UiInput :id="x.id" v-model="form.api_key" mono type="password" placeholder="sk_live_…" autocomplete="off" />
             </UiField>
             <UiField :label="$t('رقم الواتساب بتاع المحل')" :hint="$t('للعرض على الإيصال وصفحة الاتصال — الإرسال بيتم من القناة المربوطة.')" v-slot="x">
               <UiInput :id="x.id" v-model="form.sender_phone" mono inputmode="tel" placeholder="01012345678" />
             </UiField>
-            <UiField :label="$t('عنوان UPLINK WA')" :hint="$t('سيبه فاضي لو على نفس السيرفر.')" v-slot="x">
+            <UiField :label="$t('عنوان UPLINKO WA')" :hint="$t('سيبه فاضي لو على نفس السيرفر.')" v-slot="x">
               <UiInput :id="x.id" v-model="form.base_url" mono placeholder="http://uplink-otp:3000" />
             </UiField>
           </div>
@@ -118,7 +118,7 @@
                   <UiButton variant="danger" icon="trash" :loading="busy === 'disconnect'" @click="disconnect">{{ $t('افصل الرقم') }}</UiButton>
                   <UiCopy v-if="conn.webhook_url" :value="conn.webhook_url" block />
                 </div>
-                <p class="caption t-3">{{ $t('عنوان الـwebhook ده بيتحط في UPLINK WA عشان يبلغنا لو رسالة فشلت بعد ما اتبعتت.') }}<template v-if="hasModule('chat_ordering')"> {{ $t('وعشان «الطلب بالشات» يشتغل، سيب الأحداث كلها أو علّم على message.received.') }}</template></p>
+                <p class="caption t-3">{{ $t('عنوان الـwebhook ده بيتحط في UPLINKO WA عشان يبلغنا لو رسالة فشلت بعد ما اتبعتت.') }}<template v-if="hasModule('chat_ordering')"> {{ $t('وعشان «الطلب بالشات» يشتغل، سيب الأحداث كلها أو علّم على message.received.') }}</template></p>
               </div>
             </section>
           </div>

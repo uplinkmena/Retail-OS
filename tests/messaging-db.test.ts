@@ -409,7 +409,7 @@ test('an account that may not send is a different complaint from a refused key',
   assert.match(conn.last_error, /مش مفعّلة/, 'the reason is written in words the shop can act on');
   const setup = await notes(A.tenant.id, 'whatsapp_setup');
   assert.equal(setup.length, 1);
-  assert.match(setup[0].title, /UPLINK WA/);
+  assert.match(setup[0].title, /UPLINKO WA/);
   assert.equal((await notes(A.tenant.id, 'whatsapp_down')).length, 1, 'and it did not add another "the key was refused" alert');
   await db!.tq(A.tenant.id, `UPDATE wa_connections SET status='connected', last_error=NULL WHERE tenant_id=$1`, [A.tenant.id]);
   behaviour = { mode: 'ok' };

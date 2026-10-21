@@ -37,7 +37,7 @@ const ACTIONS: Record<string, string> = {
   'product.image_added': 'رفع صورة صنف',
   'product.image_removed': 'حذف صورة صنف',
   'product.image_primary': 'تغيير الصورة الأساسية',
-  'product.image_from_catalog': 'صورة من كتالوج UPLINK',
+  'product.image_from_catalog': 'صورة من كتالوج UPLINKO',
   'product.imported': 'استيراد أصناف',
   'category.created': 'إضافة تصنيف', 'category.updated': 'تعديل تصنيف', 'category.deleted': 'حذف تصنيف',
   'brand.created': 'إضافة ماركة', 'brand.updated': 'تعديل ماركة', 'brand.deleted': 'حذف ماركة',

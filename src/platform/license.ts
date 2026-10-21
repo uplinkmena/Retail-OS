@@ -141,7 +141,7 @@ export function readLicense(token: string): { ok: true; claims: LicenseClaims } 
       return alg === 'EdDSA' ? verifySignature(null, signed, key, sig) : verifySignature('sha256', signed, key, sig);
     } catch { return false; }
   });
-  if (!good) return { ok: false, reason: 'The signature does not match', reason_ar: 'التوقيع مش مظبوط — المفتاح ده مش من UPLINK أو اتعدّل' };
+  if (!good) return { ok: false, reason: 'The signature does not match', reason_ar: 'التوقيع مش مظبوط — المفتاح ده مش من UPLINKO أو اتعدّل' };
 
   const aud = Array.isArray(claims.aud) ? claims.aud : claims.aud ? [claims.aud] : [];
   if (aud.length && !aud.includes(PRODUCT)) return { ok: false, reason: `This licence is for ${aud.join(', ')}`, reason_ar: 'الترخيص ده مش لنظام Retail OS' };
@@ -248,8 +248,8 @@ function stateFromUca1(g: Grant): LicenseState {
   return {
     mode,
     status: mode === 'full' ? 'ok' : mode === 'grace' ? 'grace' : mode === 'suspended' ? 'invalid' : 'expired',
-    reason: g.stop ? 'Stopped by a code issued by UPLINK' : 'Activated offline',
-    reason_ar: g.stop ? 'النظام اتوقف بكود من UPLINK' : (MODE_AR[mode] || 'مفعّل بدون إنترنت'),
+    reason: g.stop ? 'Stopped by a code issued by UPLINKO' : 'Activated offline',
+    reason_ar: g.stop ? 'النظام اتوقف بكود من UPLINKO' : (MODE_AR[mode] || 'مفعّل بدون إنترنت'),
     source: 'control-center', format: 'uca1',
     license_id: g.lic,
     issued_at: null,
@@ -430,7 +430,7 @@ export async function saveLicense(token: string, o: { tenantId?: string | null; 
     const REFUSE: Record<string, string> = {
       bad_signature: 'التوقيع مش مظبوط', unknown_key: 'مفيش مفتاح عام للتحقق — اربط مركز التحكم الأول',
       wrong_system: 'الترخيص ده مش لنظام Retail OS', wrong_instance: 'الترخيص ده لتركيب تاني',
-      wrong_issuer: 'الترخيص ده مش صادر من مركز تحكم UPLINK', stale_token: 'الترخيص ده أقدم من اللي النظام شافه قبل كده',
+      wrong_issuer: 'الترخيص ده مش صادر من مركز تحكم UPLINKO', stale_token: 'الترخيص ده أقدم من اللي النظام شافه قبل كده',
       clock_rollback: 'ساعة الجهاز اترجّعت لورا — صلّح الوقت وجرّب تاني',
     };
     if (!r.valid && REFUSE[r.reason]) {
@@ -606,7 +606,7 @@ export async function assertGrowthAllowed(what: Growth, tenantId: string | null 
   const have = await used(what, tenantId);
   if (have >= limit) {
     throw new ApiError(403, 'license_limit', `The licence covers ${limit} ${LIMIT_OF[what]}`,
-      `الترخيص بتاعك بيغطي ${limit} ${AR[what]} — كلّم UPLINK تكبّره`);
+      `الترخيص بتاعك بيغطي ${limit} ${AR[what]} — كلّم UPLINKO تكبّره`);
   }
 }
 
@@ -628,7 +628,7 @@ export async function assertWritable(tenantId: string | null): Promise<void> {
   if (!s.read_only) return;
   throw new ApiError(403, s.mode === 'suspended' ? 'license_suspended' : 'license_read_only',
     s.mode === 'suspended' ? 'This system is suspended' : 'This system is read-only until the licence is settled',
-    s.mode === 'suspended' ? 'النظام موقوف — كلّم UPLINK' : 'النظام للقراءة بس لحد ما الترخيص يتظبط — كلّم UPLINK');
+    s.mode === 'suspended' ? 'النظام موقوف — كلّم UPLINKO' : 'النظام للقراءة بس لحد ما الترخيص يتظبط — كلّم UPLINKO');
 }
 
 /** A stable, meaningless name for this installation — useful in a support conversation. */

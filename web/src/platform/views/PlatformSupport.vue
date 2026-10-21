@@ -2,7 +2,7 @@
   <div class="stack lg">
     <header class="stack sm-gap">
       <h1>{{ $t('دخول الدعم') }}</h1>
-      <p class="t-2 sm">{{ $t('لما تحتاج حد من UPLINK يبص على النظام، إنت اللي بتفتح الباب — والباب بيتقفل لوحده.') }}</p>
+      <p class="t-2 sm">{{ $t('لما تحتاج حد من UPLINKO يبص على النظام، إنت اللي بتفتح الباب — والباب بيتقفل لوحده.') }}</p>
     </header>
 
     <UiSkeleton v-if="loading" :lines="4" />
@@ -15,7 +15,7 @@
       <UiAlert v-if="code" tone="success" :title="$t('الكود ده بيتقال مرة واحدة')">
         <div class="stack">
           <strong class="mono ltr" style="font-size:1.5rem;letter-spacing:.12em">{{ code }}</strong>
-          <span class="sm">{{ $t('ابعته لـ UPLINK بأي طريقة مريحة. مش محفوظ عندنا، ومش هيتعرض تاني.') }}</span>
+          <span class="sm">{{ $t('ابعته لـ UPLINKO بأي طريقة مريحة. مش محفوظ عندنا، ومش هيتعرض تاني.') }}</span>
           <div class="row" style="gap:8px">
             <UiButton size="sm" @click="copy">{{ $t('انسخ') }}</UiButton>
             <UiButton size="sm" variant="ghost" @click="code = ''">{{ $t('خلاص خدته') }}</UiButton>
@@ -27,7 +27,7 @@
         <div class="panel-head"><h2>{{ $t('افتح الباب') }}</h2></div>
         <div class="panel-body stack">
           <UiAlert tone="info">
-            {{ $t('الكود بيدي صلاحية «دعم»: يشوف، مش يغيّر اللي المالك بس بيغيّره. بيشتغل مرة واحدة، وبينتهي بعد الساعات اللي تحددها، وكل حاجة بتتعمل بيه بتتسجل في سجل المنصة باسم UPLINK Support.') }}
+            {{ $t('الكود بيدي صلاحية «دعم»: يشوف، مش يغيّر اللي المالك بس بيغيّره. بيشتغل مرة واحدة، وبينتهي بعد الساعات اللي تحددها، وكل حاجة بتتعمل بيه بتتسجل في سجل المنصة باسم UPLINKO Support.') }}
           </UiAlert>
           <div class="form-grid">
             <UiField :label="$t('كام ساعة')" v-slot="x"><UiInput :id="x.id" v-model.number="hours" type="number" min="1" max="72" /></UiField>
@@ -60,7 +60,7 @@
       </section>
 
       <UiAlert tone="neutral" :title="$t('حاجة لازم تتقال')">
-        {{ $t('الكود ده بيفتح الدخول، مش الوصول: لو الجهاز على شبكة المحل بس، UPLINK لسه محتاجة طريقة توصله — نفق زي Tailscale بتركّبه إنت وتقفله إمتى ما تحب. النظام نفسه مابيتصلش بينا لوحده عن قصد، لأن حاجة تتفتح من بعيد يبقى هي أصلاً ماكانتش مقفولة.') }}
+        {{ $t('الكود ده بيفتح الدخول، مش الوصول: لو الجهاز على شبكة المحل بس، UPLINKO لسه محتاجة طريقة توصله — نفق زي Tailscale بتركّبه إنت وتقفله إمتى ما تحب. النظام نفسه مابيتصلش بينا لوحده عن قصد، لأن حاجة تتفتح من بعيد يبقى هي أصلاً ماكانتش مقفولة.') }}
       </UiAlert>
     </template>
   </div>

@@ -83,7 +83,7 @@ async function connectionBroke(tenantId: string, code: string, message: string, 
   await pq(`UPDATE wa_connections SET status='error', last_error=$2, last_checked_at=now() WHERE tenant_id=$1 AND status<>'disabled'`, [tenantId, why.slice(0, 500)]);
   await withTenant(tenantId, (c) => notify(c, tenantId, {
     kind: kind === 'key' ? 'whatsapp_down' : 'whatsapp_setup', severity: 'danger',
-    title: kind === 'key' ? 'الواتساب اتقطع' : 'الواتساب محتاج إعداد في UPLINK WA',
+    title: kind === 'key' ? 'الواتساب اتقطع' : 'الواتساب محتاج إعداد في UPLINKO WA',
     body: why.slice(0, 500),
     link: '/whatsapp', permission: 'whatsapp.manage', dedupeKey: `wa_${kind}:${code}:${new Date().toISOString().slice(0, 10)}`,
     data: { code },

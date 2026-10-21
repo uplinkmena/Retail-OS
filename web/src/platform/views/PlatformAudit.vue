@@ -1,6 +1,6 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('سجل المنصة')" :description="$t('كل ما يعمله فريق UPLINK: دخول، إنشاء متاجر، إيقاف، كلمات مرور. متسلسل ومايتعدّلش.')" />
+    <PageHeader :title="$t('سجل المنصة')" :description="$t('كل ما يعمله فريق UPLINKO: دخول، إنشاء متاجر، إيقاف، كلمات مرور. متسلسل ومايتعدّلش.')" />
     <div class="filters"><UiInput v-model="q" icon="search" :placeholder="$t('ابحث')" class="grow" /></div>
     <section class="panel">
       <UiTable :columns="columns" :rows="items" :loading="loading" :empty-title="$t('لا توجد عمليات')">
