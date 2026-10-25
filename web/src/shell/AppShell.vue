@@ -60,10 +60,22 @@ const initials = computed(() => (me.value?.user.name || '').split(/\s+/).slice(0
 const roleNames = computed(() => (me.value?.user.roles || []).map((r: any) => r.name).join('، '));
 const branchLabel = computed(() => { const b = me.value?.branches || []; if (me.value?.user.all_branches) return b.length > 1 ? t('كل الفروع ({0})', [b.length]) : b[0]?.name; return b.map((x: any) => x.name).join('، '); });
 
+const nursery = computed(() => hasModule('nursery'));
 const groups = computed(() => [
-  { label: t('المتجر'), items: [
-    { to: '/', label: t('الرئيسية'), icon: 'home' },
-    { to: '/products', label: t('المنتجات والخدمات'), icon: 'box', perm: 'product.view' },
+  // a nursery's own work comes first, in its own words
+  { label: t('الحضانة'), items: [
+    ...(nursery.value ? [{ to: '/', label: t('الرئيسية'), icon: 'home' }] : []),
+    { to: '/gate', label: t('البوابة'), icon: 'door', perm: 'nursery.gate', mod: 'nursery' },
+    { to: '/room', label: t('الفصل'), icon: 'baby', perm: 'nursery.daybook', mod: 'nursery' },
+    { to: '/children', label: t('الأطفال'), icon: 'users', perm: 'nursery.view', mod: 'nursery' },
+    { to: '/enquiries', label: t('طلبات التسجيل'), icon: 'message', perm: 'nursery.children', mod: 'nursery' },
+    { to: '/nursery-fees', label: t('المصروفات'), icon: 'wallet', perm: 'nursery.fees', mod: 'nursery_fees' },
+    { to: '/bus', label: t('الباص'), icon: 'bus', perm: 'nursery.bus|nursery.manage', mod: 'nursery_bus' },
+    { to: '/nursery-setup', label: t('إعداد الحضانة'), icon: 'sliders', perm: 'nursery.manage', mod: 'nursery' },
+  ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
+  { label: nursery.value ? t('الزي والأدوات') : t('المتجر'), items: [
+    ...(nursery.value ? [] : [{ to: '/', label: t('الرئيسية'), icon: 'home' }]),
+    { to: '/products', label: nursery.value ? t('الزي والأدوات') : t('المنتجات والخدمات'), icon: 'box', perm: 'product.view' },
     { to: '/catalog', label: t('التصنيفات والوحدات'), icon: 'layers', perm: 'product.view' },
     { to: '/labels', label: t('الملصقات والأسعار'), icon: 'barcode', perm: 'product.view', mod: 'labels' },
   ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
@@ -78,7 +90,7 @@ const groups = computed(() => [
     { to: '/restaurant', label: t('إعداد المطعم'), icon: 'sliders', perm: 'restaurant.manage', mod: 'modifiers|restaurant|kitchen|recipes' },
     { to: '/shifts', label: t('الورديات والخزنة'), icon: 'wallet', perm: 'cash.shift', mod: 'cash_register' },
     { to: '/offline', label: t('الشغل من غير نت'), icon: 'wifi_off', perm: 'pos.reprint', mod: 'offline_pos' },
-    { to: '/customers', label: t('العملاء'), icon: 'users', perm: 'customer.view', mod: 'crm' },
+    { to: '/customers', label: nursery.value ? t('أولياء الأمور') : t('العملاء'), icon: nursery.value ? 'user' : 'users', perm: 'customer.view', mod: 'crm' },
     { to: '/loyalty', label: t('النقط والمستويات'), icon: 'star', perm: 'loyalty.manage', mod: 'loyalty' },
     { to: '/coupons', label: t('الكوبونات'), icon: 'tag', perm: 'promotion.manage', mod: 'promotions' },
     { to: '/promotions', label: t('العروض'), icon: 'percent', perm: 'promotion.manage', mod: 'promotions' },

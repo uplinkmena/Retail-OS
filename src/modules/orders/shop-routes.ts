@@ -17,6 +17,7 @@ import { buyerFor } from '../pricing/lists';
 import { shopLoyaltyRoutes, shopReviewRoutes } from '../loyalty/shop-routes';
 import { shopBookingPublicRoutes, shopBookingRoutes } from '../services/shop-routes';
 import { sportsShopPublicRoutes, sportsShopRoutes } from '../sports/routes';
+import { nurseryShopPublicRoutes, nurseryShopRoutes } from '../nursery/parent-routes';
 import { shopPaymentRoutes } from '../payments/shop-routes';
 import { paymentSettings } from '../payments/service';
 import { modifierRules } from '../restaurant/modifiers';
@@ -51,6 +52,7 @@ function publicStore(t: ShopCtx, branches: any[], zones: any[]) {
     recurring: t.modules.has('recurring_orders'),
     // a sports complex: pitches to book, classes to join, and the member's card
     sports: t.modules.has('sports_club'),
+    nursery: t.modules.has('nursery'),
     payments: t.modules.has('online_payments') && paymentSettings(t.settings).enabled,
     tax_inclusive: tax.enabled ? tax.inclusive : true,
     branches: branches.map((b) => ({ id: b.id, name: b.name, city: b.city, address: b.address, phone: b.phone, location: b.location, opening_hours: b.opening_hours })),
@@ -210,6 +212,7 @@ export async function shopRoutes(app: FastifyInstance) {
   await app.register(shopReviewRoutes);
   await app.register(shopBookingPublicRoutes);
   await app.register(sportsShopPublicRoutes);
+  await app.register(nurseryShopPublicRoutes);
   await app.register(shopperAuthRoutes);
 
   /* ---------------- signed in ---------------- */
@@ -219,6 +222,7 @@ export async function shopRoutes(app: FastifyInstance) {
     await mine.register(shopLoyaltyRoutes);
     await mine.register(shopBookingRoutes);
     await mine.register(sportsShopRoutes);
+    await mine.register(nurseryShopRoutes);
     await mine.register(shopPaymentRoutes);
 
     mine.get('/:slug/me', async (req) => {

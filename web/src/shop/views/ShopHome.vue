@@ -1,5 +1,6 @@
 <template>
-  <div class="stack lg">
+  <ShopNurseryHome v-if="shop?.nursery" />
+  <div v-else class="stack lg">
     <UiInput v-model="q" icon="search" :placeholder="$t('دوّر على اللي إنت عايزه')" @enter="load" />
 
     <!-- a shop that sells hours says so on its front page, not from behind a menu -->
@@ -50,6 +51,7 @@
 import { computed, ref } from 'vue';
 import ProductThumb from '../../app/components/ProductThumb.vue';
 import ModifierPicker from '../../app/components/ModifierPicker.vue';
+import ShopNurseryHome from './ShopNurseryHome.vue';
 import { UiButton, UiEmpty, UiInput, UiSkeleton, fmtMoney, fmtNum, toast } from '../../ui';
 import { api, errText, qs } from '../../api';
 import { add, cart, count, goods, setQty, shop, shopper, slug } from '../store';

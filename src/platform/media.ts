@@ -20,6 +20,8 @@ const SIZES: Record<string, Record<string, number>> = {
   avatar: { sm: 128, md: 256 },
   // a receipt has to stay legible: the numbers on it are the whole point
   payment_proof: { sm: 256, md: 1200 },
+  // a nursery's photos of children: private, shown in the room and to the child's own family only
+  nursery: { sm: 320, md: 1080 },
 };
 export type StoredImage = { sha256: string; mime: string; bytes: number; width: number; height: number; storageKey: string; variants: Record<string, { w: number; h: number; bytes: number }> };
 

@@ -4,7 +4,7 @@
  * has not shipped yet can still be enabled — the choice is stored and takes effect when it ships —
  * but the UI labels it honestly as "under construction" and nothing pretends it works.
  */
-export const BUILT_MILESTONE = 20;
+export const BUILT_MILESTONE = 21;
 
 export type ModuleDef = { key: string; ar: string; en: string; desc: string; group: string; since: number; core?: boolean; requires?: string[] };
 
@@ -15,6 +15,7 @@ export const MODULE_GROUPS: { key: string; ar: string; en: string }[] = [
   { key: 'orders', ar: 'الطلبات والتوصيل', en: 'Orders & delivery' },
   { key: 'food', ar: 'المطاعم والحلواني والإنتاج', en: 'Restaurants, sweets & production' },
   { key: 'sports', ar: 'الصالات الرياضية والأكاديميات', en: 'Sports, gyms & academies' },
+  { key: 'education', ar: 'الحضانات والتعليم', en: 'Nurseries & education' },
   { key: 'services', ar: 'الخدمات والمواعيد والصيانة', en: 'Services, bookings & repairs' },
   { key: 'supply', ar: 'الموردون والمشتريات', en: 'Suppliers & purchasing' },
   { key: 'comms', ar: 'الواتساب والتواصل', en: 'WhatsApp & messaging' },
@@ -69,6 +70,10 @@ export const MODULES: ModuleDef[] = [
   { key: 'sports_club', ar: 'الأعضاء والاستقبال', en: 'Members & front desk', desc: 'اشتراكات بالمدة أو بالحصص لرياضة أو أكتر، كارت عضو على الموبايل بباركود، دخول من الباب يرفض المنتهي، تجميد، ومستويات وأحزمة لكل لاعب.', group: 'sports', since: 20, requires: ['crm', 'memberships', 'pos'] },
   { key: 'facility_booking', ar: 'حجز الملاعب', en: 'Pitch & court booking', desc: 'ملاعب بسعر نهاري وليلي للساعة، لوحة اليوم بالمواعيد، عربون اختياري، حجز من تطبيق العميل وتأكيد وتذكير على واتساب.', group: 'sports', since: 20, requires: ['crm'] },
   { key: 'classes', ar: 'الحصص والأكاديميات', en: 'Classes & academies', desc: 'جدول حصص أسبوعي بمدرب وسعة، حجز بالاشتراك، أكاديميات أطفال بمجموعات ثابتة وولي أمر، حضور وغياب، وحساب المدربين.', group: 'sports', since: 20, requires: ['sports_club'] },
+  // nurseries
+  { key: 'nursery', ar: 'الحضانة: الأطفال والبوابة واليوم', en: 'Nursery: children, gate & day book', desc: 'ملف لكل طفل بالحساسية والأدوية، فصول بسعة ونسبة مدرّسات، بوابة دخول وخروج بالكارت مابتسلّمش الطفل غير لحد في قائمته، يوم الطفل بالأكل والنوم والصور، حوادث وأدوية بموافقة ولي الأمر، وتطبيق لولي الأمر.', group: 'education', since: 21, requires: ['crm'] },
+  { key: 'nursery_fees', ar: 'مصروفات الحضانة', en: 'Nursery fees', desc: 'مطالبة شهرية لكل طفل بالمصروفات والباص والأنشطة، خصم إخوات، غرامة تأخير الاستلام، تحصيل جزئي أو كامل من الخزنة، وتذكير بالمتأخر على واتساب.', group: 'education', since: 21, requires: ['nursery', 'pos'] },
+  { key: 'nursery_bus', ar: 'باص الحضانة', en: 'Nursery bus', desc: 'خطوط بمحطات ومواعيد، مين بيركب منين الصبح والضهر، ومشرفة الباص بتعدّي المحطات من موبايلها ورسالة «الباص قرّب» بتوصل لكل بيت.', group: 'education', since: 21, requires: ['nursery'] },
   // services
   { key: 'appointments', ar: 'المواعيد والحجوزات', en: 'Appointments', desc: 'حجز بخدمة وموظف ووقت، الأوقات المتاحة بتتحسب من مواعيد العمل والإجازات، عربون وتذكير وحجز من تطبيق العميل.', group: 'services', since: 9, requires: ['services'] },
   { key: 'queue', ar: 'دور الانتظار', en: 'Walk-in queue', desc: 'أرقام بتبدأ من أول كل يوم، ترتيب مايتغيّرش، ورسالة «دورك قرّب» مرة واحدة.', group: 'services', since: 9, requires: ['appointments'] },
@@ -97,7 +102,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'auto_purchase', ar: 'طلب الشراء التلقائي', en: 'Auto purchasing', desc: 'توقع النفاد وتجهيز طلب للمورد تبعته بضغطة.', group: 'intel', since: 11, requires: ['inventory', 'purchasing'] },
   { key: 'cashier_risk', ar: 'مؤشر مخاطر الكاشير', en: 'Cashier risk score', desc: 'تنبيه على المرتجعات والحذف والخصومات وفتح الدرج غير الطبيعي.', group: 'intel', since: 11, requires: ['pos'] },
   { key: 'ai', ar: 'المساعد الذكي', en: 'AI copilot', desc: 'اسأل عن مبيعاتك ومخزونك بالعربي، في حدود صلاحياتك فقط.', group: 'intel', since: 15 },
-  { key: 'photo_entry', ar: 'صوّر وخلّص', en: 'Photo to product / invoice', desc: 'صورة المنتج تقترح اسمه وتصنيفه، وصورة فاتورة المورد تتحول لفاتورة مشتريات.', group: 'intel', since: 22 },
+  { key: 'photo_entry', ar: 'صوّر وخلّص', en: 'Photo to product / invoice', desc: 'صورة المنتج تقترح اسمه وتصنيفه، وصورة فاتورة المورد تتحول لفاتورة مشتريات.', group: 'intel', since: 99 },
 ];
 
 export const MODULE_KEYS = MODULES.map((m) => m.key);

@@ -16,7 +16,17 @@ loadBrand();
 const routes = [
   // store back office
   { path: '/login', component: () => import('./views/Login.vue'), meta: { public: true } },
-  { path: '/', component: () => import('./views/Overview.vue') },
+  { path: '/', component: () => import('./views/Home.vue') },
+  // the nursery: the gate, the room, the children, their fees and the bus
+  { path: '/gate', component: () => import('./views/NurseryGate.vue') },
+  { path: '/room', component: () => import('./views/NurseryRoom.vue') },
+  { path: '/children', component: () => import('./views/NurseryChildren.vue') },
+  { path: '/children/:id', component: () => import('./views/NurseryChild.vue') },
+  { path: '/enquiries', component: () => import('./views/NurseryEnquiries.vue') },
+  { path: '/nursery-fees', component: () => import('./views/NurseryFees.vue') },
+  { path: '/bus', component: () => import('./views/NurseryBus.vue') },
+  { path: '/nursery-setup', component: () => import('./views/NurserySetup.vue') },
+  { path: '/nursery-cards', component: () => import('./views/NurseryCards.vue'), meta: { bare: true } },
   { path: '/staff', component: () => import('./views/Staff.vue') },
   { path: '/roles', component: () => import('./views/Roles.vue') },
   { path: '/branches', component: () => import('./views/Branches.vue') },
@@ -98,6 +108,8 @@ const routes = [
   { path: '/kiosk', component: () => import('./views/Kiosk.vue'), meta: { public: true, bare: true } },
   // the member's card on their own phone, by its link
   { path: '/card/:token', component: () => import('./views/MemberCard.vue'), meta: { public: true, bare: true } },
+  // a nursery's pickup pass on a phone at the gate
+  { path: '/pass/:token', component: () => import('./views/PickupPass.vue'), meta: { public: true, bare: true } },
   // the mall: its shoppers by its link, a tracking link per order, and its own manager and couriers
   { path: '/mall/:slug', component: () => import('../mall/MallShop.vue'), meta: { public: true, bare: true } },
   { path: '/mall-track/:token', component: () => import('../mall/MallTrack.vue'), meta: { public: true, bare: true } },
@@ -112,6 +124,8 @@ const routes = [
   { path: '/s/:slug/ask', component: () => import('../shop/views/ShopAsk.vue'), meta: { shop: true, mine: true } },
   { path: '/s/:slug/orders/:id', component: () => import('../shop/views/ShopOrder.vue'), meta: { shop: true, mine: true } },
   { path: '/s/:slug/sports', component: () => import('../shop/views/ShopSports.vue'), meta: { shop: true } },
+  { path: '/s/:slug/child/:id', component: () => import('../shop/views/ShopNurseryChild.vue'), meta: { shop: true, mine: true } },
+  { path: '/s/:slug/join', component: () => import('../shop/views/ShopNurseryJoin.vue'), meta: { shop: true } },
   { path: '/s/:slug/book', component: () => import('../shop/views/ShopBook.vue'), meta: { shop: true, mine: true } },
   { path: '/s/:slug/pay', component: () => import('../shop/views/ShopPayments.vue'), meta: { shop: true, mine: true } },
   { path: '/s/:slug/basket', component: () => import('../shop/views/ShopBasket.vue'), meta: { shop: true, mine: true } },

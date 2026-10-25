@@ -1,0 +1,21 @@
+/* the nursery's shared pieces: timelines, photo strips, day chips, allergy pills, room dots */
+.rm-preview{padding:12px;border-radius:var(--r-3);background:var(--tile-2)}
+.rm-preview pre{margin:6px 0 0;white-space:pre-wrap;font-family:inherit;font-size:var(--fs-sm);line-height:1.8}
+.rm-tl{list-style:none;margin:0;padding:0}
+.rm-tl li{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.rm-tl li:last-child{border-bottom:0}
+.rm-thumbs{display:flex;gap:6px;flex-wrap:wrap}
+.rm-thumbs img{width:64px;height:64px;border-radius:var(--r-2);object-fit:cover}
+.ch-room{--rc:var(--brand);display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-sm)}
+.ch-room::before{content:'';width:8px;height:8px;border-radius:50%;background:var(--rc)}
+.nc-h{font-size:15px;margin:0;padding-bottom:6px;border-bottom:1px solid var(--line)}
+.nc-days{display:flex;gap:6px;flex-wrap:wrap}
+.nc-day{min-width:64px;padding:8px 10px;border-radius:var(--r-2);border:1px solid var(--line);background:var(--tile);color:var(--ink-2)}
+.nc-day.on{border-color:var(--brand);background:var(--brand);color:var(--brand-ink)}
+.nc-allergy{display:inline-flex;gap:6px;align-items:center;padding:4px 10px;border-radius:99px;font-size:var(--fs-sm);background:var(--warn-soft);color:var(--warn)}
+.nc-allergy.severe{background:var(--bad-soft);color:var(--bad)}
+.nc-allergy button{border:0;background:none;color:inherit;padding:0;display:grid}
+.nf-row{display:flex;gap:10px;align-items:center;padding:12px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.nf-row:last-child{border-bottom:0}
+.nf-row.bad{background:color-mix(in srgb,var(--bad) 6%,transparent)}
+.nf-none{margin:0;padding:14px 18px;color:var(--ink-3);font-size:var(--fs-sm)}

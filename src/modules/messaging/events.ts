@@ -805,6 +805,136 @@ export const EVENTS: EventDef[] = [
     body: `*{{store}}*
 فكّرك إن {{facility}} محجوز لك {{when}} ⏰ (حجز {{code}})`,
   },
+  // ---------------------------------------------------------------- the nursery (M21)
+  {
+    key: 'nursery_checked_in',
+    ar: 'الطفل وصل الحضانة',
+    en: 'Child arrived',
+    desc: 'لما الطفل يدخل من البوابة: لكل ولي أمر مفعّل عنده التحديثات.',
+    descEn: 'When the child is checked in at the gate: to every guardian who receives updates.',
+    audience: 'customer', since: 21, module: 'nursery', urgent: true,
+    vars: [V.store, { key: 'child', ar: 'اسم الطفل', en: 'Child', sample: 'ليلى' }, { key: 'time', ar: 'الوقت', en: 'Time', sample: '7:42 ص' }, { key: 'person', ar: 'مين وصّله', en: 'Dropped off by', sample: 'ماما' }],
+    body: `*{{store}}*
+{{child}} وصلت الحضانة بالسلامة الساعة {{time}} ✅`,
+  },
+  {
+    key: 'nursery_checked_out',
+    ar: 'الطفل اتسلّم',
+    en: 'Child picked up',
+    desc: 'لما الطفل يتسلّم من البوابة: مين استلمه وإمتى.',
+    descEn: 'When the child is handed over at the gate: to whom and when.',
+    audience: 'customer', since: 21, module: 'nursery', urgent: true,
+    vars: [V.store, { key: 'child', ar: 'اسم الطفل', en: 'Child', sample: 'ليلى' }, { key: 'time', ar: 'الوقت', en: 'Time', sample: '2:55 م' }, { key: 'person', ar: 'مين استلمه', en: 'Picked up by', sample: 'جدّو محمود' }],
+    body: `*{{store}}*
+{{child}} اتسلّمت لـ {{person}} الساعة {{time}} 👋`,
+  },
+  {
+    key: 'nursery_absent',
+    ar: 'الطفل ماوصلش',
+    en: 'Child not arrived',
+    desc: 'لو الطفل ماوصلش لحد الساعة المحددة ومفيش إذن غياب — مرة واحدة في اليوم.',
+    descEn: 'If an expected child has not arrived by the set hour and no absence was reported — once a day.',
+    audience: 'customer', since: 21, module: 'nursery',
+    vars: [V.store, { key: 'child', ar: 'اسم الطفل', en: 'Child', sample: 'ليلى' }, { key: 'link', ar: 'لينك التطبيق', en: 'App link', sample: 'https://retail.uplinko-tech.com/s/…' }],
+    body: `*{{store}}*
+{{child}} لسه ماوصلتش النهارده. لو مش جاية، عرّفنا من التطبيق عشان نطمّن: {{link}}`,
+  },
+  {
+    key: 'nursery_day_report',
+    ar: 'تقرير يوم الطفل',
+    en: 'Day report',
+    desc: 'آخر اليوم: أكل ونوم ونشاط ومزاج الطفل، ولينك الصور في التطبيق.',
+    descEn: 'At the end of the day: meals, nap, activities and mood, with a link to the photos in the app.',
+    audience: 'customer', since: 21, module: 'nursery',
+    vars: [V.store, { key: 'child', ar: 'اسم الطفل', en: 'Child', sample: 'ليلى' }, { key: 'report', ar: 'ملخص اليوم', en: 'The day', sample: '🍽 الفطار: كله\n😴 نامت ساعة وربع\n🎨 رسم بالألوان' }, { key: 'photos', ar: 'عدد الصور', en: 'Photos', sample: '3' }, { key: 'link', ar: 'لينك التطبيق', en: 'App link', sample: 'https://retail.uplinko-tech.com/s/…' }],
+    body: `*يوم {{child}} في {{store}}* 🌼
+{{report}}
+الصور والتفاصيل: {{link}}`,
+  },
+  {
+    key: 'nursery_incident',
+    ar: 'حصل موقف للطفل',
+    en: 'Incident report',
+    desc: 'أول ما يتسجّل موقف (وقعة، عضّة، تعب): إيه اللي حصل وإيه اللي اتعمل، وولي الأمر يأكد إنه شافه من التطبيق.',
+    descEn: 'As soon as an incident is recorded: what happened and what was done; the guardian acknowledges it in the app.',
+    audience: 'customer', since: 21, module: 'nursery', urgent: true,
+    vars: [V.store, { key: 'child', ar: 'اسم الطفل', en: 'Child', sample: 'ليلى' }, { key: 'what', ar: 'اللي حصل', en: 'What happened', sample: 'وقعت في الجنينة وخبطت ركبتها' }, { key: 'action', ar: 'اللي اتعمل', en: 'What was done', sample: 'اتغسل الجرح واتحط عليه لزقة' }, { key: 'link', ar: 'لينك التطبيق', en: 'App link', sample: 'https://retail.uplinko-tech.com/s/…' }],
+    body: `*{{store}}*
+حبينا نطمّنك: {{child}} — {{what}}.
+اللي عملناه: {{action}}.
+التفاصيل وتأكيد إنك شفت الرسالة: {{link}}`,
+  },
+  {
+    key: 'nursery_medicine',
+    ar: 'الطفل أخد الدوا',
+    en: 'Medicine given',
+    desc: 'كل جرعة دوا بتتسجّل: اسم الدوا والجرعة والوقت.',
+    descEn: 'Every dose given: the medicine, the dose and the time.',
+    audience: 'customer', since: 21, module: 'nursery', off: true,
+    vars: [V.store, { key: 'child', ar: 'اسم الطفل', en: 'Child', sample: 'ليلى' }, { key: 'medicine', ar: 'الدوا', en: 'Medicine', sample: 'شراب الكحة' }, { key: 'dose', ar: 'الجرعة', en: 'Dose', sample: '5 مل' }, { key: 'time', ar: 'الوقت', en: 'Time', sample: '12:00 م' }],
+    body: `*{{store}}*
+{{child}} أخدت {{medicine}} ({{dose}}) الساعة {{time}} 💊`,
+  },
+  {
+    key: 'nursery_bill',
+    ar: 'مطالبة المصروفات',
+    en: 'Fees bill',
+    desc: 'لما مطالبة الشهر تطلع: الإجمالي وآخر ميعاد.',
+    descEn: 'When the month\'s bill is issued: the total and the due date.',
+    audience: 'customer', since: 21, module: 'nursery_fees',
+    vars: [V.store, { key: 'child', ar: 'اسم الطفل', en: 'Child', sample: 'ليلى' }, { key: 'period', ar: 'الشهر', en: 'Month', sample: 'نوفمبر 2026' }, { key: 'total', ar: 'الإجمالي', en: 'Total', sample: '2,400.00' }, { key: 'due', ar: 'آخر ميعاد', en: 'Due', sample: 'الخميس 7 نوفمبر' }, { key: 'code', ar: 'رقم المطالبة', en: 'Bill number', sample: 'NB-000123' }, { key: 'link', ar: 'لينك التطبيق', en: 'App link', sample: 'https://retail.uplinko-tech.com/s/…' }],
+    body: `*{{store}}*
+مصروفات {{child}} عن شهر {{period}}: {{total}} {{currency}}
+آخر ميعاد للسداد: {{due}} (مطالبة {{code}})
+التفاصيل: {{link}}`,
+  },
+  {
+    key: 'nursery_bill_overdue',
+    ar: 'تذكير بالمصروفات المتأخرة',
+    en: 'Fees overdue',
+    desc: 'بعد آخر ميعاد بـ 3 أيام لو لسه فيه باقي — مرة واحدة.',
+    descEn: 'Three days after the due date if something is still owed — once.',
+    audience: 'customer', since: 21, module: 'nursery_fees',
+    vars: [V.store, { key: 'child', ar: 'اسم الطفل', en: 'Child', sample: 'ليلى' }, { key: 'period', ar: 'الشهر', en: 'Month', sample: 'نوفمبر 2026' }, { key: 'remaining', ar: 'الباقي', en: 'Left to pay', sample: '1,200.00' }, { key: 'code', ar: 'رقم المطالبة', en: 'Bill number', sample: 'NB-000123' }],
+    body: `*{{store}}*
+فكّرك بمصروفات {{child}} عن {{period}} — الباقي {{remaining}} {{currency}} (مطالبة {{code}}). شكرًا لتعاونك 🌷`,
+  },
+  {
+    key: 'nursery_bus_near',
+    ar: 'الباص قرّب',
+    en: 'Bus is near',
+    desc: 'لما مشرفة الباص تدوس «قرّبنا» قبل المحطة: الصبح «جهّز الطفل»، الضهر «الطفل قرّب يوصل».',
+    descEn: 'When the bus supervisor taps «nearly there» before a stop: in the morning get the child ready, in the afternoon the child is nearly home.',
+    audience: 'customer', since: 21, module: 'nursery_bus', urgent: true,
+    vars: [V.store, { key: 'child', ar: 'اسم الطفل', en: 'Child', sample: 'ليلى' }, { key: 'stop', ar: 'المحطة', en: 'Stop', sample: 'ميدان الحرية' }, { key: 'note', ar: 'الرسالة', en: 'Message', sample: 'جهّزوا ليلى، الباص على بعد دقايق 🚌' }],
+    body: `*{{store}}*
+{{note}}
+المحطة: {{stop}}`,
+  },
+  {
+    key: 'nursery_pickup_pass',
+    ar: 'تصريح الاستلام',
+    en: 'Pickup pass',
+    desc: 'لينك تصريح الاستلام اللي بيتعرض على البوابة (بالصورة والكود) — بيتبعت بإيدك من ملف الطفل.',
+    descEn: 'The pickup pass link shown at the gate (with photo and code) — sent by hand from the child\'s file.',
+    audience: 'customer', since: 21, module: 'nursery', urgent: true, manual: true,
+    vars: [V.store, { key: 'person', ar: 'اسم الشخص', en: 'Person', sample: 'محمود عبد الله' }, { key: 'children', ar: 'الأطفال', en: 'Children', sample: 'ليلى ويوسف' }, { key: 'code', ar: 'كود التصريح', en: 'Pass code', sample: 'P-482913' }, { key: 'link', ar: 'لينك التصريح', en: 'Pass link', sample: 'https://retail.uplinko-tech.com/pass/…' }],
+    body: `*{{store}}*
+أهلاً {{person}} — ده تصريح استلام {{children}}. افتحه على البوابة:
+{{link}}
+كود التصريح: {{code}}`,
+  },
+  {
+    key: 'nursery_pickup_refused',
+    ar: 'رفض تسليم طفل',
+    en: 'Pickup refused',
+    desc: 'للمالك: حد حاول يستلم طفل وهو مش في قائمته.',
+    descEn: 'To the owner: somebody tried to collect a child they are not listed for.',
+    audience: 'owner', since: 21, module: 'nursery', urgent: true,
+    vars: [V.store, { key: 'child', ar: 'اسم الطفل', en: 'Child', sample: 'ليلى' }, { key: 'person', ar: 'اللي حاول يستلم', en: 'Who tried', sample: 'شخص بكود P-118274' }, { key: 'by', ar: 'موظف البوابة', en: 'Gate officer', sample: 'منى' }, { key: 'time', ar: 'الوقت', en: 'Time', sample: '2:40 م' }],
+    body: `⚠️ *{{store}}*
+اترفض تسليم {{child}} لـ {{person}} الساعة {{time}} (البوابة: {{by}}). راجع سجل البوابة.`,
+  },
 ];
 
 export const EVENT_KEYS = EVENTS.map((e) => e.key);

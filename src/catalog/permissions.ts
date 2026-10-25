@@ -114,6 +114,16 @@ export const PERMISSION_GROUPS = [
     ['class.manage', 'الحصص والأكاديميات: الحضور والمستويات والمجموعات', 'Classes and academies: attendance, levels and groups'],
     ['sports.manage', 'إعداد الرياضات والباقات والملاعب والحصص وأجور المدربين', 'Set up sports, plans, pitches, classes and trainer pay'],
   ] },
+  { key: 'nursery', ar: 'الحضانة', en: 'Nursery', perms: [
+    ['nursery.view', 'عرض الأطفال والفصول وحضور النهارده', 'See children, rooms and today\'s attendance'],
+    ['nursery.gate', 'البوابة: دخول الأطفال وتسليمهم', 'The gate: check children in and hand them over'],
+    ['nursery.daybook', 'يوم الطفل: الأكل والنوم والأنشطة والصور وإرسال التقرير', 'The day book: meals, naps, activities, photos and the day report'],
+    ['nursery.health', 'الأدوية والحوادث والتطعيمات', 'Medicine, incidents and vaccines'],
+    ['nursery.children', 'تسجيل الأطفال وأولياء الأمور وقائمة الاستلام', 'Enrol children, guardians and the pickup list'],
+    ['nursery.fees', 'المصروفات: إصدار المطالبات والتحصيل', 'Fees: issue bills and collect'],
+    ['nursery.bus', 'تشغيل رحلات الباص', 'Run the bus trips'],
+    ['nursery.manage', 'إعداد الحضانة: الفصول والمصروفات والمواعيد والباص', 'Set up the nursery: rooms, fees, hours and the bus'],
+  ] },
   { key: 'insight', ar: 'التقارير والتنبيهات', en: 'Reports & alerts', perms: [
     ['report.view', 'عرض التقارير التشغيلية', 'View operational reports'],
     ['report.financial', 'عرض الأرباح والتقارير المالية', 'View profit and financial reports'],
@@ -138,7 +148,7 @@ const only = (...keys: string[]) => ALL.filter((p) => keys.some((k) => p === k |
 export const ROLE_PRESETS: Record<string, { ar: string; en: string; perms: Permission[] }> = {
   owner: { ar: 'المالك', en: 'Owner', perms: ALL },
   manager: { ar: 'مدير', en: 'Manager', perms: without(['modules.manage', 'role.manage', 'audit.export', 'api.manage']) },
-  branch_manager: { ar: 'مدير فرع', en: 'Branch manager', perms: only('table.', 'kitchen.', 'restaurant.manage', 'production.', 'sports.desk', 'booking.manage', 'class.manage', 'settings.view', 'branch.view', 'user.view', 'user.password', 'role.view', 'audit.view', 'product.', 'media.manage', 'inventory.', 'pos.', 'cash.', 'customer.view', 'customer.manage', 'customer.credit', 'review.moderate', 'request.manage', 'order.', 'delivery.assign', 'supplier.view', 'purchase.request', 'appointment.', 'repair.', 'warranty.manage', 'trade_in.manage', 'membership.manage', 'report.view', 'alert.view', 'approval.decide', 'payment.') },
+  branch_manager: { ar: 'مدير فرع', en: 'Branch manager', perms: only('table.', 'kitchen.', 'restaurant.manage', 'production.', 'sports.desk', 'booking.manage', 'class.manage', 'nursery.', 'settings.view', 'branch.view', 'user.view', 'user.password', 'role.view', 'audit.view', 'product.', 'media.manage', 'inventory.', 'pos.', 'cash.', 'customer.view', 'customer.manage', 'customer.credit', 'review.moderate', 'request.manage', 'order.', 'delivery.assign', 'supplier.view', 'purchase.request', 'appointment.', 'repair.', 'warranty.manage', 'trade_in.manage', 'membership.manage', 'report.view', 'alert.view', 'approval.decide', 'payment.') },
   cashier: { ar: 'كاشير', en: 'Cashier', perms: only('product.view', 'media.manage', 'inventory.view', 'pos.sell', 'pos.discount', 'pos.reprint', 'cash.shift', 'customer.view', 'customer.manage', 'order.view', 'order.manage', 'appointment.view', 'payment.view') },
   sales: { ar: 'مبيعات', en: 'Sales', perms: only('product.view', 'media.manage', 'inventory.view', 'pos.sell', 'pos.discount', 'customer.view', 'customer.manage', 'order.view', 'order.manage', 'appointment.view', 'appointment.manage') },
   inventory_manager: { ar: 'مسؤول مخزن', en: 'Inventory manager', perms: only('branch.view', 'product.view', 'product.manage', 'product.cost', 'media.manage', 'inventory.', 'supplier.view', 'supplier.manage', 'purchase.request', 'report.view', 'alert.view') },
@@ -153,5 +163,9 @@ export const ROLE_PRESETS: Record<string, { ar: string; en: string; perms: Permi
   chef: { ar: 'شيف / مطبخ', en: 'Chef / kitchen', perms: only('product.view', 'inventory.view', 'kitchen.view', 'kitchen.bump') },
   receptionist: { ar: 'موظف استقبال', en: 'Receptionist', perms: only('product.view', 'customer.view', 'customer.manage', 'sports.desk', 'booking.manage', 'membership.manage', 'pos.sell', 'pos.reprint', 'cash.shift') },
   coach: { ar: 'مدرب', en: 'Coach', perms: only('customer.view', 'class.manage', 'sports.desk') },
+  nursery_admin: { ar: 'إدارية الحضانة', en: 'Nursery administrator', perms: only('nursery.', 'customer.view', 'customer.manage', 'pos.sell', 'pos.reprint', 'cash.shift', 'product.view', 'report.view') },
+  teacher: { ar: 'مدرّسة', en: 'Teacher', perms: only('nursery.view', 'nursery.daybook', 'nursery.health') },
+  gate_officer: { ar: 'موظف بوابة', en: 'Gate officer', perms: only('nursery.view', 'nursery.gate') },
+  bus_supervisor: { ar: 'مشرفة باص', en: 'Bus supervisor', perms: only('nursery.view', 'nursery.bus') },
   support_agent: { ar: 'خدمة عملاء', en: 'Support agent', perms: only('customer.view', 'customer.manage', 'order.view', 'review.moderate', 'request.manage', 'repair.view', 'appointment.view', 'appointment.manage') },
 };
