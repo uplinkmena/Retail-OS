@@ -14,7 +14,15 @@ export type TenantCtx = {
   id: string; code: string; slug: string; name: string; status: string; template: string; currency: string; timezone: string; locale: string; country: string;
   branding: any; settings: any; modules: Set<string>;
 };
-export type PlatformAdmin = { id: string; email: string; name: string; role: string };
+export type PlatformAdmin = { id: string; email: string; name: string; role: string; two_step: boolean };
+
+/**
+ * The internet gateway (deploy/cloudflare) stamps every request it forwards with this header, overwriting
+ * whatever a visitor sent. The home network and Tailscale reach the app without it.
+ */
+export const fromInternet = (req: FastifyRequest) => req.headers['x-uplinko-public'] === '1';
+/** From the internet the console needs two-step sign-in switched on (a one-time support login is exempt). */
+export const twoStepRequired = (req: FastifyRequest, a: { role: string; two_step: boolean }) => fromInternet(req) && a.role !== 'support' && !a.two_step;
 
 const STAFF_HOURS = 12;
 const PLATFORM_HOURS = 8;
@@ -135,9 +143,9 @@ export function branchAllowed(req: FastifyRequest, branchId: string): boolean {
 }
 
 export async function loadPlatformAdmin(id: string, sv: number): Promise<PlatformAdmin | null> {
-  const a = await pone<any>(`SELECT id, email, name, role, status, session_version FROM platform_admins WHERE id=$1`, [id]);
+  const a = await pone<any>(`SELECT id, email, name, role, status, session_version, totp_enabled_at FROM platform_admins WHERE id=$1`, [id]);
   if (!a || a.status !== 'active' || a.session_version !== sv) return null;
-  return { id: a.id, email: a.email, name: a.name, role: a.role };
+  return { id: a.id, email: a.email, name: a.name, role: a.role, two_step: !!a.totp_enabled_at };
 }
 export function platformGuard(app: FastifyInstance) {
   return async (req: FastifyRequest, reply: FastifyReply) => {
@@ -147,6 +155,7 @@ export function platformGuard(app: FastifyInstance) {
     if (p.k !== 'p' || !p.sub) return unauthorized(reply);
     const a = await loadPlatformAdmin(p.sub, Number(p.sv));
     if (!a) return unauthorized(reply, 'انتهت الجلسة، سجّل الدخول مرة أخرى');
+    if (twoStepRequired(req, a)) return reply.code(403).send({ error: 'two_step_required', message: 'Switch on two-step sign-in (from the office network) to use the console from the internet', message_ar: 'لوحة المنصة من الإنترنت محتاجة التحقق بخطوتين — فعّله الأول من شبكة المكتب أو Tailscale' });
     if (req.method !== 'GET' && req.method !== 'HEAD' && !sameOrigin(req)) throw errors.csrf();
     (req as any).platformAdmin = a;
   };

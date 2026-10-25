@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { pone } from '../../platform/db';
 import { variantPath } from '../../platform/media';
 import { config } from '../../config';
-import { loadPlatformAdmin } from '../../platform/auth';
+import { loadPlatformAdmin, twoStepRequired } from '../../platform/auth';
 
 /**
  * GET /media/:id/:variant.webp — public images only (logos now, product photos in M2).
@@ -13,7 +13,7 @@ import { loadPlatformAdmin } from '../../platform/auth';
 export async function mediaServeRoutes(app: FastifyInstance, opts: { jwtVerify: (t: string) => any }) {
   /** A signed-in UPLINK reviewer may see catalogue photos that are still waiting for approval. */
   async function reviewer(req: any): Promise<boolean> {
-    try { const p = opts.jwtVerify(req.cookies?.[config.platformCookie]); return p?.k === 'p' && !!(await loadPlatformAdmin(p.sub, Number(p.sv))); } catch { return false; }
+    try { const p = opts.jwtVerify(req.cookies?.[config.platformCookie]); if (p?.k !== 'p') return false; const a = await loadPlatformAdmin(p.sub, Number(p.sv)); return !!a && !twoStepRequired(req, a); } catch { return false; }
   }
   app.get('/media/:id/:file', async (req, reply) => {
     const p = z.object({ id: z.string().uuid(), file: z.string().regex(/^[a-z]{2,3}\.webp$/) }).safeParse(req.params);

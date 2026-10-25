@@ -3,6 +3,9 @@
     <PageHeader :title="$t('نظرة عامة')" :description="$t('كل المتاجر على UPLINKO Retail OS.')">
       <template #actions><UiButton variant="primary" icon="plus" to="/platform/stores/new">{{ $t('متجر جديد') }}</UiButton></template>
     </PageHeader>
+    <UiAlert v-if="platformMe && !platformMe.two_step && platformMe.role !== 'support'" tone="warning" :title="$t('التحقق بخطوتين مقفول')">
+      {{ $t('شغّله عشان تقدر تفتح لوحة المنصة من الإنترنت.') }} <router-link to="/platform/security">{{ $t('شغّله دلوقتي') }}</router-link>
+    </UiAlert>
     <UiError v-if="error" @retry="load" />
     <div class="grid auto-4">
       <UiStat :label="$t('كل المتاجر')" :value="d?.tenants.total" :loading="loading" to="/platform/stores" />
@@ -33,7 +36,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
 import PageHeader from '../../shell/PageHeader.vue';
-import { UiStat, UiButton, UiSkeleton, UiEmpty, UiStatus, UiError, fmtRel } from '../../ui';
+import { UiAlert, UiStat, UiButton, UiSkeleton, UiEmpty, UiStatus, UiError, fmtRel } from '../../ui';
+import { platformMe } from '../session';
 import { api } from '../../api';
 import { L } from '../../i18n';
 const d = ref<any>(null); const loading = ref(true); const error = ref<any>(null);

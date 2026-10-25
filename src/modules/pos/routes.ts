@@ -82,7 +82,7 @@ export async function posCtx(app: FastifyInstance, c: PoolClient, req: FastifyRe
         const u = await row<any>(c, `SELECT name FROM users WHERE tenant_id=$1 AND id=$2 AND status='active' AND deleted_at IS NULL`, [t.id, p.u]);
         if (u) authorized = { userId: p.u, label: u.name, actions: new Set<string>(p.acts || []) };
       }
-    } catch { throw errors.forbidden('The manager authorisation expired', 'موافقة المدير انتهت — اطلبها تاني'); }
+    } catch { throw errors.denied('The manager authorisation expired', 'موافقة المدير انتهت — اطلبها تاني'); }
   }
   return {
     tenantId: t.id, actor: actorOf(req), userId: s.id, userLabel: s.name,

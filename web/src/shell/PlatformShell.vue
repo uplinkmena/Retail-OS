@@ -41,6 +41,7 @@ const items = computed(() => [
   { to: '/platform/audit', label: t('سجل المنصة'), icon: 'activity' },
   { to: '/platform/license', label: t('الترخيص'), icon: 'shield' },
   { to: '/platform/support', label: t('دخول الدعم'), icon: 'user' },
+  { to: '/platform/security', label: t('الأمان'), icon: 'lock' },
   { to: '/platform/settings', label: t('إعدادات المنصة'), icon: 'settings' },
 ]);
 const isOn = (to: string) => (to === '/platform' ? route.path === '/platform' : to === '/platform/stores' ? route.path.startsWith('/platform/stores') && route.path !== '/platform/stores/new' : route.path.startsWith(to));

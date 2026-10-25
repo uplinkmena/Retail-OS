@@ -49,7 +49,7 @@ export async function addEntry(c: PoolClient, ctx: NurseryCtx, b: EntryIn): Prom
 export async function removeEntry(c: PoolClient, ctx: NurseryCtx, id: string, manager: boolean): Promise<void> {
   const e = await row<any>(c, `SELECT *, to_char(day, 'YYYY-MM-DD') AS dayk FROM nursery_entries WHERE tenant_id=$1 AND id=$2 AND deleted_at IS NULL FOR UPDATE`, [ctx.tenantId, id]);
   if (!e) throw errors.notFound('Entry');
-  if (!manager && e.by_id !== ctx.userId) throw errors.forbidden('Only the author can remove it', 'اللي كتبها أو المدير بس يقدر يشيلها');
+  if (!manager && e.by_id !== ctx.userId) throw errors.denied('Only the author can remove it', 'اللي كتبها أو المدير بس يقدر يشيلها');
   if (!manager && e.dayk !== localDay(ctx.timezone)) throw errors.state('Only today', 'تقدر تشيل تسجيلات النهارده بس');
   await c.query(`UPDATE nursery_entries SET deleted_at=now(), deleted_by=$3 WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, id, ctx.userLabel]);
   await auditIn(c, { tenantId: ctx.tenantId, actor: ctx.actor, action: 'nursery.entry_removed', target: { type: 'nursery_entry', id }, before: { kind: e.kind, child_id: e.child_id } });

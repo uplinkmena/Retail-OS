@@ -7,7 +7,10 @@ import { errors } from '../../platform/errors';
 import { hit } from '../../platform/redis';
 import { auditIn, platformAudit, platformAuditIn } from '../../platform/audit';
 import { actorOf, hexColor, idParam, like, page, passwordSchema, phone, slugSchema, usernameSchema } from '../../platform/http';
-import { issuePlatformSession, platformAdmin, platformGuard, platformRole } from '../../platform/auth';
+import { fromInternet, issuePlatformSession, platformAdmin, platformGuard, platformRole } from '../../platform/auth';
+import { checkCode, newSecret, otpauthUri, recoveryCodes, recoveryHash } from '../../platform/totp';
+import { seal, unseal } from '../../platform/crypto';
+import QRCode from 'qrcode';
 import { createStore } from './service';
 import { TEMPLATES, templateByCode } from '../../catalog/templates';
 import { LOOKS, LOOK_KEYS } from '../../catalog/themes';
@@ -21,20 +24,34 @@ const RESERVED_SLUGS = new Set(['admin', 'api', 'app', 'platform', 'login', 'med
 
 export async function platformRoutes(app: FastifyInstance) {
   app.post('/auth/login', async (req, reply) => {
-    const b = z.object({ email: z.string().trim().toLowerCase().email().max(160), password: z.string().min(1).max(200) }).parse(req.body);
+    const b = z.object({ email: z.string().trim().toLowerCase().email().max(160), password: z.string().min(1).max(200), code: z.string().trim().max(20).optional() }).parse(req.body);
     if (!(await hit(`rl:plogin:ip:${req.ip}`, 10, 300))) throw errors.rateLimited();
-    const a = await pone<any>(`SELECT id, email, password_hash, status, failed_logins, locked_until, session_version FROM platform_admins WHERE lower(email)=$1`, [b.email]);
+    const a = await pone<any>(`SELECT id, email, password_hash, status, failed_logins, locked_until, session_version, totp_secret, totp_enabled_at, totp_last_step, recovery_hashes FROM platform_admins WHERE lower(email)=$1`, [b.email]);
     const actor = { ...actorOf(req), type: 'platform' as const, id: a?.id ?? null, label: `uplink:${b.email}` };
     if (!a) { verifyPassword(b.password, DUMMY_HASH); await platformAudit({ actor, action: 'platform.login', result: 'denied', reason: 'unknown' }); throw errors.badLogin(); }
     if (a.locked_until && new Date(a.locked_until) > new Date()) throw errors.locked(Math.ceil((new Date(a.locked_until).getTime() - Date.now()) / 60000));
-    if (!verifyPassword(b.password, a.password_hash) || a.status !== 'active') {
+    const fail = async (reason: string) => {
       const fails = a.failed_logins + 1, lock = fails >= 5;
       await pq(`UPDATE platform_admins SET failed_logins=$2, locked_until=$3 WHERE id=$1`, [a.id, lock ? 0 : fails, lock ? new Date(Date.now() + 15 * 60000) : null]);
-      await platformAudit({ actor, action: 'platform.login', result: 'denied', reason: a.status !== 'active' ? 'disabled' : 'bad_password' });
-      throw errors.badLogin();
+      await platformAudit({ actor, action: 'platform.login', result: 'denied', reason });
+    };
+    // from the internet, an account without two-step never gets in — said before the password is even checked
+    if (fromInternet(req) && !a.totp_enabled_at) {
+      verifyPassword(b.password, DUMMY_HASH);
+      await platformAudit({ actor, action: 'platform.login', result: 'denied', reason: 'two_step_off_internet' });
+      throw errors.denied('Two-step sign-in must be on to sign in from the internet', 'لوحة المنصة من الإنترنت محتاجة التحقق بخطوتين — فعّله الأول من شبكة المكتب أو Tailscale');
+    }
+    if (!verifyPassword(b.password, a.password_hash) || a.status !== 'active') { await fail(a.status !== 'active' ? 'disabled' : 'bad_password'); throw errors.badLogin(); }
+    let how = 'password';
+    if (a.totp_enabled_at) {
+      if (!b.code) return { ok: false, two_step: true };
+      const step = checkCode(unseal(a.totp_secret), b.code, a.totp_last_step == null ? null : Number(a.totp_last_step));
+      if (step != null && (await pone(`UPDATE platform_admins SET totp_last_step=$2 WHERE id=$1 AND (totp_last_step IS NULL OR totp_last_step < $2) RETURNING id`, [a.id, step]))) how = 'totp';
+      else if (await pone(`UPDATE platform_admins SET recovery_hashes=array_remove(recovery_hashes, $2) WHERE id=$1 AND $2 = ANY(recovery_hashes) RETURNING id`, [a.id, recoveryHash(b.code)])) how = 'recovery_code';
+      else { await fail('bad_code'); throw errors.validation('Wrong code', 'الكود غلط أو خلص وقته — اكتب الكود اللي ظاهر دلوقتي في التطبيق'); }
     }
     await pq(`UPDATE platform_admins SET failed_logins=0, locked_until=NULL, last_login_at=now() WHERE id=$1`, [a.id]);
-    await platformAudit({ actor, action: 'platform.login' });
+    await platformAudit({ actor, action: 'platform.login', after: { how, internet: fromInternet(req) } });
     await issuePlatformSession(reply, { id: a.id, sv: a.session_version });
     return { ok: true };
   });
@@ -66,6 +83,61 @@ export async function platformRoutes(app: FastifyInstance) {
       const r = await pone<any>(`UPDATE platform_admins SET password_hash=$2, session_version=session_version+1 WHERE id=$1 RETURNING session_version`, [me.id, hashPassword(b.next)]);
       await platformAudit({ actor: actorOf(req), action: 'platform.password_changed' });
       await issuePlatformSession(reply, { id: me.id, sv: r.session_version }); // other sessions end, this one stays
+      return { ok: true };
+    });
+
+    /* ---------- two-step sign-in ---------- */
+    const mine = (req: any) => pone<any>(`SELECT * FROM platform_admins WHERE id=$1`, [platformAdmin(req).id]);
+    p.get('/auth/2fa', async (req) => {
+      const a = await mine(req);
+      return { enabled: !!a.totp_enabled_at, enabled_at: a.totp_enabled_at, recovery_left: (a.recovery_hashes || []).length, internet: fromInternet(req) };
+    });
+    /** A new secret, kept aside until the first code from the app proves it was scanned. */
+    p.post('/auth/2fa/setup', async (req) => {
+      const b = z.object({ password: z.string().min(1).max(200) }).parse(req.body);
+      const a = await mine(req);
+      if (a.totp_enabled_at) throw errors.state('Already on', 'التحقق بخطوتين شغال بالفعل');
+      if (!verifyPassword(b.password, a.password_hash)) throw errors.validation('Password is wrong', 'كلمة المرور غلط');
+      const secret = newSecret();
+      await pq(`UPDATE platform_admins SET totp_pending=$2 WHERE id=$1`, [a.id, seal(secret)]);
+      const uri = otpauthUri(secret, a.email);
+      return { secret, uri, qr: await QRCode.toString(uri, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' }) };
+    });
+    p.post('/auth/2fa/enable', async (req, reply) => {
+      const b = z.object({ code: z.string().trim().max(20) }).parse(req.body);
+      const a = await mine(req);
+      if (a.totp_enabled_at) throw errors.state('Already on', 'التحقق بخطوتين شغال بالفعل');
+      if (!a.totp_pending) throw errors.state('Start again', 'ابدأ من الأول');
+      const secret = unseal(a.totp_pending); const step = checkCode(secret, b.code);
+      if (step == null) throw errors.validation('Wrong code', 'الكود غلط — اكتب الكود اللي ظاهر دلوقتي في التطبيق');
+      const codes = recoveryCodes();
+      const r = await pone<any>(`UPDATE platform_admins SET totp_secret=$2, totp_pending=NULL, totp_enabled_at=now(), totp_last_step=$3, recovery_hashes=$4, session_version=session_version+1 WHERE id=$1 RETURNING session_version`,
+        [a.id, seal(secret), step, codes.map(recoveryHash)]);
+      await platformAudit({ actor: actorOf(req), action: 'platform.2fa_enabled' });
+      await issuePlatformSession(reply, { id: a.id, sv: r.session_version }); // other sessions end, this one stays
+      return { ok: true, recovery_codes: codes };
+    });
+    p.post('/auth/2fa/recovery', async (req) => {
+      const b = z.object({ code: z.string().trim().max(20) }).parse(req.body);
+      const a = await mine(req);
+      if (!a.totp_enabled_at) throw errors.state('Off', 'التحقق بخطوتين مقفول');
+      const step = checkCode(unseal(a.totp_secret), b.code, a.totp_last_step == null ? null : Number(a.totp_last_step));
+      if (step == null) throw errors.validation('Wrong code', 'الكود غلط');
+      const codes = recoveryCodes();
+      await pq(`UPDATE platform_admins SET recovery_hashes=$2, totp_last_step=$3 WHERE id=$1`, [a.id, codes.map(recoveryHash), step]);
+      await platformAudit({ actor: actorOf(req), action: 'platform.2fa_recovery_renewed' });
+      return { recovery_codes: codes };
+    });
+    p.post('/auth/2fa/disable', async (req) => {
+      const b = z.object({ password: z.string().min(1).max(200), code: z.string().trim().max(20) }).parse(req.body);
+      if (fromInternet(req)) throw errors.denied('Not from the internet', 'قفل التحقق بخطوتين من شبكة المكتب أو Tailscale بس');
+      const a = await mine(req);
+      if (!a.totp_enabled_at) return { ok: true };
+      if (!verifyPassword(b.password, a.password_hash)) throw errors.validation('Password is wrong', 'كلمة المرور غلط');
+      const ok = checkCode(unseal(a.totp_secret), b.code, a.totp_last_step == null ? null : Number(a.totp_last_step)) != null || (a.recovery_hashes || []).includes(recoveryHash(b.code));
+      if (!ok) throw errors.validation('Wrong code', 'الكود غلط');
+      await pq(`UPDATE platform_admins SET totp_secret=NULL, totp_pending=NULL, totp_enabled_at=NULL, totp_last_step=NULL, recovery_hashes='{}' WHERE id=$1`, [a.id]);
+      await platformAudit({ actor: actorOf(req), action: 'platform.2fa_disabled' });
       return { ok: true };
     });
 

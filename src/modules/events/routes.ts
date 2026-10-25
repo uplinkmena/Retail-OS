@@ -44,7 +44,7 @@ export async function eventsRoutes(app: FastifyInstance) {
     const id = (req.params as any)?.id;
     if (id && /^\/api\/v1\/events\/bookings\/[0-9a-f-]{36}/.test(req.url.split('?')[0])) {
       const b = await withTenant(tenant(req).id, (c) => row<any>(c, `SELECT branch_id FROM event_bookings WHERE tenant_id=$1 AND id=$2`, [tenant(req).id, id]));
-      if (b && !branchAllowed(req, b.branch_id)) throw errors.forbidden('That branch is not yours', 'الحجز ده في فرع مش من فروعك');
+      if (b && !branchAllowed(req, b.branch_id)) throw errors.denied('That branch is not yours', 'الحجز ده في فرع مش من فروعك');
     }
   });
 

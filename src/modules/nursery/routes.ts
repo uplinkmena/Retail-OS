@@ -39,7 +39,7 @@ export const nctx = (req: FastifyRequest): NurseryCtx => {
   const t = tenant(req); const s = staff(req);
   return { tenantId: t.id, actor: actorOf(req), userId: s?.id ?? null, userLabel: s?.name ?? 'النظام', timezone: t.timezone, settings: nurserySettings(t.settings) };
 };
-function mustBranch(req: FastifyRequest, id: string) { if (!branchAllowed(req, id)) throw errors.forbidden('That branch is not yours', 'الفرع ده مش من فروعك'); }
+function mustBranch(req: FastifyRequest, id: string) { if (!branchAllowed(req, id)) throw errors.denied('That branch is not yours', 'الفرع ده مش من فروعك'); }
 /** A child of a branch this person does not work in is not theirs to open, admit or hand over. */
 async function ownChild(c: any, req: FastifyRequest, childId: string): Promise<void> {
   const k = await row<any>(c, `SELECT branch_id FROM nursery_children WHERE tenant_id=$1 AND id=$2`, [tenant(req).id, childId]);
@@ -234,7 +234,7 @@ export async function nurseryRoutes(app: FastifyInstance) {
       const k = await row<any>(c, `SELECT k.*, to_char(k.birthdate, 'YYYY-MM-DD') AS birthdate, to_char(k.starts_on, 'YYYY-MM-DD') AS starts_on, to_char(k.left_on, 'YYYY-MM-DD') AS left_on, r.name AS room, r.color AS room_color, b.name AS branch
           FROM nursery_children k LEFT JOIN nursery_rooms r ON r.id=k.room_id AND r.tenant_id=k.tenant_id LEFT JOIN branches b ON b.id=k.branch_id AND b.tenant_id=k.tenant_id WHERE k.tenant_id=$1 AND k.id=$2`, [t.id, id]);
       if (!k) throw errors.notFound('Child');
-      if (!branchAllowed(req, k.branch_id)) throw errors.forbidden('That branch is not yours', 'الطفل في فرع مش من فروعك');
+      if (!branchAllowed(req, k.branch_id)) throw errors.denied('That branch is not yours', 'الطفل في فرع مش من فروعك');
       const today = localDay(t.timezone);
       const people = await childPeople(c, t.id, id);
       const attendance = await rows<any>(c, `SELECT to_char(day, 'YYYY-MM-DD') AS day, status, in_at, out_at, dropped_by_label, picked_by_label, excuse, late_minutes FROM nursery_attendance WHERE tenant_id=$1 AND child_id=$2 ORDER BY day DESC LIMIT 40`, [t.id, id]);
@@ -428,7 +428,7 @@ export async function nurseryRoutes(app: FastifyInstance) {
   app.post('/nursery/staff/clock', { preHandler: need('nursery.view') }, async (req) => {
     const t = tenant(req); const b = z.object({ user_id: uuid.optional(), room_id: uuid.nullish(), out: z.boolean().default(false) }).parse(req.body || {});
     const self = !b.user_id || b.user_id === staff(req).id;
-    if (!self && !can(req, 'nursery.manage')) throw errors.forbidden('Only a manager clocks someone else', 'المدير بس يسجّل حضور حد تاني');
+    if (!self && !can(req, 'nursery.manage')) throw errors.denied('Only a manager clocks someone else', 'المدير بس يسجّل حضور حد تاني');
     return withTenant(t.id, (c) => staffClock(c, nctx(req), { user_id: b.user_id || staff(req).id, room_id: b.room_id, out: b.out }));
   });
 

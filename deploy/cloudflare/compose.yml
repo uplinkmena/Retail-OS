@@ -1,6 +1,6 @@
 # بوابة Retail OS على الدومين — https://retail.uplinko-tech.com
 # Cloudflare Tunnel (حاوية uplinko-cloudflared، مساراته من لوحة Cloudflare) → هذه البوابة → retail-os:3000
-# تمرر المحلات وتطبيق العميل والبوابات، وتغلق لوحة المنصة على الإنترنت. لا أسرار هنا.
+# تمرر كل حاجة (ولوحة المنصة بشرط التحقق بخطوتين، السيرفر هو اللي بيفرضه). لا أسرار هنا.
 # التشغيل: docker compose -p uplink-retail-cloudflare -f deploy/cloudflare/compose.yml up -d
 services:
   retail-cloudflare-gateway:

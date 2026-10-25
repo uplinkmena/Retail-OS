@@ -35,7 +35,7 @@ export async function rentalRoutes(app: FastifyInstance) {
     const id = (req.params as any)?.id;
     if (id && /^\/api\/v1\/rental\/orders\/[0-9a-f-]{36}/.test(req.url.split('?')[0])) {
       const o = await withTenant(tenant(req).id, (c) => row<any>(c, `SELECT branch_id FROM rental_orders WHERE tenant_id=$1 AND id=$2`, [tenant(req).id, id]));
-      if (o && !branchAllowed(req, o.branch_id)) throw errors.forbidden('That branch is not yours', 'التأجير ده في فرع مش من فروعك');
+      if (o && !branchAllowed(req, o.branch_id)) throw errors.denied('That branch is not yours', 'التأجير ده في فرع مش من فروعك');
     }
   });
 
