@@ -46,9 +46,9 @@
 
     <!-- rooms -->
     <template v-else-if="tab === 'rooms'">
-      <div class="row between"><span class="sm t-2">{{ $t('السعة هي أقصى عدد أطفال مسجّلين، والنسبة هي عدد الأطفال لكل مدرّسة قبل ما الفصل يبقى ناقص.') }}</span>
+      <div class="row between"><span class="sm t-2">{{ $t('كل فصل: سنه، أقصى عدد أطفال، وكام طفل لكل مدرّسة.') }}</span>
         <UiButton v-if="can('nursery.manage')" variant="primary" icon="plus" @click="openRoom()">{{ $t('فصل جديد') }}</UiButton></div>
-      <UiEmpty v-if="!s.rooms.length" icon="baby" :title="$t('لسه مفيش فصول')" :text="$t('مثال: الرُّضّع (0–12 شهر)، Baby class (1–2 سنة)، KG1، KG2.')" />
+      <UiEmpty v-if="!s.rooms.length" icon="baby" :title="$t('لسه مفيش فصول')" :text="$t('مثال: الرُّضّع، البيبي كلاس، كي جي 1، كي جي 2.')" />
       <div class="ns-cards">
         <article v-for="x in s.rooms" :key="x.id" class="panel ns-room" :style="x.color ? { '--rc': x.color } : {}">
           <div class="panel-body stack sm-gap">
@@ -75,7 +75,7 @@
 
     <!-- the bus -->
     <template v-else-if="tab === 'bus'">
-      <div class="row between"><span class="sm t-2">{{ $t('كل خط بمحطاته بالترتيب ومواعيد الصبح والضهر. الطفل بيتحدد على محطة من ملفه.') }}</span>
+      <div class="row between"><span class="sm t-2">{{ $t('كل خط ومحطاته ومواعيده.') }}</span>
         <UiButton v-if="can('nursery.manage')" variant="primary" icon="plus" @click="openRoute()">{{ $t('خط جديد') }}</UiButton></div>
       <UiEmpty v-if="!s.routes.length" icon="bus" :title="$t('لسه مفيش خطوط')" />
       <section v-for="x in s.routes" :key="x.id" class="panel">

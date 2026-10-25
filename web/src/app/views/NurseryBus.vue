@@ -1,12 +1,12 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('الباص')" :description="$t('رحلة النهارده محطة محطة: «قرّبنا» بتبعت لأهل المحطة، وكل طفل بيتعلّم ركب أو نزل.')">
+    <PageHeader :title="$t('الباص')" :description="$t('رحلة النهارده، محطة محطة.')">
       <template #actions>
         <UiButton v-if="can('nursery.manage')" variant="ghost" icon="sliders" to="/nursery-setup?tab=bus">{{ $t('الخطوط والمحطات') }}</UiButton>
       </template>
     </PageHeader>
 
-    <UiEmpty v-if="setup && !routes.length" icon="bus" :title="$t('لسه مفيش خطوط')" :text="$t('ضيف خط بالمحطات من إعداد الحضانة، وبعدين حدد كل طفل بيركب منين.')" />
+    <UiEmpty v-if="setup && !routes.length" icon="bus" :title="$t('لسه مفيش خطوط')" :text="$t('ضيف خط ومحطاته من إعداد الحضانة.')" />
     <template v-else>
       <div class="row wrap" style="gap:8px">
         <UiSelect v-model="routeId" :options="routes.map((r: any) => ({ value: r.id, label: `${r.name} (${r.riders})` }))" :aria-label="$t('الخط')" />

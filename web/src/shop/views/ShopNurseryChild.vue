@@ -98,7 +98,7 @@
 
     <UiModal :open="medOpen" :title="$t('اطلب دوا لـ {0}', [k?.nickname || k?.name || ''])" @close="medOpen = false">
       <div class="stack">
-        <UiAlert tone="info">{{ $t('طلبك ده هو موافقتك المكتوبة. الحضانة هتدّيه في المواعيد دي وتسجّل كل جرعة.') }}</UiAlert>
+        <UiAlert tone="info">{{ $t('الحضانة هتدّيه في الميعاد ده وتبلّغك.') }}</UiAlert>
         <div class="form-grid">
           <UiField :label="$t('اسم الدوا')" v-slot="x"><UiInput :id="x.id" v-model="mf.name" /></UiField>
           <UiField :label="$t('الجرعة')" v-slot="x"><UiInput :id="x.id" v-model="mf.dose" :placeholder="$t('5 مل')" /></UiField>

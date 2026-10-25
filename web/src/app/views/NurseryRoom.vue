@@ -1,6 +1,6 @@
 <template>
   <div class="stack lg rm-page">
-    <PageHeader :title="room ? room.name : $t('الفصل')" :description="$t('اختار طفل أو أكتر، وسجّل اللي حصل بضغطة. التقرير بيتجمّع لوحده وبيوصل لولي الأمر آخر اليوم.')">
+    <PageHeader :title="room ? room.name : $t('الفصل')" :description="$t('اختار الأطفال، واضغط على اللي حصل.')">
       <template #actions>
         <UiSelect v-if="rooms.length" v-model="roomId" :options="[{ value: '', label: $t('كل الفصول') }, ...rooms.map((r: any) => ({ value: r.id, label: r.name }))]" :aria-label="$t('الفصل')" />
         <UiButton v-if="!d?.clock || d.clock.out_at" variant="secondary" icon="clock" :loading="busy === 'clock'" @click="clock(false)">{{ $t('تسجيل حضوري') }}</UiButton>
@@ -224,7 +224,7 @@ async function clock(out: boolean) {
   catch (err) { toast.error(errText(err)); } finally { busy.value = ''; }
 }
 async function sendAll() {
-  if (!(await confirm({ title: t('ابعت تقارير اليوم؟'), message: t('كل طفل دخل النهارده وتقريره ماتبعتش هيوصل لأهله دلوقتي. التقرير بيتبعت مرة واحدة بس.') }))) return;
+  if (!(await confirm({ title: t('ابعت تقارير اليوم؟'), message: t('تقرير كل طفل هيوصل لأهله دلوقتي.') }))) return;
   busy.value = 'reports';
   try { const r = await api.post('/api/v1/nursery/reports/room', { room_id: roomId.value || null }); toast.success(t('اتبعت {0} تقرير{1}', [r.sent, r.already ? t(' · {0} كانوا اتبعتوا', [r.already]) : ''])); await load(); }
   catch (err) { toast.error(errText(err)); } finally { busy.value = ''; }

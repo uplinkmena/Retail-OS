@@ -43,8 +43,10 @@
             <UiField v-if="(setup?.branches || []).length > 1" :label="$t('الفرع')" v-slot="x"><UiSelect :id="x.id" v-model="f.branch_id" :options="setup.branches.map((b: any) => ({ value: b.id, label: b.name }))" /></UiField>
             <UiField :label="$t('الفصل')" :hint="suggestHint" v-slot="x"><UiSelect :id="x.id" v-model="f.room_id" :options="[{ value: '', label: $t('بعدين') }, ...roomOptions]" /></UiField>
             <UiField :label="$t('البرنامج')" v-slot="x"><UiSelect :id="x.id" v-model="f.program" :options="PROGRAMS()" /></UiField>
-            <UiField :label="$t('يبدأ يوم')" v-slot="x"><UiInput :id="x.id" v-model="f.starts_on" type="date" dir="ltr" /></UiField>
-            <UiField :label="$t('الحالة')" v-slot="x"><UiSelect :id="x.id" v-model="f.status" :options="[{ value: 'enrolled', label: $t('مسجّل') }, { value: 'waitlist', label: $t('قائمة انتظار') }]" /></UiField>
+            <template v-if="more">
+              <UiField :label="$t('يبدأ يوم')" v-slot="x"><UiInput :id="x.id" v-model="f.starts_on" type="date" dir="ltr" /></UiField>
+              <UiField :label="$t('الحالة')" v-slot="x"><UiSelect :id="x.id" v-model="f.status" :options="[{ value: 'enrolled', label: $t('مسجّل') }, { value: 'waitlist', label: $t('قائمة انتظار') }]" /></UiField>
+            </template>
           </div>
           <div class="stack sm-gap">
             <span class="sm t-2">{{ $t('أيام الحضور') }}</span>
@@ -65,7 +67,7 @@
               <UiButton variant="secondary" icon="plus" :disabled="!allergy.name.trim()" @click="addAllergy">{{ $t('ضيف') }}</UiButton>
             </div>
           </div>
-          <div class="form-grid">
+          <div v-if="more" class="form-grid">
             <UiField :label="$t('ملاحظات صحية')" v-slot="x"><UiTextarea :id="x.id" v-model="f.medical_notes" :rows="2" :placeholder="$t('ربو، تشنجات حرارة…')" /></UiField>
             <UiField :label="$t('أكل خاص')" v-slot="x"><UiInput :id="x.id" v-model="f.diet" :placeholder="$t('من غير لبن، نباتي…')" /></UiField>
             <UiField :label="$t('دكتور الأطفال')" v-slot="x"><UiInput :id="x.id" v-model="f.doctor_name" /></UiField>
@@ -75,12 +77,12 @@
 
         <section class="stack">
           <h3 class="nc-h">{{ $t('ولي الأمر') }}</h3>
-          <p class="caption t-3">{{ $t('هو اللي بيدفع وبيستلم الطفل وبتوصله الرسايل والتطبيق. باقي القائمة (الأب، السواق، الجدة) بتتضاف من ملف الطفل.') }}</p>
+          <p class="caption t-3">{{ $t('اللي بيدفع ويستلم وتوصله الرسايل. باقي الأهل تضيفهم بعدين.') }}</p>
           <div class="form-grid">
             <UiField :label="$t('الاسم')" required v-slot="x"><UiInput :id="x.id" v-model="g.name" /></UiField>
             <UiField :label="$t('الموبايل (واتساب)')" required v-slot="x"><UiInput :id="x.id" v-model="g.phone" dir="ltr" inputmode="tel" /></UiField>
             <UiField :label="$t('صلة القرابة')" v-slot="x"><UiSelect :id="x.id" v-model="g.relation" :options="RELATIONS()" /></UiField>
-            <UiField :label="$t('آخر 4 أرقام في البطاقة')" :hint="$t('بتتعرض على البوابة للتأكد')" v-slot="x"><UiInput :id="x.id" v-model="g.id_hint" dir="ltr" inputmode="numeric" maxlength="8" /></UiField>
+            <UiField v-if="more" :label="$t('آخر 4 أرقام في البطاقة')" :hint="$t('بتتعرض على البوابة للتأكد')" v-slot="x"><UiInput :id="x.id" v-model="g.id_hint" dir="ltr" inputmode="numeric" maxlength="8" /></UiField>
           </div>
         </section>
 
@@ -94,6 +96,7 @@
             </label>
           </div>
         </section>
+        <UiButton v-if="!more" variant="ghost" icon="plus" @click="more = true">{{ $t('تفاصيل أكتر (اختياري)') }}</UiButton>
         <UiAlert v-if="err" tone="danger">{{ err }}</UiAlert>
       </div>
       <template #footer>
@@ -142,7 +145,7 @@ watch([status, roomId], load);
 watch(q, () => { clearTimeout(timer); timer = setTimeout(load, 250); });
 
 // enrolment
-const newOpen = ref(false); const saving = ref(false); const err = ref('');
+const newOpen = ref(false); const saving = ref(false); const err = ref(''); const more = ref(false);
 const blank = () => ({ name: '', nickname: '', birthdate: '', gender: '', branch_id: setup.value?.branches[0]?.id || '', room_id: '', program: 'full', starts_on: storeDay(tz.value), status: 'enrolled', days: [0, 1, 2, 3, 4], allergies: [] as any[], medical_notes: '', diet: '', doctor_name: '', doctor_phone: '', fee_ids: [] as string[] });
 const f = reactive<any>(blank());
 const g = reactive({ name: '', phone: '', relation: 'mother', id_hint: '' });
@@ -156,7 +159,7 @@ const roomOptions = computed(() => (setup.value?.rooms || []).filter((r: any) =>
 const suggested = computed(() => ageMonths.value === null ? null : (setup.value?.rooms || []).find((r: any) => ageMonths.value! >= r.age_from_months && ageMonths.value! <= r.age_to_months && r.enrolled < r.capacity));
 const suggestHint = computed(() => (ageMonths.value !== null ? t('السن {0}{1}', [ageText(ageMonths.value), suggested.value ? t(' — الأنسب: {0}', [suggested.value.name]) : '']) : ''));
 watch(suggested, (r) => { if (r && !f.room_id) f.room_id = r.id; });
-function openNew() { Object.assign(f, blank()); Object.assign(g, { name: '', phone: '', relation: 'mother', id_hint: '' }); err.value = ''; newOpen.value = true; }
+function openNew() { more.value = false; Object.assign(f, blank()); Object.assign(g, { name: '', phone: '', relation: 'mother', id_hint: '' }); err.value = ''; newOpen.value = true; }
 function toggleDay(i: number) { const k = f.days.indexOf(i); k >= 0 ? f.days.splice(k, 1) : f.days.push(i); f.days.sort(); }
 function toggleFee(id: string) { const k = f.fee_ids.indexOf(id); k >= 0 ? f.fee_ids.splice(k, 1) : f.fee_ids.push(id); }
 function addAllergy() { if (!allergy.name.trim()) return; f.allergies.push({ name: allergy.name.trim(), severity: allergy.severity }); allergy.name = ''; allergy.severity = 'mild'; }

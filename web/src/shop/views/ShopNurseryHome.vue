@@ -5,7 +5,7 @@
       <section class="pn-hero">
         <img v-if="shop?.branding?.logo_url" :src="shop.branding.logo_url" alt="" class="pn-logo" />
         <h1>{{ shop?.name }}</h1>
-        <p class="t-2">{{ $t('تابع يوم طفلك بالصور، استلم إشعار وصوله وتسليمه، واعرف مصروفاته — من موبايلك.') }}</p>
+        <p class="t-2">{{ $t('يوم طفلك بالصور، من موبايلك.') }}</p>
         <div class="stack" style="width:100%;max-width:360px">
           <UiButton variant="primary" icon="user" block :to="`/s/${slug}/login?next=/s/${slug}`">{{ $t('دخول أولياء الأمور') }}</UiButton>
           <UiButton variant="secondary" icon="plus" block :to="`/s/${slug}/join`">{{ $t('سجّل ابنك') }}</UiButton>
@@ -44,7 +44,7 @@
             <span class="caption t-3">{{ $t('تصريح الاستلام بتاعك') }}</span>
             <strong>{{ me.pass.name }}</strong>
             <div class="pn-code" v-html="barcode"></div>
-            <span class="caption t-3">{{ $t('اعرضه على البوابة وإنت بتستلم. أي حد تاني محتاج تصريح باسمه من الحضانة.') }}</span>
+            <span class="caption t-3">{{ $t('اعرضه على البوابة وإنت بتستلم.') }}</span>
             <a :href="me.pass.link" class="ui-btn secondary">{{ $t('افتح التصريح بالصورة') }}</a>
           </div>
         </section>

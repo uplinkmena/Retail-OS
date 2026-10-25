@@ -62,7 +62,7 @@
 
       <!-- the pickup list -->
       <div v-else-if="tab === 'people'" class="stack">
-        <div class="row between"><p class="sm t-2" style="margin:0">{{ $t('الطفل بيتسلّم لحد من دول بس، والبوابة بتشوف صورته قبل التسليم. كل شخص ليه تصريح واحد لكل أطفاله.') }}</p>
+        <div class="row between"><p class="sm t-2" style="margin:0">{{ $t('الطفل بيتسلّم للناس دول بس.') }}</p>
           <UiButton v-if="can('nursery.children')" variant="primary" icon="plus" @click="openPerson()">{{ $t('ضيف شخص') }}</UiButton></div>
         <div class="nf-people">
           <article v-for="p in d.people" :key="p.id" class="panel nf-person" :class="{ blocked: p.status !== 'active' }">
@@ -297,7 +297,7 @@
         <UiField :label="$t('اللي حصل')" required v-slot="x"><UiTextarea :id="x.id" v-model="inf.description" :rows="3" /></UiField>
         <UiField :label="$t('اللي اتعمل')" required v-slot="x"><UiTextarea :id="x.id" v-model="inf.action_taken" :rows="2" /></UiField>
         <UiField :label="$t('شاهد')" v-slot="x"><UiInput :id="x.id" v-model="inf.witness" /></UiField>
-        <UiAlert tone="info">{{ $t('أول ما تسجّل، أهل الطفل بيوصلهم واتساب باللي حصل واللي اتعمل، ويأكدوا إنهم شافوه من التطبيق.') }}</UiAlert>
+        <UiAlert tone="info">{{ $t('الأهل هيوصلهم واتساب بالموقف على طول.') }}</UiAlert>
       </div>
       <template #footer><UiButton variant="primary" icon="send" :disabled="inf.description.trim().length < 5 || inf.action_taken.trim().length < 3" :loading="busy === 'inc'" @click="saveIncident">{{ $t('سجّل وبلّغ الأهل') }}</UiButton></template>
     </UiModal>

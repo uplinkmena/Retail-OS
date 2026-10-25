@@ -1,6 +1,6 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('البوابة')" :description="$t('امسح كارت الطفل للدخول، وتصريح الاستلام للخروج. الطفل مابيتسلّمش غير لحد في قائمته.')">
+    <PageHeader :title="$t('البوابة')" :description="$t('دخول وخروج الأطفال.')">
       <template #actions>
         <UiSelect v-if="rooms.length > 1" v-model="roomId" :options="[{ value: '', label: $t('كل الفصول') }, ...rooms.map((r: any) => ({ value: r.id, label: r.name }))]" :aria-label="$t('الفصل')" />
         <UiButton variant="ghost" icon="activity" @click="openLog">{{ $t('سجل البوابة') }}</UiButton>
@@ -8,7 +8,7 @@
     </PageHeader>
 
     <form class="gt-scan" @submit.prevent="lookup">
-      <UiInput ref="scanBox" v-model="q" icon="qr" :placeholder="$t('امسح الكارت أو التصريح، أو اكتب اسم الطفل أو موبايل ولي الأمر')" :aria-label="$t('بحث')" autocomplete="off" />
+      <UiInput ref="scanBox" v-model="q" icon="qr" :placeholder="$t('امسح الكارت أو اكتب الاسم')" :aria-label="$t('بحث')" autocomplete="off" />
       <UiButton type="submit" variant="primary" :loading="busy === 'find'">{{ $t('دوّر') }}</UiButton>
     </form>
 
@@ -119,16 +119,16 @@
           </div>
           <form class="row" style="gap:8px" @submit.prevent="releaseByCode">
             <UiInput v-model="passCode" icon="qr" :placeholder="$t('أو امسح تصريح الاستلام')" style="flex:1" />
-            <UiButton type="submit" variant="secondary" :disabled="!passCode.trim()" :loading="busy === 'outpass'">{{ $t('تحقق وسلّم') }}</UiButton>
+            <UiButton type="submit" variant="secondary" :disabled="!passCode.trim()" :loading="busy === 'outpass'">{{ $t('سلّم') }}</UiButton>
           </form>
           <details v-if="notAllowed.length" class="gt-not">
             <summary class="sm t-3">{{ $t('في القائمة بس مش مسموح لهم يستلموا ({0})', [notAllowed.length]) }}</summary>
             <div v-for="p in notAllowed" :key="p.id" class="row caption t-3" style="padding:6px 0">{{ p.name }} · {{ relationText(p.relation) }}</div>
           </details>
           <div v-if="refused && can('nursery.manage')" class="panel"><div class="panel-body stack sm-gap">
-            <strong class="sm">{{ $t('تسليم باستثناء (للمدير)') }}</strong>
+            <strong class="sm">{{ $t('سلّمه رغم كده (للمدير)') }}</strong>
             <UiTextarea v-model="overrideReason" :rows="2" :placeholder="$t('ليه؟ مثال: الأم اتصلت وأكدت إن عمه هييجي ياخده')" />
-            <UiButton variant="danger" :disabled="overrideReason.trim().length < 5" :loading="busy === 'override'" @click="override">{{ $t('سلّم باستثناء وسجّل السبب') }}</UiButton>
+            <UiButton variant="danger" :disabled="overrideReason.trim().length < 5" :loading="busy === 'override'" @click="override">{{ $t('سلّم وسجّل السبب') }}</UiButton>
           </div></div>
         </template>
 

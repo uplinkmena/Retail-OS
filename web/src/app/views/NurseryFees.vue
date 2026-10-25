@@ -1,13 +1,13 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('المصروفات')" :description="$t('مطالبة شهرية لكل طفل، والتحصيل بيتم في الخزنة جوه الوردية — كل جنيه ليه فاتورة.')">
+    <PageHeader :title="$t('المصروفات')" :description="$t('مصروفات كل طفل في الشهر، واللي اتدفع.')">
       <template #actions>
         <div class="fe-month" role="group" :aria-label="$t('الشهر')">
           <UiButton variant="ghost" icon="chevron" class="fe-prev" :aria-label="$t('الشهر اللي فات')" @click="shift(-1)" />
           <strong class="sm">{{ data?.period_text || '' }}</strong>
           <UiButton variant="ghost" icon="chevron" :aria-label="$t('الشهر الجاي')" @click="shift(1)" />
         </div>
-        <UiButton v-if="can('nursery.fees')" variant="primary" icon="receipt" @click="openRun">{{ $t('إصدار مطالبات الشهر') }}</UiButton>
+        <UiButton v-if="can('nursery.fees')" variant="primary" icon="receipt" @click="openRun">{{ $t('طلّع مصروفات الشهر') }}</UiButton>
       </template>
     </PageHeader>
 
@@ -44,7 +44,7 @@
             <dt>{{ $t('الإجمالي') }}</dt><dd class="num">{{ fmtMoney(preview.total, currency) }}</dd>
             <dt>{{ $t('منها خصومات') }}</dt><dd class="num">{{ fmtMoney(preview.discount, currency) }}</dd>
           </dl>
-          <UiAlert v-if="preview.no_payer" tone="warning">{{ $t('{0} طفل مالوش ولي أمر بيدفع — المطالبة هتطلع بس مش هتتبعت لحد. حدده من قائمة الاستلام.', [preview.no_payer]) }}</UiAlert>
+          <UiAlert v-if="preview.no_payer" tone="warning">{{ $t('{0} طفل مالوش ولي أمر بيدفع، مش هتوصلهم رسالة.', [preview.no_payer]) }}</UiAlert>
           <UiSwitch v-model="sendNow" :label="$t('ابعت كل مطالبة لولي الأمر على واتساب')" />
         </template>
       </div>

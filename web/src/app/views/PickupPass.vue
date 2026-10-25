@@ -4,7 +4,7 @@
     <div v-else-if="!p" class="pp-gone">
       <UiIcon name="ban" :size="32" />
       <h1>{{ $t('التصريح ده مش شغّال') }}</h1>
-      <p class="sm t-3">{{ $t('ممكن يكون اتعمل تصريح جديد بدل ده. اطلب اللينك الجديد من الحضانة.') }}</p>
+      <p class="sm t-3">{{ $t('اطلب تصريح جديد من الحضانة.') }}</p>
     </div>
     <article v-else class="pp-card" :class="{ off: !p.active }">
       <header class="pp-head"><img v-if="p.logo_url" :src="p.logo_url" alt="" class="pp-logo" /><strong>{{ p.store }}</strong></header>
@@ -14,7 +14,7 @@
       <p class="pp-kids">{{ $t('مسموح له يستلم: {0}', [p.children.join(' و ') || '—']) }}</p>
       <div class="pp-code" v-html="barcode"></div>
       <p v-if="!p.active" class="pp-warn">{{ $t('التصريح ده موقوف — كلّم الحضانة') }}</p>
-      <p v-else class="caption pp-hint">{{ $t('اعرض الشاشة دي على البوابة. موظف البوابة هيطابق صورتك قبل التسليم.') }}</p>
+      <p v-else class="caption pp-hint">{{ $t('اعرض الشاشة دي على البوابة.') }}</p>
     </article>
   </main>
 </template>

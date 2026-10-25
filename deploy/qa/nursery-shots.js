@@ -226,7 +226,7 @@ async function seed() {
   await shot(st, '/gate', 1024, '04_gate_refused', async (p) => {
     await clickText(p, '.gt-tab', 'جوه'); await clickText(p, '.gt-tile', 'لولي');
     await new Promise((r) => setTimeout(r, 600));
-    const inp = await p.$('.ui-drawer input[placeholder*="تصريح"], .ui-drawer input[placeholder*="pickup"]'); if (inp) { await inp.type('P-000001'); await clickText(p, '.ui-drawer button', 'تحقق'); }
+    const inp = await p.$('.ui-drawer input[placeholder*="تصريح"], .ui-drawer input[placeholder*="pickup"]'); if (inp) { await inp.type('P-000001'); await p.click('.ui-drawer form button[type=submit]'); }
   });
   await shot(st, '/gate', 1024, '05_gate_pass_scan', async (p) => { await p.type('.gt-scan input', s.mother.pass_code); await p.keyboard.press('Enter'); });
   await shot(st, '/room', 1024, '06_room', async (p) => { const tiles = await p.$$('.rm-pick:not([disabled])'); for (const t of tiles.slice(0, 2)) await t.click(); });
@@ -237,6 +237,7 @@ async function seed() {
   await shot(st, `/children/${s.K[2].id}?tab=health`, 1440, '11_child_health', null, true);
   await shot(st, `/children/${s.K[0].id}?tab=day`, 1440, '12_child_day');
   await shot(st, '/children', 1440, '13_enrol_form', async (p) => { await clickText(p, 'button', 'تسجيل طفل'); }, false);
+  await shot(st, '/children', 390, '13_enrol_form', async (p) => { await clickText(p, 'button', 'تسجيل طفل'); }, false);
   await shot(st, '/nursery-fees', 1440, '14_fees');
   await shot(st, '/nursery-fees', 1440, '15_fees_collect', async (p) => { await clickText(p, '.ui-table button', 'تحصيل'); });
   await shot(st, '/nursery-setup?tab=rooms', 1440, '16_setup_rooms');

@@ -1,10 +1,10 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('طلبات التسجيل')" :description="$t('كل استفسار من التليفون أو الزيارة أو فورم «سجّل ابنك» في التطبيق، لحد ما يبقى طفل مسجّل.')">
+    <PageHeader :title="$t('طلبات التسجيل')" :description="$t('الناس اللي بتسأل على مكان لأولادها.')">
       <template #actions><UiButton variant="primary" icon="plus" @click="openNew">{{ $t('استفسار جديد') }}</UiButton></template>
     </PageHeader>
     <UiTabs v-model="status" :tabs="tabs" />
-    <UiTable :columns="cols" :rows="rows" :loading="loading" clickable @row-click="openEdit" :empty-title="$t('مفيش استفسارات هنا')" :empty-text="$t('لينك «سجّل ابنك» في تطبيق الحضانة بيجيب الاستفسارات هنا لوحده.')">
+    <UiTable :columns="cols" :rows="rows" :loading="loading" clickable @row-click="openEdit" :empty-title="$t('مفيش استفسارات هنا')" :empty-text="$t('أي حد يملا «سجّل ابنك» في التطبيق هيظهر هنا.')">
       <template #cell-child_name="{ row }"><span class="stack" style="gap:0"><strong class="sm">{{ row.child_name }}</strong><span class="caption t-3">{{ row.birthdate ? ageOf(row.birthdate) : '' }}<template v-if="row.program"> · {{ programText(row.program) }}</template></span></span></template>
       <template #cell-parent_name="{ row }"><span class="stack" style="gap:0"><span class="sm">{{ row.parent_name }}</span><a :href="`tel:${row.phone}`" class="caption mono ltr">{{ row.phone }}</a></span></template>
       <template #cell-source="{ row }">{{ SOURCES[row.source] }}</template>
@@ -33,7 +33,7 @@
 
     <UiModal :open="convOpen" :title="$t('تسجيل {0}', [cv.child_name])" size="sm" @close="convOpen = false">
       <div class="stack">
-        <p class="sm t-2">{{ $t('هيتعمل ملف للطفل، و{0} هيتحط في قائمته كولي أمر بيدفع ويستلم.', [cv.parent_name]) }}</p>
+        <p class="sm t-2">{{ $t('هيتعمل ملف للطفل، و{0} ولي الأمر.', [cv.parent_name]) }}</p>
         <UiField v-if="setup && setup.branches.length > 1" :label="$t('الفرع')" v-slot="x"><UiSelect :id="x.id" v-model="cv.branch_id" :options="setup.branches.map((b: any) => ({ value: b.id, label: b.name }))" /></UiField>
         <UiField :label="$t('صلة القرابة')" v-slot="x"><UiSelect :id="x.id" v-model="cv.relation" :options="RELATIONS()" /></UiField>
         <UiField :label="$t('الفصل')" v-slot="x"><UiSelect :id="x.id" v-model="cv.room_id" :options="[{ value: '', label: $t('بعدين') }, ...(setup?.rooms || []).map((r: any) => ({ value: r.id, label: `${r.name} (${r.enrolled}/${r.capacity})` }))]" /></UiField>
