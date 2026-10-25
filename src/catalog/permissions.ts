@@ -124,6 +124,17 @@ export const PERMISSION_GROUPS = [
     ['nursery.bus', 'تشغيل رحلات الباص', 'Run the bus trips'],
     ['nursery.manage', 'إعداد الحضانة: الفصول والمصروفات والمواعيد والباص', 'Set up the nursery: rooms, fees, hours and the bus'],
   ] },
+  { key: 'events', ar: 'قاعة المناسبات', en: 'Events hall', perms: [
+    ['events.view', 'عرض التقويم والحجوزات', 'See the calendar and bookings'],
+    ['events.book', 'الحجز والدفعات وتقفيل الحجز', 'Book, take payments and close bookings'],
+    ['events.manage', 'إعداد القاعات والباقات وإلغاء الحجوزات', 'Set up halls and packages, cancel bookings'],
+  ] },
+  { key: 'rental', ar: 'التأجير', en: 'Rental', perms: [
+    ['rental.view', 'عرض التأجيرات والقطع', 'See rentals and pieces'],
+    ['rental.book', 'حجز تأجير وأخذ العربون', 'Book rentals and take deposits'],
+    ['rental.handover', 'التسليم والاستلام', 'Hand over and take back'],
+    ['rental.manage', 'إعداد الأصناف والقطع وإلغاء التأجيرات', 'Set up items and pieces, cancel rentals'],
+  ] },
   { key: 'insight', ar: 'التقارير والتنبيهات', en: 'Reports & alerts', perms: [
     ['report.view', 'عرض التقارير التشغيلية', 'View operational reports'],
     ['report.financial', 'عرض الأرباح والتقارير المالية', 'View profit and financial reports'],
@@ -164,6 +175,9 @@ export const ROLE_PRESETS: Record<string, { ar: string; en: string; perms: Permi
   receptionist: { ar: 'موظف استقبال', en: 'Receptionist', perms: only('product.view', 'customer.view', 'customer.manage', 'sports.desk', 'booking.manage', 'membership.manage', 'pos.sell', 'pos.reprint', 'cash.shift') },
   coach: { ar: 'مدرب', en: 'Coach', perms: only('customer.view', 'class.manage', 'sports.desk') },
   nursery_admin: { ar: 'إدارية الحضانة', en: 'Nursery administrator', perms: only('nursery.', 'customer.view', 'customer.manage', 'pos.sell', 'pos.reprint', 'cash.shift', 'product.view', 'report.view') },
+  booking_agent: { ar: 'موظف حجوزات', en: 'Booking agent', perms: only('events.view', 'events.book', 'customer.view', 'customer.manage', 'pos.sell', 'pos.reprint', 'cash.shift', 'product.view') },
+  coordinator: { ar: 'منسّق حفلات', en: 'Event coordinator', perms: only('events.view', 'customer.view') },
+  rental_agent: { ar: 'موظف تأجير', en: 'Rental agent', perms: only('rental.view', 'rental.book', 'rental.handover', 'customer.view', 'customer.manage', 'pos.sell', 'pos.reprint', 'cash.shift', 'product.view') },
   teacher: { ar: 'مدرّسة', en: 'Teacher', perms: only('nursery.view', 'nursery.daybook', 'nursery.health') },
   gate_officer: { ar: 'موظف بوابة', en: 'Gate officer', perms: only('nursery.view', 'nursery.gate') },
   bus_supervisor: { ar: 'مشرفة باص', en: 'Bus supervisor', perms: only('nursery.view', 'nursery.bus') },

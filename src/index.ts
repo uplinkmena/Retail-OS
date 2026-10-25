@@ -77,6 +77,10 @@ import { sportsTick } from './modules/sports/ticks';
 import { nurseryRoutes } from './modules/nursery/routes';
 import { nurseryPassRoutes } from './modules/nursery/parent-routes';
 import { nurseryTick } from './modules/nursery/ticks';
+import { eventsRoutes } from './modules/events/routes';
+import { eventsTick } from './modules/events/ticks';
+import { rentalRoutes } from './modules/rental/routes';
+import { rentalTick } from './modules/rental/ticks';
 import { chatTick } from './modules/chat/service';
 import { assistantRoutes } from './modules/assistant/routes';
 
@@ -188,6 +192,8 @@ async function main() {
       await store.register(sweetsRoutes);
       await store.register(sportsRoutes);
       await store.register(nurseryRoutes);
+      await store.register(eventsRoutes);
+      await store.register(rentalRoutes);
     });
   }, { prefix: '/api/v1' });
   // the kiosk door: a device token, one branch, prices and a pickup order, nothing else
@@ -227,7 +233,7 @@ async function main() {
   // the only sender in the system, plus the jobs that run on a clock (receipts, the daily report, stock sweeps)
   startDispatcher(app.log, [pollReceiptsTick, dailyReportTick, stockSweepTick, backInStockTick,
     appointmentReminderTick, warrantyTick, membershipTick, installmentTick, recurringBasketTick, backupTick,
-    smartAlertTick, automationTick, autoPurchaseTick, licenseTick, supportTick, heartbeatTick, apiSweepTick, webhookTick, etaTick, chatTick, customReminderTick, sportsTick, nurseryTick].map((f) => async () => { await f(); }));
+    smartAlertTick, automationTick, autoPurchaseTick, licenseTick, supportTick, heartbeatTick, apiSweepTick, webhookTick, etaTick, chatTick, customReminderTick, sportsTick, nurseryTick, eventsTick, rentalTick].map((f) => async () => { await f(); }));
 
   await app.listen({ port: config.port, host: '0.0.0.0' });
   const stop = async () => { app.log.info('shutting down'); stopDispatcher(); await app.close(); await pool.end(); redis.disconnect(); process.exit(0); };

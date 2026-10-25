@@ -4,7 +4,7 @@
  * has not shipped yet can still be enabled — the choice is stored and takes effect when it ships —
  * but the UI labels it honestly as "under construction" and nothing pretends it works.
  */
-export const BUILT_MILESTONE = 21;
+export const BUILT_MILESTONE = 23;
 
 export type ModuleDef = { key: string; ar: string; en: string; desc: string; group: string; since: number; core?: boolean; requires?: string[] };
 
@@ -16,6 +16,7 @@ export const MODULE_GROUPS: { key: string; ar: string; en: string }[] = [
   { key: 'food', ar: 'المطاعم والحلواني والإنتاج', en: 'Restaurants, sweets & production' },
   { key: 'sports', ar: 'الصالات الرياضية والأكاديميات', en: 'Sports, gyms & academies' },
   { key: 'education', ar: 'الحضانات والتعليم', en: 'Nurseries & education' },
+  { key: 'bookings', ar: 'القاعات والتأجير', en: 'Halls & rental' },
   { key: 'services', ar: 'الخدمات والمواعيد والصيانة', en: 'Services, bookings & repairs' },
   { key: 'supply', ar: 'الموردون والمشتريات', en: 'Suppliers & purchasing' },
   { key: 'comms', ar: 'الواتساب والتواصل', en: 'WhatsApp & messaging' },
@@ -74,6 +75,9 @@ export const MODULES: ModuleDef[] = [
   { key: 'nursery', ar: 'الحضانة: الأطفال والبوابة واليوم', en: 'Nursery: children, gate & day book', desc: 'ملف لكل طفل بالحساسية والأدوية، فصول بسعة ونسبة مدرّسات، بوابة دخول وخروج بالكارت مابتسلّمش الطفل غير لحد في قائمته، يوم الطفل بالأكل والنوم والصور، حوادث وأدوية بموافقة ولي الأمر، وتطبيق لولي الأمر.', group: 'education', since: 21, requires: ['crm'] },
   { key: 'nursery_fees', ar: 'مصروفات الحضانة', en: 'Nursery fees', desc: 'مطالبة شهرية لكل طفل بالمصروفات والباص والأنشطة، خصم إخوات، غرامة تأخير الاستلام، تحصيل جزئي أو كامل من الخزنة، وتذكير بالمتأخر على واتساب.', group: 'education', since: 21, requires: ['nursery', 'pos'] },
   { key: 'nursery_bus', ar: 'باص الحضانة', en: 'Nursery bus', desc: 'خطوط بمحطات ومواعيد، مين بيركب منين الصبح والضهر، ومشرفة الباص بتعدّي المحطات من موبايلها ورسالة «الباص قرّب» بتوصل لكل بيت.', group: 'education', since: 21, requires: ['nursery'] },
+  // halls and rental
+  { key: 'events_hall', ar: 'قاعة المناسبات', en: 'Events hall', desc: 'تقويم القاعات بالفترات، حجز مبدئي بيتفك لوحده، باقات وإضافات بالسعر، عربون ودفعات، عقد للطباعة، وتذكير على واتساب.', group: 'bookings', since: 22, requires: ['crm', 'pos'] },
+  { key: 'rental', ar: 'التأجير', en: 'Rental', desc: 'فساتين وبدل ومعدات: كل قطعة بكودها ومقاسها، الحجز مايتكررش على نفس الأيام، تسليم بتأمين، ورجوع بيحسب التأخير والتلف.', group: 'bookings', since: 23, requires: ['crm', 'pos'] },
   // services
   { key: 'appointments', ar: 'المواعيد والحجوزات', en: 'Appointments', desc: 'حجز بخدمة وموظف ووقت، الأوقات المتاحة بتتحسب من مواعيد العمل والإجازات، عربون وتذكير وحجز من تطبيق العميل.', group: 'services', since: 9, requires: ['services'] },
   { key: 'queue', ar: 'دور الانتظار', en: 'Walk-in queue', desc: 'أرقام بتبدأ من أول كل يوم، ترتيب مايتغيّرش، ورسالة «دورك قرّب» مرة واحدة.', group: 'services', since: 9, requires: ['appointments'] },

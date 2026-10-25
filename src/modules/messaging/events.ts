@@ -935,6 +935,110 @@ export const EVENTS: EventDef[] = [
     body: `⚠️ *{{store}}*
 اترفض تسليم {{child}} لـ {{person}} الساعة {{time}} (البوابة: {{by}}). راجع سجل البوابة.`,
   },
+  // ---------------------------------------------------------------- the events hall (M22) and rental (M23)
+  {
+    key: 'event_hold', ar: 'حجز مبدئي', en: 'Booking on hold',
+    desc: 'لما يتعمل حجز مبدئي: لحد إمتى التاريخ محجوز.', descEn: 'When a hold is made: until when the date is kept.',
+    audience: 'customer', since: 22, module: 'events_hall', urgent: true,
+    vars: [V.store, { key: 'customer', ar: 'اسم العميل', en: 'Customer', sample: 'أحمد محمود' }, { key: 'code', ar: 'رقم الحجز', en: 'Booking', sample: 'EVT-00012' }, { key: 'hall', ar: 'القاعة', en: 'Hall', sample: 'القاعة الكبرى' }, { key: 'when', ar: 'الميعاد', en: 'When', sample: 'الخميس 12 نوفمبر، 7:00 م' }, { key: 'title', ar: 'المناسبة', en: 'Event', sample: 'فرح أحمد ونورهان' }, { key: 'until', ar: 'لحد', en: 'Until', sample: 'السبت 2 نوفمبر، 2:00 م' }],
+    body: `*{{store}}*
+{{customer}}، حجزنالك {{hall}} — {{when}} حجز مبدئي لحد {{until}}.
+ادفع العربون عشان الحجز يتأكد. رقم الحجز {{code}}`,
+  },
+  {
+    key: 'event_confirmed', ar: 'تأكيد الحجز', en: 'Booking confirmed',
+    desc: 'لما الحجز يتأكد.', descEn: 'When the booking is confirmed.',
+    audience: 'customer', since: 22, module: 'events_hall', urgent: true,
+    vars: [V.store, { key: 'customer', ar: 'اسم العميل', en: 'Customer', sample: 'أحمد محمود' }, { key: 'code', ar: 'رقم الحجز', en: 'Booking', sample: 'EVT-00012' }, { key: 'hall', ar: 'القاعة', en: 'Hall', sample: 'القاعة الكبرى' }, { key: 'when', ar: 'الميعاد', en: 'When', sample: 'الخميس 12 نوفمبر، 7:00 م' }, { key: 'title', ar: 'المناسبة', en: 'Event', sample: 'فرح أحمد ونورهان' }, { key: 'total', ar: 'الإجمالي', en: 'Total', sample: '45,000.00' }],
+    body: `*{{store}}*
+مبروك 🎉 حجز {{title}} اتأكد.
+{{hall}} — {{when}}
+رقم الحجز {{code}} — الإجمالي {{total}} {{currency}}`,
+  },
+  {
+    key: 'event_payment', ar: 'استلام دفعة', en: 'Payment received',
+    desc: 'كل ما العميل يدفع دفعة: المدفوع والباقي.', descEn: 'Each payment: what is paid and what is left.',
+    audience: 'customer', since: 22, module: 'events_hall', urgent: true,
+    vars: [V.store, { key: 'customer', ar: 'اسم العميل', en: 'Customer', sample: 'أحمد محمود' }, { key: 'code', ar: 'رقم الحجز', en: 'Booking', sample: 'EVT-00012' }, { key: 'hall', ar: 'القاعة', en: 'Hall', sample: 'القاعة الكبرى' }, { key: 'when', ar: 'الميعاد', en: 'When', sample: 'الخميس 12 نوفمبر، 7:00 م' }, { key: 'title', ar: 'المناسبة', en: 'Event', sample: 'فرح أحمد ونورهان' }, { key: 'amount', ar: 'المبلغ', en: 'Amount', sample: '10,000.00' }, { key: 'paid', ar: 'المدفوع', en: 'Paid', sample: '20,000.00' }, { key: 'left', ar: 'الباقي', en: 'Left', sample: '25,000.00' }],
+    body: `*{{store}}*
+وصلتنا {{amount}} {{currency}} لحجز {{code}}.
+المدفوع {{paid}} — الباقي {{left}}`,
+  },
+  {
+    key: 'event_reminder', ar: 'تذكير بالمناسبة', en: 'Event reminder',
+    desc: 'قبل المناسبة بأسبوع وبيوم.', descEn: 'A week and a day before the event.',
+    audience: 'customer', since: 22, module: 'events_hall',
+    vars: [V.store, { key: 'customer', ar: 'اسم العميل', en: 'Customer', sample: 'أحمد محمود' }, { key: 'code', ar: 'رقم الحجز', en: 'Booking', sample: 'EVT-00012' }, { key: 'hall', ar: 'القاعة', en: 'Hall', sample: 'القاعة الكبرى' }, { key: 'when', ar: 'الميعاد', en: 'When', sample: 'الخميس 12 نوفمبر، 7:00 م' }, { key: 'title', ar: 'المناسبة', en: 'Event', sample: 'فرح أحمد ونورهان' }, { key: 'days', ar: 'فاضل', en: 'Left', sample: 'أسبوع' }],
+    body: `*{{store}}*
+فاضل {{days}} على {{title}} 🎊
+{{hall}} — {{when}}`,
+  },
+  {
+    key: 'event_balance', ar: 'تذكير بالباقي', en: 'Balance reminder',
+    desc: 'قبل المناسبة بـ 3 أيام لو فيه باقي.', descEn: 'Three days before, if something is left to pay.',
+    audience: 'customer', since: 22, module: 'events_hall',
+    vars: [V.store, { key: 'customer', ar: 'اسم العميل', en: 'Customer', sample: 'أحمد محمود' }, { key: 'code', ar: 'رقم الحجز', en: 'Booking', sample: 'EVT-00012' }, { key: 'hall', ar: 'القاعة', en: 'Hall', sample: 'القاعة الكبرى' }, { key: 'when', ar: 'الميعاد', en: 'When', sample: 'الخميس 12 نوفمبر، 7:00 م' }, { key: 'title', ar: 'المناسبة', en: 'Event', sample: 'فرح أحمد ونورهان' }, { key: 'left', ar: 'الباقي', en: 'Left', sample: '25,000.00' }],
+    body: `*{{store}}*
+فكّرك إن الباقي على حجز {{code}} هو {{left}} {{currency}}. شكرًا 🌷`,
+  },
+  {
+    key: 'event_cancelled', ar: 'إلغاء الحجز', en: 'Booking cancelled',
+    desc: 'لما الحجز يتلغي.', descEn: 'When the booking is cancelled.',
+    audience: 'customer', since: 22, module: 'events_hall', urgent: true,
+    vars: [V.store, { key: 'customer', ar: 'اسم العميل', en: 'Customer', sample: 'أحمد محمود' }, { key: 'code', ar: 'رقم الحجز', en: 'Booking', sample: 'EVT-00012' }, { key: 'hall', ar: 'القاعة', en: 'Hall', sample: 'القاعة الكبرى' }, { key: 'when', ar: 'الميعاد', en: 'When', sample: 'الخميس 12 نوفمبر، 7:00 م' }, { key: 'title', ar: 'المناسبة', en: 'Event', sample: 'فرح أحمد ونورهان' }],
+    body: `*{{store}}*
+اتلغى حجز {{code}} ({{title}}).`,
+  },
+  {
+    key: 'rental_reserved', ar: 'تأكيد حجز التأجير', en: 'Rental booked',
+    desc: 'لما الحجز يتأكد بالقطع والأيام.', descEn: 'When the rental is booked, with the pieces and the days.',
+    audience: 'customer', since: 23, module: 'rental', urgent: true,
+    vars: [V.store, { key: 'customer', ar: 'اسم العميل', en: 'Customer', sample: 'أحمد محمود' }, { key: 'code', ar: 'رقم الحجز', en: 'Booking', sample: 'RNT-00042' }, { key: 'items', ar: 'القطع', en: 'Pieces', sample: 'فستان سواريه (38)' }, { key: 'from', ar: 'الاستلام', en: 'Pick up', sample: 'الخميس 12 نوفمبر' }, { key: 'to', ar: 'الرجوع', en: 'Back', sample: 'السبت 14 نوفمبر' }],
+    body: `*{{store}}*
+{{customer}}، اتحجزلك: {{items}}
+الاستلام {{from}} — الرجوع {{to}}
+رقم الحجز {{code}}`,
+  },
+  {
+    key: 'rental_fitting', ar: 'تذكير بالبروفة', en: 'Fitting reminder',
+    desc: 'قبل البروفة بيوم.', descEn: 'The day before the fitting.',
+    audience: 'customer', since: 23, module: 'rental',
+    vars: [V.store, { key: 'customer', ar: 'اسم العميل', en: 'Customer', sample: 'أحمد محمود' }, { key: 'code', ar: 'رقم الحجز', en: 'Booking', sample: 'RNT-00042' }, { key: 'items', ar: 'القطع', en: 'Pieces', sample: 'فستان سواريه (38)' }, { key: 'from', ar: 'الاستلام', en: 'Pick up', sample: 'الخميس 12 نوفمبر' }, { key: 'to', ar: 'الرجوع', en: 'Back', sample: 'السبت 14 نوفمبر' }, { key: 'fitting', ar: 'البروفة', en: 'Fitting', sample: 'الثلاثاء 10 نوفمبر' }],
+    body: `*{{store}}*
+فكّرك بالبروفة بكرة {{fitting}} 👗 (حجز {{code}})`,
+  },
+  {
+    key: 'rental_pickup', ar: 'تذكير بالاستلام', en: 'Pick-up reminder',
+    desc: 'قبل يوم الاستلام بيوم.', descEn: 'The day before pick-up.',
+    audience: 'customer', since: 23, module: 'rental',
+    vars: [V.store, { key: 'customer', ar: 'اسم العميل', en: 'Customer', sample: 'أحمد محمود' }, { key: 'code', ar: 'رقم الحجز', en: 'Booking', sample: 'RNT-00042' }, { key: 'items', ar: 'القطع', en: 'Pieces', sample: 'فستان سواريه (38)' }, { key: 'from', ar: 'الاستلام', en: 'Pick up', sample: 'الخميس 12 نوفمبر' }, { key: 'to', ar: 'الرجوع', en: 'Back', sample: 'السبت 14 نوفمبر' }],
+    body: `*{{store}}*
+حجزك جاهز للاستلام بكرة {{from}}: {{items}}`,
+  },
+  {
+    key: 'rental_return', ar: 'تذكير بالرجوع', en: 'Return reminder',
+    desc: 'قبل يوم الرجوع بيوم.', descEn: 'The day before it is due back.',
+    audience: 'customer', since: 23, module: 'rental',
+    vars: [V.store, { key: 'customer', ar: 'اسم العميل', en: 'Customer', sample: 'أحمد محمود' }, { key: 'code', ar: 'رقم الحجز', en: 'Booking', sample: 'RNT-00042' }, { key: 'items', ar: 'القطع', en: 'Pieces', sample: 'فستان سواريه (38)' }, { key: 'from', ar: 'الاستلام', en: 'Pick up', sample: 'الخميس 12 نوفمبر' }, { key: 'to', ar: 'الرجوع', en: 'Back', sample: 'السبت 14 نوفمبر' }],
+    body: `*{{store}}*
+فكّرك ترجّع {{items}} بكرة {{to}}. شكرًا 🌷`,
+  },
+  {
+    key: 'rental_late', ar: 'تأخير في الرجوع', en: 'Late return',
+    desc: 'بعد ميعاد الرجوع بيوم لو لسه مارجعش — مرة واحدة.', descEn: 'The day after it was due, if still out — once.',
+    audience: 'customer', since: 23, module: 'rental',
+    vars: [V.store, { key: 'customer', ar: 'اسم العميل', en: 'Customer', sample: 'أحمد محمود' }, { key: 'code', ar: 'رقم الحجز', en: 'Booking', sample: 'RNT-00042' }, { key: 'items', ar: 'القطع', en: 'Pieces', sample: 'فستان سواريه (38)' }, { key: 'from', ar: 'الاستلام', en: 'Pick up', sample: 'الخميس 12 نوفمبر' }, { key: 'to', ar: 'الرجوع', en: 'Back', sample: 'السبت 14 نوفمبر' }],
+    body: `*{{store}}*
+{{items}} كان ميعاد رجوعها {{to}}. ياريت ترجعها النهارده عشان التأخير بيتحسب.`,
+  },
+  {
+    key: 'rental_returned', ar: 'استلام القطع', en: 'Pieces returned',
+    desc: 'لما القطع ترجع.', descEn: 'When the pieces come back.',
+    audience: 'customer', since: 23, module: 'rental',
+    vars: [V.store, { key: 'customer', ar: 'اسم العميل', en: 'Customer', sample: 'أحمد محمود' }, { key: 'code', ar: 'رقم الحجز', en: 'Booking', sample: 'RNT-00042' }, { key: 'items', ar: 'القطع', en: 'Pieces', sample: 'فستان سواريه (38)' }, { key: 'from', ar: 'الاستلام', en: 'Pick up', sample: 'الخميس 12 نوفمبر' }, { key: 'to', ar: 'الرجوع', en: 'Back', sample: 'السبت 14 نوفمبر' }],
+    body: `*{{store}}*
+استلمنا {{items}} — شكرًا لتعاملك معانا 🌷`,
+  },
 ];
 
 export const EVENT_KEYS = EVENTS.map((e) => e.key);

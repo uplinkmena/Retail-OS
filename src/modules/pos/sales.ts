@@ -63,6 +63,8 @@ export type SaleIn = {
   repair_id?: string | null;           // the repair ticket this invoice closes
   /** A pitch or court booking this invoice settles; its deposit may be spent here. */
   booking_id?: string | null;
+  /** An events-hall booking or a rental whose held money this invoice spends (M22/M23). */
+  deposit_doc?: { kind: 'event' | 'rental' | 'rental_security'; id: string } | null;
   /** What a prepaid package covers of this bill — revenue taken the day it was sold, not today. */
   membership?: { id: string; amount: number } | null;
 };
@@ -139,6 +141,20 @@ function settle(payments: PaymentIn[], total: number) {
  * be a word a browser could type.
  */
 async function checkDeposit(c: PoolClient, ctx: PosCtx, input: SaleIn, amount: number): Promise<void> {
+  // an events-hall booking or a rental: what is held, less what went back, spent once by its own invoice
+  if (input.deposit_doc) {
+    const d = input.deposit_doc;
+    const q = d.kind === 'event'
+      ? `SELECT code, paid - refunded AS held, sale_id AS done FROM event_bookings WHERE tenant_id=$1 AND id=$2 FOR UPDATE`
+      : d.kind === 'rental'
+        ? `SELECT code, paid AS held, sale_id AS done FROM rental_orders WHERE tenant_id=$1 AND id=$2 FOR UPDATE`
+        : `SELECT code, security_held - security_returned - security_kept AS held, charges_sale_id AS done FROM rental_orders WHERE tenant_id=$1 AND id=$2 FOR UPDATE`;
+    const b = await row<any>(c, q, [ctx.tenantId, d.id]);
+    if (!b) throw errors.notFound('Booking');
+    if (b.done) throw errors.state('Already invoiced', 'الحجز ده اتحاسب خلاص');
+    if (amount > num(b.held) + 0.004) throw errors.validation('More than what is held', `المدفوع ${num(b.held)} بس`);
+    return;
+  }
   // a pitch booking's deposit, taken when it was booked, spent once on the invoice that settles it
   if (input.booking_id) {
     const b = await row<any>(c, `SELECT code, deposit_paid, sale_id FROM facility_bookings WHERE tenant_id=$1 AND id=$2 FOR UPDATE`, [ctx.tenantId, input.booking_id]);

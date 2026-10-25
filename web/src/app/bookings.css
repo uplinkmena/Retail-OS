@@ -1,0 +1,46 @@
+/* the events hall and the rental shop: rows, date tiles, hall keys, money panels, pick cards */
+.eh-row{display:flex;gap:12px;align-items:center;padding:12px 18px;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none!important}
+.eh-row:last-child{border-bottom:0}
+a.eh-row:hover{background:var(--tile-2)}
+.eh-date{--c:var(--brand);width:50px;height:50px;flex:none;border-radius:var(--r-2);display:flex;flex-direction:column;align-items:center;justify-content:center;background:color-mix(in srgb,var(--c) 14%,transparent);color:color-mix(in srgb,var(--c) 75%,var(--ink));line-height:1.1}
+.eh-date strong{font-size:20px}
+.ec-key{--c:#5B8DEF;display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-sm)}
+.ec-key::before{content:'';width:10px;height:10px;border-radius:3px;background:var(--c);flex:none}
+.bk-grid{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:20px;align-items:start}
+.bk-side{position:sticky;top:16px}
+.bk-picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px}
+.bk-pick{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:var(--r-2);border:1px solid var(--line);background:var(--tile);color:var(--ink);text-align:start;cursor:pointer;min-width:0}
+.bk-pick:hover:not(:disabled){border-color:var(--line-strong)}
+.bk-pick.on{border-color:var(--brand);box-shadow:0 0 0 1px var(--brand) inset;background:color-mix(in srgb,var(--brand) 6%,var(--tile))}
+.bk-pick:disabled{opacity:.5;cursor:not-allowed}
+.bk-pick .bk-tag{align-self:flex-start;font-size:11px;padding:1px 8px;border-radius:99px;background:var(--bad-soft);color:var(--bad)}
+.bk-pick .bk-tag.ok{background:var(--ok-soft);color:var(--ok)}
+.bk-lines{display:flex;flex-direction:column}
+.bk-line{display:flex;gap:10px;align-items:baseline;padding:8px 0;border-bottom:1px dashed var(--line);font-size:var(--fs-sm)}
+.bk-line:last-child{border-bottom:0}
+.bk-line .grow{min-width:0}
+.bk-sum{display:flex;justify-content:space-between;align-items:baseline;padding:6px 0}
+.bk-sum.big{font-size:18px;font-weight:700;border-top:1px solid var(--line);padding-top:10px;margin-top:4px}
+.bk-bar{height:8px;border-radius:99px;background:var(--tile-2);overflow:hidden}
+.bk-bar span{display:block;height:100%;background:var(--ok);border-radius:99px}
+.bk-hits{border:1px solid var(--line);border-radius:var(--r-2);overflow:hidden}
+.bk-hits button{display:flex;width:100%;gap:10px;padding:10px 12px;border:0;border-bottom:1px solid var(--line);background:var(--tile);color:var(--ink);text-align:start}
+.bk-hits button:last-child{border-bottom:0}
+.bk-hits button:hover{background:var(--tile-2)}
+.bk-task{display:flex;gap:10px;align-items:center;padding:10px 18px;border-bottom:1px solid var(--line)}
+.bk-task:last-child{border-bottom:0}
+.bk-task.done .grow{text-decoration:line-through;color:var(--ink-3)}
+.bk-task > input[type=checkbox]{width:18px;height:18px;flex:none;accent-color:var(--brand)}
+.rn-units{display:flex;gap:8px;flex-wrap:wrap}
+.rn-unit{display:flex;flex-direction:column;align-items:center;gap:0;min-width:64px;padding:6px 10px;border-radius:var(--r-2);border:1px solid var(--line-strong);background:var(--tile);color:var(--ink);font-size:var(--fs-sm);line-height:1.3}
+.rn-unit .caption{direction:ltr;color:var(--ink-3)}
+.rn-unit.on{border-color:var(--brand);background:var(--brand);color:var(--brand-ink)}
+.rn-unit.on .caption{color:inherit;opacity:.85}
+.rn-unit.off{opacity:.45;cursor:not-allowed}
+.ec-month{display:flex;align-items:center;gap:4px;padding:2px;border:1px solid var(--line);border-radius:var(--r-2)}
+.ec-month strong{min-width:120px;text-align:center}
+[dir=rtl] .ec-month .ui-btn:not(.ec-prev) svg{transform:scaleX(-1)} [dir=ltr] .ec-month .ec-prev svg{transform:scaleX(-1)}
+.se-tabs{display:flex;gap:8px}
+.bk-chip{flex:none;height:36px;padding:0 14px;border-radius:var(--r-pill);border:1px solid var(--line);background:var(--tile);color:var(--ink-2);font-size:var(--fs-sm)}
+.bk-chip.on{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
+@media (max-width:1080px){.bk-grid{grid-template-columns:1fr}.bk-side{position:static}}

@@ -61,6 +61,8 @@ const roleNames = computed(() => (me.value?.user.roles || []).map((r: any) => r.
 const branchLabel = computed(() => { const b = me.value?.branches || []; if (me.value?.user.all_branches) return b.length > 1 ? t('كل الفروع ({0})', [b.length]) : b[0]?.name; return b.map((x: any) => x.name).join('، '); });
 
 const nursery = computed(() => hasModule('nursery'));
+/** which business owns the first screen: a nursery, then a hall, then a rental shop; anything else opens on the store */
+const homeKind = computed(() => (nursery.value ? 'nursery' : hasModule('events_hall') ? 'events' : hasModule('rental') ? 'rental' : ''));
 const groups = computed(() => [
   // a nursery's own work comes first, in its own words
   { label: t('الحضانة'), items: [
@@ -73,8 +75,22 @@ const groups = computed(() => [
     { to: '/bus', label: t('الباص'), icon: 'bus', perm: 'nursery.bus|nursery.manage', mod: 'nursery_bus' },
     { to: '/nursery-setup', label: t('إعداد الحضانة'), icon: 'sliders', perm: 'nursery.manage', mod: 'nursery' },
   ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
+  // an events hall: the month, the bookings, the setup
+  { label: t('القاعة'), items: [
+    { to: homeKind.value === 'events' ? '/' : '/events/today', label: t('الرئيسية'), icon: 'home', perm: 'events.view', mod: 'events_hall' },
+    { to: '/events/calendar', label: t('التقويم'), icon: 'calendar', perm: 'events.view', mod: 'events_hall' },
+    { to: '/events', label: t('الحجوزات'), icon: 'file', perm: 'events.view', mod: 'events_hall' },
+    { to: '/events/setup', label: t('إعداد القاعة'), icon: 'sliders', perm: 'events.manage', mod: 'events_hall' },
+  ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
+  // a rental shop: today's pickups and returns, the bookings, the pieces
+  { label: t('التأجير'), items: [
+    { to: homeKind.value === 'rental' ? '/' : '/rental', label: homeKind.value === 'rental' ? t('الرئيسية') : t('التأجير النهارده'), icon: homeKind.value === 'rental' ? 'home' : 'shirt', perm: 'rental.view', mod: 'rental' },
+    { to: '/rentals', label: t('حجوزات التأجير'), icon: 'file', perm: 'rental.view', mod: 'rental' },
+    { to: '/rentals/calendar', label: t('جدول القطع'), icon: 'calendar', perm: 'rental.view', mod: 'rental' },
+    { to: '/rental-items', label: t('قطع التأجير'), icon: 'shirt', perm: 'rental.view', mod: 'rental' },
+  ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
   { label: nursery.value ? t('الزي والأدوات') : t('المتجر'), items: [
-    ...(nursery.value ? [] : [{ to: '/', label: t('الرئيسية'), icon: 'home' }]),
+    ...(homeKind.value ? [] : [{ to: '/', label: t('الرئيسية'), icon: 'home' }]),
     { to: '/products', label: nursery.value ? t('الزي والأدوات') : t('المنتجات والخدمات'), icon: 'box', perm: 'product.view' },
     { to: '/catalog', label: t('التصنيفات والوحدات'), icon: 'layers', perm: 'product.view' },
     { to: '/labels', label: t('الملصقات والأسعار'), icon: 'barcode', perm: 'product.view', mod: 'labels' },

@@ -48,6 +48,10 @@ const menu = computed(() => [
     ? [{ label: t('حجوزاتي'), icon: 'calendar', action: () => router.push(`/s/${slug.value}/book`) }] : []),
   ...(shop.value?.sports
     ? [{ label: t('كارنيهي وحجوزاتي'), icon: 'qr', action: () => router.push(`/s/${slug.value}/sports?tab=mine`) }] : []),
+  ...(shop.value?.events
+    ? [{ label: t('حجوزات القاعة'), icon: 'calendar', action: () => router.push(`/s/${slug.value}/events?tab=mine`) }] : []),
+  ...(shop.value?.rental
+    ? [{ label: t('حجوزات التأجير'), icon: 'shirt', action: () => router.push(`/s/${slug.value}/rental?tab=mine`) }] : []),
   ...(shop.value?.payments
     ? [{ label: t('مدفوعاتي'), icon: 'wallet', action: () => router.push(`/s/${slug.value}/pay`) }] : []),
   ...(shop.value?.recurring
