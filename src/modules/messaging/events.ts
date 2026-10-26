@@ -1054,6 +1054,33 @@ export const EVENTS: EventDef[] = [
     body: `*{{store}}*
 استلمنا {{items}} — شكرًا لتعاملك معانا 🌷`,
   },
+  // ---------------------------------------------------------------- the vet clinic (M27)
+  {
+    key: 'vet_vaccine_due', ar: 'ميعاد التطعيم قرّب', en: 'Vaccine due',
+    desc: 'قبل ميعاد تطعيم أو طارد ديدان بالأيام اللي في إعداد العيادة — مرة لكل جرعة.', descEn: 'Before a vaccine or dewormer is due, by the days set — once per dose.',
+    audience: 'customer', since: 27, module: 'vet_clinic', manual: true,
+    vars: [V.store, { key: 'customer', ar: 'اسم صاحب الحيوان', en: 'Owner', sample: 'أحمد محمود' }, { key: 'pet', ar: 'اسم الحيوان', en: 'Pet', sample: 'لوسي' },
+      { key: 'vaccine', ar: 'التطعيم', en: 'Vaccine', sample: 'الثلاثي (قطط)' }, { key: 'due', ar: 'الميعاد', en: 'When', sample: 'بعد 3 أيام (2026-11-02)' }],
+    body: `*{{store}}*
+{{customer}}، ميعاد {{vaccine}} لـ{{pet}} {{due}} 🐾
+ابعتلنا أو كلّمنا نحجزلك.`,
+  },
+  {
+    key: 'vet_followup', ar: 'ميعاد المتابعة بكرة', en: 'Follow-up tomorrow',
+    desc: 'قبل ميعاد المتابعة اللي الدكتور كتبه بيوم.', descEn: 'The day before the follow-up the doctor set.',
+    audience: 'customer', since: 27, module: 'vet_clinic',
+    vars: [V.store, { key: 'customer', ar: 'اسم صاحب الحيوان', en: 'Owner', sample: 'أحمد محمود' }, { key: 'pet', ar: 'اسم الحيوان', en: 'Pet', sample: 'لوسي' }, { key: 'note', ar: 'ملاحظة الدكتور', en: 'Doctor note', sample: 'فك الغرز' }],
+    body: `*{{store}}*
+{{customer}}، فكّرناك إن ميعاد متابعة {{pet}} بكرة {{note}} 🐾`,
+  },
+  {
+    key: 'vet_pet_ready', ar: 'حيوانك جاهز', en: 'Your pet is ready',
+    desc: 'لما تضغط «ابعت إنه جاهز» بعد الجرومينج أو الكشف.', descEn: 'When staff press «send ready» after grooming or a visit.',
+    audience: 'customer', since: 27, module: 'vet_clinic', manual: true,
+    vars: [V.store, { key: 'customer', ar: 'اسم صاحب الحيوان', en: 'Owner', sample: 'أحمد محمود' }, { key: 'pet', ar: 'اسم الحيوان', en: 'Pet', sample: 'لوسي' }],
+    body: `*{{store}}*
+{{customer}}، {{pet}} جاهز وتقدر تيجي تستلمه 🐾`,
+  },
   // ---------------------------------------------------------------- the perfume shop (M26)
   {
     key: 'perfume_ready', ar: 'تركيبتك جاهزة', en: 'Your mix is ready',

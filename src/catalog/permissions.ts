@@ -146,6 +146,12 @@ export const PERMISSION_GROUPS = [
     ['supply.deliver', 'تسليم الكشوف وتسجيل المرتجع', 'Deliver sheets and record returns'],
     ['supply.manage', 'عملاء التوريد وكمياتهم وأسعارهم', 'Supply accounts, their quantities and prices'],
   ] },
+  { key: 'vet', ar: 'العيادة البيطرية', en: 'Vet clinic', perms: [
+    ['vet.view', 'عرض الحيوانات والدور والتطعيمات', 'See pets, the queue and vaccines'],
+    ['vet.reception', 'الاستقبال: أصحاب الحيوانات والدور والاستضافة', 'Reception: owners, the queue and boarding'],
+    ['vet.treat', 'الكشف والتشخيص والروشتة والتطعيمات', 'Exams, diagnoses, prescriptions and vaccines'],
+    ['vet.manage', 'خدمات العيادة وأسعارها وجدول التطعيمات والإعدادات', 'Clinic services and prices, the vaccine schedule and settings'],
+  ] },
   { key: 'perfume', ar: 'تركيب العطور', en: 'Perfume mixing', perms: [
     ['perfume.view', 'عرض الروايح والتركيبات', 'See scents and mixes'],
     ['perfume.mix', 'تركيب وبيع العطور', 'Mix and sell perfumes'],
@@ -175,7 +181,7 @@ const only = (...keys: string[]) => ALL.filter((p) => keys.some((k) => p === k |
 export const ROLE_PRESETS: Record<string, { ar: string; en: string; perms: Permission[] }> = {
   owner: { ar: 'المالك', en: 'Owner', perms: ALL },
   manager: { ar: 'مدير', en: 'Manager', perms: without(['modules.manage', 'role.manage', 'audit.export', 'api.manage']) },
-  branch_manager: { ar: 'مدير فرع', en: 'Branch manager', perms: only('table.', 'kitchen.', 'restaurant.manage', 'production.', 'sports.desk', 'booking.manage', 'class.manage', 'nursery.', 'laundry.', 'supply.', 'perfume.', 'settings.view', 'branch.view', 'user.view', 'user.password', 'role.view', 'audit.view', 'product.', 'media.manage', 'inventory.', 'pos.', 'cash.', 'customer.view', 'customer.manage', 'customer.credit', 'review.moderate', 'request.manage', 'order.', 'delivery.assign', 'supplier.view', 'purchase.request', 'appointment.', 'repair.', 'warranty.manage', 'trade_in.manage', 'membership.manage', 'report.view', 'alert.view', 'approval.decide', 'payment.') },
+  branch_manager: { ar: 'مدير فرع', en: 'Branch manager', perms: only('table.', 'kitchen.', 'restaurant.manage', 'production.', 'sports.desk', 'booking.manage', 'class.manage', 'nursery.', 'laundry.', 'supply.', 'perfume.', 'vet.', 'settings.view', 'branch.view', 'user.view', 'user.password', 'role.view', 'audit.view', 'product.', 'media.manage', 'inventory.', 'pos.', 'cash.', 'customer.view', 'customer.manage', 'customer.credit', 'review.moderate', 'request.manage', 'order.', 'delivery.assign', 'supplier.view', 'purchase.request', 'appointment.', 'repair.', 'warranty.manage', 'trade_in.manage', 'membership.manage', 'report.view', 'alert.view', 'approval.decide', 'payment.') },
   cashier: { ar: 'كاشير', en: 'Cashier', perms: only('product.view', 'media.manage', 'inventory.view', 'pos.sell', 'pos.discount', 'pos.reprint', 'cash.shift', 'customer.view', 'customer.manage', 'order.view', 'order.manage', 'appointment.view', 'payment.view') },
   sales: { ar: 'مبيعات', en: 'Sales', perms: only('product.view', 'media.manage', 'inventory.view', 'pos.sell', 'pos.discount', 'customer.view', 'customer.manage', 'order.view', 'order.manage', 'appointment.view', 'appointment.manage') },
   inventory_manager: { ar: 'مسؤول مخزن', en: 'Inventory manager', perms: only('branch.view', 'product.view', 'product.manage', 'product.cost', 'media.manage', 'inventory.', 'supplier.view', 'supplier.manage', 'purchase.request', 'report.view', 'alert.view') },
@@ -193,6 +199,9 @@ export const ROLE_PRESETS: Record<string, { ar: string; en: string; perms: Permi
   nursery_admin: { ar: 'إدارية الحضانة', en: 'Nursery administrator', perms: only('nursery.', 'customer.view', 'customer.manage', 'pos.sell', 'pos.reprint', 'cash.shift', 'product.view', 'report.view') },
   booking_agent: { ar: 'موظف حجوزات', en: 'Booking agent', perms: only('events.view', 'events.book', 'customer.view', 'customer.manage', 'pos.sell', 'pos.reprint', 'cash.shift', 'product.view') },
   coordinator: { ar: 'منسّق حفلات', en: 'Event coordinator', perms: only('events.view', 'customer.view') },
+  vet_doctor: { ar: 'دكتور بيطري', en: 'Vet', perms: only('vet.view', 'vet.reception', 'vet.treat', 'pos.sell', 'pos.reprint', 'cash.shift', 'customer.view', 'customer.manage', 'product.view', 'inventory.view', 'appointment.view', 'appointment.manage') },
+  vet_receptionist: { ar: 'استقبال العيادة', en: 'Clinic reception', perms: only('vet.view', 'vet.reception', 'pos.sell', 'pos.reprint', 'cash.shift', 'customer.view', 'customer.manage', 'product.view', 'inventory.view', 'appointment.view', 'appointment.manage') },
+  groomer: { ar: 'جرومر', en: 'Groomer', perms: only('vet.view', 'vet.treat', 'customer.view', 'product.view') },
   perfumer: { ar: 'موظف تركيب عطور', en: 'Perfumer', perms: only('perfume.view', 'perfume.mix', 'pos.sell', 'pos.reprint', 'cash.shift', 'customer.view', 'customer.manage', 'product.view', 'inventory.view') },
   supply_driver: { ar: 'مندوب توريد', en: 'Supply driver', perms: only('supply.view', 'supply.deliver', 'pos.sell', 'customer.view', 'customer.credit', 'cash.shift', 'product.view') },
   laundry_counter: { ar: 'موظف استقبال مغسلة', en: 'Laundry counter', perms: only('laundry.view', 'laundry.counter', 'laundry.work', 'customer.view', 'customer.manage', 'pos.sell', 'pos.reprint', 'cash.shift') },

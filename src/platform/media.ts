@@ -22,6 +22,8 @@ const SIZES: Record<string, Record<string, number>> = {
   payment_proof: { sm: 256, md: 1200 },
   // a nursery's photos of children: private, shown in the room and to the child's own family only
   nursery: { sm: 320, md: 1080 },
+  // a pet's photo: private to the clinic and the pet's owner
+  pet: { sm: 256, md: 800 },
 };
 export type StoredImage = { sha256: string; mime: string; bytes: number; width: number; height: number; storageKey: string; variants: Record<string, { w: number; h: number; bytes: number }> };
 

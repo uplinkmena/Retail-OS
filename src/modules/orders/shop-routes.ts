@@ -23,6 +23,7 @@ import { eventsShopRoutes } from '../events/routes';
 import { rentalShopRoutes } from '../rental/routes';
 import { laundryShopRoutes } from '../laundry/routes';
 import { perfumeShopRoutes } from '../perfume/routes';
+import { vetShopRoutes } from '../vet/routes';
 import { shopPaymentRoutes } from '../payments/shop-routes';
 import { paymentSettings } from '../payments/service';
 import { modifierRules } from '../restaurant/modifiers';
@@ -64,6 +65,7 @@ function publicStore(t: ShopCtx, branches: any[], zones: any[]) {
     rental: t.modules.has('rental'),
     laundry: t.modules.has('laundry'),
     perfume: t.modules.has('perfume_bar'),
+    vet: t.modules.has('vet_clinic'),
     payments: t.modules.has('online_payments') && paymentSettings(t.settings).enabled,
     tax_inclusive: tax.enabled ? tax.inclusive : true,
     branches: branches.map((b) => ({ id: b.id, name: b.name, city: b.city, address: b.address, phone: b.phone, location: b.location, opening_hours: b.opening_hours })),
@@ -228,6 +230,7 @@ export async function shopRoutes(app: FastifyInstance) {
   await app.register(rentalShopRoutes);
   await app.register(laundryShopRoutes);
   await app.register(perfumeShopRoutes);
+  await app.register(vetShopRoutes);
   await app.register(shopperAuthRoutes);
 
   /* ---------------- signed in ---------------- */
