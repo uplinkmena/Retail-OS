@@ -89,6 +89,9 @@ import { perfumeRoutes } from './modules/perfume/routes';
 import { vetRoutes } from './modules/vet/routes';
 import { bookshopRoutes } from './modules/bookshop/routes';
 import { bookshopTick } from './modules/bookshop/ticks';
+import { trialControlRoutes, welcomeRoutes } from './modules/trials/routes';
+import { trialsTick } from './modules/trials/ticks';
+import { trialLock } from './modules/trials/core';
 import { vetTick } from './modules/vet/ticks';
 import { chatTick } from './modules/chat/service';
 import { assistantRoutes } from './modules/assistant/routes';
@@ -149,6 +152,9 @@ async function main() {
   await app.register(async (v1) => {
     await v1.register(authPublicRoutes, { prefix: '/auth' });
     await v1.register(publicRoutes, { prefix: '/public' });
+    await v1.register(welcomeRoutes, { prefix: '/auth' });
+    // Control's signed calls for free trials: outside the platform guard, internal only (contract §3)
+    await v1.register(trialControlRoutes, { prefix: '/platform/trials' });
     await v1.register(platformRoutes, { prefix: '/platform' });
     await v1.register(mallPlatformRoutes, { prefix: '/platform/malls' });
     await v1.register(waWebhookRoutes, { prefix: '/wa' });
@@ -163,6 +169,11 @@ async function main() {
       // remembered to annotate — so it is one hook here rather than a check sprinkled through the modules.
       // Expiry does not come through here at all: that only ever blocks growth, at the four places it can.
       store.addHook('preHandler', async (req) => {
+        // a free trial that ran out is closed completely — reading too — save who you are and «check again»
+        const path = req.url.split('?')[0];
+        if (!/\/api\/v1\/me(\/(preferences|trial\/recheck))?$/.test(path) && !/\/api\/v1\/auth\/password$/.test(path) && (await trialLock(tid(req))).locked) {
+          throw new ApiError(403, 'trial_ended', 'The free trial has ended', 'التجربة المجانية خلصت — اشترك عشان النظام يرجع يشتغل');
+        }
         if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return;
         await assertWritable(tid(req));
       });
@@ -251,7 +262,7 @@ async function main() {
   // the only sender in the system, plus the jobs that run on a clock (receipts, the daily report, stock sweeps)
   startDispatcher(app.log, [pollReceiptsTick, dailyReportTick, stockSweepTick, backInStockTick,
     appointmentReminderTick, warrantyTick, membershipTick, installmentTick, recurringBasketTick, backupTick,
-    smartAlertTick, automationTick, autoPurchaseTick, licenseTick, supportTick, heartbeatTick, apiSweepTick, webhookTick, etaTick, chatTick, customReminderTick, sportsTick, nurseryTick, eventsTick, rentalTick, laundryTick, vetTick, bookshopTick].map((f) => async () => { await f(); }));
+    smartAlertTick, automationTick, autoPurchaseTick, licenseTick, supportTick, heartbeatTick, apiSweepTick, webhookTick, etaTick, chatTick, customReminderTick, sportsTick, nurseryTick, eventsTick, rentalTick, laundryTick, vetTick, bookshopTick, trialsTick].map((f) => async () => { await f(); }));
 
   await app.listen({ port: config.port, host: '0.0.0.0' });
   const stop = async () => { app.log.info('shutting down'); stopDispatcher(); await app.close(); await pool.end(); redis.disconnect(); process.exit(0); };

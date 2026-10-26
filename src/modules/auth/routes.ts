@@ -1,4 +1,6 @@
 import { FastifyInstance } from 'fastify';
+import { trialLock, subscribeLink } from '../trials/core';
+import { renewLease } from '../../platform/license';
 import { z } from 'zod';
 import { wordsFor } from '../../catalog/words';
 import { config, VERSION } from '../../config';
@@ -52,6 +54,11 @@ export async function authPublicRoutes(app: FastifyInstance) {
 }
 
 /** Everything the app shell needs after login. */
+async function trialInfo(tenantId: string, name: string) {
+  const x = await trialLock(tenantId);
+  return x.trial ? { ...x, subscribe_url: await subscribeLink(name) } : null;
+}
+
 export async function meRoutes(app: FastifyInstance) {
   app.get('/me', { config: { allowPending: true } }, async (req) => {
     const s = staff(req), t = tenant(req);
@@ -64,7 +71,17 @@ export async function meRoutes(app: FastifyInstance) {
       tenant: { id: t.id, code: t.code, slug: t.slug, name: t.name, template: t.template, template_name: tpl?.ar ?? t.template, words: wordsFor(t.template), currency: t.currency, timezone: t.timezone, locale: t.locale, branding: { ...t.branding, logo_url: mediaUrl(t.branding?.logo_media_id, 'md') } },
       modules: Array.from(t.modules).sort(),
       branches: branches.filter((b) => s.allBranches || s.branchIds.includes(b.id)),
+      // a free trial says so, and how long is left; a closed one gets its subscription screen instead of the app
+      trial: await trialInfo(t.id, t.name),
     };
+  });
+
+  /** «اتحقق تاني» on the subscription screen: ask Control now, rather than at the next round, whether it was extended. */
+  app.post('/me/trial/recheck', { config: { allowPending: true } }, async (req) => {
+    const t = tenant(req);
+    if (!(await hit(`rl:trialcheck:${t.id}`, 6, 600))) throw errors.rateLimited();
+    try { await renewLease(t.id, staff(req).username); } catch { /* Control away: the screen says it is still closed */ }
+    return { trial: await trialInfo(t.id, t.name) };
   });
 
   app.post('/auth/password', { config: { allowPending: true } }, async (req, reply) => {

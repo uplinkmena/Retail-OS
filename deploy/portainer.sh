@@ -29,6 +29,13 @@ for line in open(".env"):
     if not line or line.startswith("#") or "=" not in line: continue
     k, v = line.split("=", 1)
     env.append({"name": k, "value": v})
+# the secret UPLINKO Control signs trial provisioning with lives in a root-only file, not in .env: read it here
+try:
+    sec = open("/root/.uplinko-trial-keys/retail-provision.secret").read().strip()
+    if sec and not any(e["name"] == "TRIAL_PROVISION_SECRET" for e in env):
+        env.append({"name": "TRIAL_PROVISION_SECRET", "value": sec})
+except OSError:
+    pass
 content = open("deploy/portainer-stack.yml").read()
 if mode == "create":
     print(json.dumps({"name": "uplink-retail-os", "stackFileContent": content, "env": env, "fromAppTemplate": False}))

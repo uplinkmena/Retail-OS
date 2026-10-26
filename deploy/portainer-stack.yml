@@ -21,6 +21,9 @@ x-env: &env
   BOOTSTRAP_PLATFORM_EMAIL: ${BOOTSTRAP_PLATFORM_EMAIL:-owner@uplink.local}
   BOOTSTRAP_PLATFORM_PASSWORD: ${BOOTSTRAP_PLATFORM_PASSWORD}
   LOG_LEVEL: ${LOG_LEVEL:-info}
+  # signs UPLINKO Control's trial provisioning (contract §3); filled by deploy/portainer.sh from
+  # /root/.uplinko-trial-keys/retail-provision.secret on the host — never in .env, never in git
+  TRIAL_PROVISION_SECRET: ${TRIAL_PROVISION_SECRET:-}
 
 services:
   api:

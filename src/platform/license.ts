@@ -329,7 +329,11 @@ async function verifyRow(row: Row): Promise<LicenseState> {
   // is therefore never a reason to restrict; only the dates written in the licence are (and those the
   // verifier has already applied: expiry, grace, revocation). Copying to another machine is stopped by the
   // instance binding, not by the lease.
-  const mode = r.mode === 'restricted' && r.reason === 'lease_expired' ? 'offline_grace' : (r.mode as Mode);
+  let mode: Mode = r.mode === 'restricted' && r.reason === 'lease_expired' ? 'offline_grace' : (r.mode as Mode);
+  // A free trial that ran out closes completely — this business only — whatever behaviour the licence names
+  // (Ibrahim, 2026-10-26: «يتقفل خالص»). Its data stays; the next lease after UPLINKO extends or converts the
+  // licence opens it again. A lease that merely could not be renewed is not an end and does not close it.
+  if (r.payload.typ === 'trial' && ['expired', 'revoked', 'cancelled', 'suspended', 'in_grace'].includes(r.reason)) mode = 'suspended';
   return stateFromUlc1(r.payload, mode, r.reason, r.renewBy);
 }
 
@@ -499,10 +503,14 @@ export async function activate(key: string, o: { tenantId?: string | null; actor
   const tenantId = o.tenantId ?? null;
   // /licenses/activate registers this machine and this copy, and enforces the activation limit while it is at
   // it — so "you have used both your machines" arrives here, with a number, instead of as a puzzle later.
-  const answer = await ccActivate(key.trim(), { label: o.label ?? null });
+  // a shop's activation must not replace the installation-wide code its own licence renews by (2026-10-26)
+  const answer = await ccActivate(key.trim(), { label: o.label ?? null, remember: tenantId === null });
   const token = answer?.token;
   if (!token) throw new ApiError(502, 'cc_error', 'The Control Center did not send a licence', 'مركز التحكم مابعتش ترخيص');
   const state = await saveLicense(token, { tenantId, source: 'control-center', actor: o.actor ?? null });
+  if (tenantId && answer?.installation?.code) {
+    await pq(`UPDATE licenses SET installation=$2 WHERE tenant_id=$1`, [tenantId, String(answer.installation.code)]).catch(() => undefined);
+  }
   await logLicense('activated', {
     license_id: state.license_id, status: state.status,
     // never the key and never the installation bearer: a licence log is not a place to keep credentials
@@ -521,7 +529,9 @@ export async function renewLease(tenantId: string | null, actor: string | null):
   // The installation code is the only thing we keep — the customer's key is never stored — so it is what we
   // renew by. A copy activated before this existed has no code yet and keeps using the tenant reference until
   // its next activation; neither path is allowed to be the reason a shop stops selling.
-  const { installation } = await ccInstallation();
+  // a shop activated on its own renews by its own installation; everything else as before, by the installation's
+  const own = (row as any).installation as string | null | undefined;
+  const installation = own || (await ccInstallation()).installation;
   let answer: any;
   if (installation) {
     answer = await ccLease(installation);

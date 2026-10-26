@@ -16,6 +16,7 @@ loadBrand();
 const routes = [
   // store back office
   { path: '/login', component: () => import('./views/Login.vue'), meta: { public: true } },
+  { path: '/welcome', component: () => import('./views/Welcome.vue'), meta: { public: true } },
   { path: '/', component: () => import('./views/Home.vue') },
   // the nursery: the gate, the room, the children, their fees and the bus
   { path: '/gate', component: () => import('./views/NurseryGate.vue') },
@@ -203,6 +204,7 @@ const routes = [
   { path: '/platform/license', component: () => import('../platform/views/PlatformLicense.vue'), meta: { platform: true } },
   { path: '/platform/support', component: () => import('../platform/views/PlatformSupport.vue'), meta: { platform: true } },
   { path: '/platform/settings', component: () => import('../platform/views/PlatformSettings.vue'), meta: { platform: true } },
+  { path: '/platform/trials', component: () => import('../platform/views/PlatformTrials.vue'), meta: { platform: true } },
   { path: '/platform/security', component: () => import('../platform/views/PlatformSecurity.vue'), meta: { platform: true } },
   { path: '/platform/:pathMatch(.*)*', redirect: '/platform' },
   { path: '/:pathMatch(.*)*', redirect: '/' },

@@ -179,7 +179,7 @@ async function rememberInstallation(answer: any): Promise<void> {
  * The Control Center enforces the activation limit here, so a shop that has used its machines is told so
  * now — with a number — rather than discovering it as a silent failure later.
  */
-export async function ccActivate(licenseKey: string, o: { label?: string | null; appVersion?: string } = {}): Promise<any> {
+export async function ccActivate(licenseKey: string, o: { label?: string | null; appVersion?: string; remember?: boolean } = {}): Promise<any> {
   const answer = await call('POST', '/licenses/activate', {
     license_key: licenseKey,
     fingerprint: await machineFingerprint(),
@@ -193,7 +193,8 @@ export async function ccActivate(licenseKey: string, o: { label?: string | null;
   // lease sequence is older than one this copy has already seen, which the verifier correctly refuses as
   // `stale_token`. There is nothing to protect anyway: activation is idempotent at the far end, where the
   // same machine presenting the same fingerprint is recognised and takes no second slot.
-  await rememberInstallation(answer);
+  // the installation-wide code is the installation's own licence's; a shop's activation keeps its code on its own row
+  if (o.remember !== false) await rememberInstallation(answer);
   return answer;
 }
 

@@ -3,7 +3,7 @@ import { brandView } from '../platform/brand';
 import { z } from 'zod';
 import { wordsFor } from '../../catalog/words';
 import { pone, row, rows, withTenant } from '../../platform/db';
-import { errors } from '../../platform/errors';
+import { errors, ApiError } from '../../platform/errors';
 import { hit } from '../../platform/redis';
 import { mediaUrl } from '../../platform/media';
 import { like, optText, page } from '../../platform/http';
@@ -24,6 +24,7 @@ import { rentalShopRoutes } from '../rental/routes';
 import { laundryShopRoutes } from '../laundry/routes';
 import { perfumeShopRoutes } from '../perfume/routes';
 import { vetShopRoutes } from '../vet/routes';
+import { trialLock } from '../trials/core';
 import { bookshopShopRoutes } from '../bookshop/routes';
 import { shopPaymentRoutes } from '../payments/shop-routes';
 import { paymentSettings } from '../payments/service';
@@ -86,6 +87,7 @@ export async function shopRoutes(app: FastifyInstance) {
     const mods = await pone<any>(`SELECT array_agg(module) AS m FROM tenant_modules WHERE tenant_id=$1 AND enabled`, [t.id]);
     const modules = new Set<string>(mods?.m || []);
     if (!modules.has('online_store')) throw errors.notFound('Store');
+    if ((await trialLock(t.id)).locked) throw new ApiError(403, 'store_closed', 'This store is closed for now', 'المحل ده مقفول مؤقتًا');
     (req as any).shop = { ...t, branding: t.branding || {}, settings: t.settings || {}, modules };
   });
 

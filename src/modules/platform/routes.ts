@@ -7,6 +7,7 @@ import { errors } from '../../platform/errors';
 import { hit } from '../../platform/redis';
 import { auditIn, platformAudit, platformAuditIn } from '../../platform/audit';
 import { actorOf, hexColor, idParam, like, page, passwordSchema, phone, slugSchema, usernameSchema } from '../../platform/http';
+import { trialPlatformRoutes } from '../trials/routes';
 import { fromInternet, issuePlatformSession, platformAdmin, platformGuard, platformRole } from '../../platform/auth';
 import { checkCode, newSecret, otpauthUri, recoveryCodes, recoveryHash } from '../../platform/totp';
 import { seal, unseal } from '../../platform/crypto';
@@ -251,5 +252,6 @@ export async function platformRoutes(app: FastifyInstance) {
     p.get('/templates', async () => ({ templates: TEMPLATES.map((t) => ({ ...t })) }));
     await p.register(platformCatalogRoutes);
     await p.register(platformBrandRoutes);
+    await p.register(trialPlatformRoutes);
   });
 }

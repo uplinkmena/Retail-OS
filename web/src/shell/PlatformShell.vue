@@ -40,6 +40,7 @@ const items = computed(() => [
   { to: '/platform/catalog', label: t('أنواع الأنشطة والخصائص'), icon: 'modules' },
   { to: '/platform/audit', label: t('سجل المنصة'), icon: 'activity' },
   { to: '/platform/license', label: t('الترخيص'), icon: 'shield' },
+  { to: '/platform/trials', label: t('التجارب المجانية'), icon: 'clock' },
   { to: '/platform/support', label: t('دخول الدعم'), icon: 'user' },
   { to: '/platform/security', label: t('الأمان'), icon: 'lock' },
   { to: '/platform/settings', label: t('إعدادات المنصة'), icon: 'settings' },
