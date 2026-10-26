@@ -1054,6 +1054,36 @@ export const EVENTS: EventDef[] = [
     body: `*{{store}}*
 استلمنا {{items}} — شكرًا لتعاملك معانا 🌷`,
   },
+  // ---------------------------------------------------------------- the laundry (M24)
+  {
+    key: 'laundry_received', ar: 'استلمنا الهدوم', en: 'Laundry received',
+    desc: 'لما القطع تتسجل في المغسلة: رقم التذكرة وعدد القطع والميعاد.', descEn: 'When the pieces are logged: ticket number, how many, when ready.',
+    audience: 'customer', since: 24, module: 'laundry', manual: true,
+    vars: [V.store, { key: 'customer', ar: 'اسم العميل', en: 'Customer', sample: 'أحمد محمود' }, { key: 'code', ar: 'رقم التذكرة', en: 'Ticket', sample: 'L-00042' }, { key: 'pieces', ar: 'عدد القطع', en: 'Pieces', sample: '7' },
+      { key: 'total', ar: 'الحساب', en: 'Total', sample: '245.00' }, { key: 'left', ar: 'الباقي', en: 'Left to pay', sample: '145.00' }, { key: 'due', ar: 'ميعاد الاستلام', en: 'Ready by', sample: 'الخميس 12 نوفمبر، 6:00 م' }],
+    body: `*{{store}}*
+أهلاً {{customer}} — استلمنا {{pieces}} قطعة، تذكرة رقم {{code}}.
+هتكون جاهزة: {{due}}
+الحساب: {{total}}`,
+  },
+  {
+    key: 'laundry_ready', ar: 'الهدوم جاهزة', en: 'Laundry ready',
+    desc: 'لما آخر قطعة في التذكرة تجهز.', descEn: 'When the last piece of the ticket is ready.',
+    audience: 'customer', since: 24, module: 'laundry', manual: true,
+    vars: [V.store, { key: 'customer', ar: 'اسم العميل', en: 'Customer', sample: 'أحمد محمود' }, { key: 'code', ar: 'رقم التذكرة', en: 'Ticket', sample: 'L-00042' }, { key: 'pieces', ar: 'عدد القطع', en: 'Pieces', sample: '7' },
+      { key: 'left', ar: 'الباقي', en: 'Left to pay', sample: '145.00' }],
+    body: `*{{store}}*
+{{customer}}، هدومك جاهزة ✅ ({{pieces}} قطعة — تذكرة {{code}})
+تقدر تستلمها في أي وقت.`,
+  },
+  {
+    key: 'laundry_reminder', ar: 'تذكير باستلام الهدوم', en: 'Collection reminder',
+    desc: 'لو الهدوم جاهزة ومحدش استلمها بعد الأيام اللي محددها في الإعدادات — مرة واحدة.', descEn: 'If a ready ticket is not collected after the days set — once.',
+    audience: 'customer', since: 24, module: 'laundry',
+    vars: [V.store, { key: 'customer', ar: 'اسم العميل', en: 'Customer', sample: 'أحمد محمود' }, { key: 'code', ar: 'رقم التذكرة', en: 'Ticket', sample: 'L-00042' }, { key: 'pieces', ar: 'عدد القطع', en: 'Pieces', sample: '7' }],
+    body: `*{{store}}*
+{{customer}}، فكّرناك إن هدومك جاهزة ومستنياك ({{pieces}} قطعة — تذكرة {{code}}) 🌷`,
+  },
 ];
 
 export const EVENT_KEYS = EVENTS.map((e) => e.key);

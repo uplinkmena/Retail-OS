@@ -53,7 +53,8 @@ const cur = computed(() => me.value?.tenant.currency || 'EGP');
 const tz = computed(() => me.value?.tenant.timezone || 'Africa/Cairo');
 const greeting = computed(() => {
   const h = Number(new Date().toLocaleString('en-US', { timeZone: tz.value, hour: 'numeric', hourCycle: 'h23' }));
-  const name = String(me.value?.user.name || '').trim().split(/\s+/)[0] || '';
+  const parts = String(me.value?.user.name || '').trim().split(/\s+/);
+  const name = parts[0]?.endsWith('.') && parts[1] ? `${parts[0]} ${parts[1]}` : parts[0] || ''; // «أ. سامح», not «أ.»
   return h < 12 ? t('صباح الخير يا {0}', [name]) : t('مساء الخير يا {0}', [name]);
 });
 const boxes = computed(() => [

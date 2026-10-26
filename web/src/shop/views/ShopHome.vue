@@ -1,5 +1,6 @@
 <template>
   <ShopNurseryHome v-if="shop?.nursery" />
+  <ShopLaundry v-else-if="shop?.laundry" />
   <div v-else class="stack lg">
     <UiInput v-model="q" icon="search" :placeholder="$t('دوّر على اللي إنت عايزه')" @enter="load" />
 
@@ -54,6 +55,7 @@ import { computed, ref } from 'vue';
 import ProductThumb from '../../app/components/ProductThumb.vue';
 import ModifierPicker from '../../app/components/ModifierPicker.vue';
 import ShopNurseryHome from './ShopNurseryHome.vue';
+import ShopLaundry from './ShopLaundry.vue';
 import { UiButton, UiEmpty, UiInput, UiSkeleton, fmtMoney, fmtNum, toast } from '../../ui';
 import { api, errText, qs } from '../../api';
 import { add, cart, count, goods, setQty, shop, shopper, slug } from '../store';

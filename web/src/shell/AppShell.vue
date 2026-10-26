@@ -62,8 +62,10 @@ const branchLabel = computed(() => { const b = me.value?.branches || []; if (me.
 
 const nursery = computed(() => hasModule('nursery'));
 /** which business owns the first screen: a nursery, then a hall, then a rental shop; anything else opens on the store */
-const homeKind = computed(() => (nursery.value ? 'nursery' : hasModule('events_hall') ? 'events' : hasModule('rental') ? 'rental' : ''));
-const groups = computed(() => [
+const homeKind = computed(() => (nursery.value ? 'nursery' : hasModule('events_hall') ? 'events' : hasModule('rental') ? 'rental' : hasModule('laundry') ? 'laundry' : ''));
+/** A business that is not a shop sees only its own work: a laundry has no products, labels, till or online orders. */
+const HIDE: Record<string, string[]> = { laundry: ['/products', '/catalog', '/labels', '/pos', '/orders', '/delivery'] };
+const allGroups = computed(() => [
   // a nursery's own work comes first, in its own words
   { label: t('الحضانة'), items: [
     ...(nursery.value ? [{ to: '/', label: t('الرئيسية'), icon: 'home' }] : []),
@@ -74,6 +76,14 @@ const groups = computed(() => [
     { to: '/nursery-fees', label: t('المصروفات'), icon: 'wallet', perm: 'nursery.fees', mod: 'nursery_fees' },
     { to: '/bus', label: t('الباص'), icon: 'bus', perm: 'nursery.bus|nursery.manage', mod: 'nursery_bus' },
     { to: '/nursery-setup', label: t('إعداد الحضانة'), icon: 'sliders', perm: 'nursery.manage', mod: 'nursery' },
+  ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
+  // a laundry: the counter, the tickets, the work floor, the price list
+  { label: t('المغسلة'), items: [
+    { to: homeKind.value === 'laundry' ? '/' : '/laundry/today', label: t('الرئيسية'), icon: 'home', perm: 'laundry.view', mod: 'laundry' },
+    { to: '/laundry/new', label: t('استلام جديد'), icon: 'plus', perm: 'laundry.counter', mod: 'laundry' },
+    { to: '/laundry', label: t('التذاكر'), icon: 'receipt', perm: 'laundry.view', mod: 'laundry' },
+    { to: '/laundry/work', label: t('الشغل'), icon: 'refresh', perm: 'laundry.view', mod: 'laundry' },
+    { to: '/laundry/setup', label: t('الأسعار والإعداد'), icon: 'sliders', perm: 'laundry.manage|laundry.counter', mod: 'laundry' },
   ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
   // an events hall: the month, the bookings, the setup
   { label: t('القاعة'), items: [
@@ -177,6 +187,7 @@ const groups = computed(() => [
     { to: '/audit', label: t('سجل التدقيق'), icon: 'activity', perm: 'audit.view' },
   ].filter((i) => !i.perm || can(i.perm)) },
 ]);
+const groups = computed(() => { const hide = HIDE[homeKind.value] || []; return allGroups.value.map((g) => ({ ...g, items: g.items.filter((i: any) => !hide.includes(i.to)) })); });
 /** Only the most specific matching link lights up, so /stock/adjustments does not also highlight /stock. */
 const active = computed(() => {
   const all = groups.value.flatMap((g) => g.items).map((i) => i.to);

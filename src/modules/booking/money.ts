@@ -8,7 +8,7 @@ import { shiftTotals } from '../pos/shifts';
 import { PosCtx, completeSale, type PaymentIn } from '../pos/sales';
 
 /**
- * The money engine under the events hall and the rental shop.
+ * The money engine under the events hall, the rental shop and the laundry.
  *
  * Held money is not a sale. Cash taken against a booking goes into the drawer of the person taking it (their
  * open shift), so tonight's count includes it; card, wallet and transfer are recorded against the booking but
@@ -69,7 +69,7 @@ export async function serviceVariant(c: PoolClient, tenantId: string, sku: strin
  * invoice still totals the agreed amount.
  */
 export async function settle(c: PoolClient, pos: PosCtx, input: {
-  variantId: string; amount: number; note: string; customerId?: string | null; held: number; doc: { kind: 'event' | 'rental' | 'rental_security'; id: string }; rest?: PaymentIn[];
+  variantId: string; amount: number; note: string; customerId?: string | null; held: number; doc: { kind: 'event' | 'rental' | 'rental_security' | 'laundry'; id: string } | null; rest?: PaymentIn[];
 }): Promise<any> {
   const tax = taxConfig(pos.settings);
   const amount = m2(input.amount);

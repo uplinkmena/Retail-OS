@@ -4,7 +4,7 @@
  * has not shipped yet can still be enabled — the choice is stored and takes effect when it ships —
  * but the UI labels it honestly as "under construction" and nothing pretends it works.
  */
-export const BUILT_MILESTONE = 23;
+export const BUILT_MILESTONE = 24;
 
 export type ModuleDef = { key: string; ar: string; en: string; desc: string; group: string; since: number; core?: boolean; requires?: string[] };
 
@@ -78,6 +78,8 @@ export const MODULES: ModuleDef[] = [
   // halls and rental
   { key: 'events_hall', ar: 'قاعة المناسبات', en: 'Events hall', desc: 'تقويم القاعات بالفترات، حجز مبدئي بيتفك لوحده، باقات وإضافات بالسعر، عربون ودفعات، عقد للطباعة، وتذكير على واتساب.', group: 'bookings', since: 22, requires: ['crm', 'pos'] },
   { key: 'rental', ar: 'التأجير', en: 'Rental', desc: 'فساتين وبدل ومعدات: كل قطعة بكودها ومقاسها، الحجز مايتكررش على نفس الأيام، تسليم بتأمين، ورجوع بيحسب التأخير والتلف.', group: 'bookings', since: 23, requires: ['crm', 'pos'] },
+  // the laundry
+  { key: 'laundry', ar: 'المغسلة والدراي كلين', en: 'Laundry & dry cleaning', desc: 'استلام القطع بتيكت لكل قطعة وعيوبها، شغل بالمراحل (غسيل، كوي، جاهز) بالمسح، تسليم بفاتورة واحدة، مستعجل، استلام وتوصيل من البيت، اشتراكات بالقطعة، وتذكير على واتساب.', group: 'services', since: 24, requires: ['crm', 'pos'] },
   // services
   { key: 'appointments', ar: 'المواعيد والحجوزات', en: 'Appointments', desc: 'حجز بخدمة وموظف ووقت، الأوقات المتاحة بتتحسب من مواعيد العمل والإجازات، عربون وتذكير وحجز من تطبيق العميل.', group: 'services', since: 9, requires: ['services'] },
   { key: 'queue', ar: 'دور الانتظار', en: 'Walk-in queue', desc: 'أرقام بتبدأ من أول كل يوم، ترتيب مايتغيّرش، ورسالة «دورك قرّب» مرة واحدة.', group: 'services', since: 9, requires: ['appointments'] },
