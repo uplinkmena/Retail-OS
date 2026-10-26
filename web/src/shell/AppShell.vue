@@ -62,7 +62,7 @@ const branchLabel = computed(() => { const b = me.value?.branches || []; if (me.
 
 const nursery = computed(() => hasModule('nursery'));
 /** which business owns the first screen: a nursery, then a hall, then a rental shop; anything else opens on the store */
-const homeKind = computed(() => (nursery.value ? 'nursery' : hasModule('events_hall') ? 'events' : hasModule('rental') ? 'rental' : hasModule('laundry') ? 'laundry' : me.value?.tenant.template === 'BAKERY' ? 'bakery' : me.value?.tenant.template === 'PERFUMES' && hasModule('perfume_bar') ? 'perfume' : hasModule('vet_clinic') ? 'vet' : ''));
+const homeKind = computed(() => (nursery.value ? 'nursery' : hasModule('events_hall') ? 'events' : hasModule('rental') ? 'rental' : hasModule('laundry') ? 'laundry' : me.value?.tenant.template === 'BAKERY' ? 'bakery' : me.value?.tenant.template === 'PERFUMES' && hasModule('perfume_bar') ? 'perfume' : hasModule('vet_clinic') ? 'vet' : hasModule('bookshop') ? 'books' : ''));
 /** A business that is not a shop sees only its own work: a laundry has no products, labels, till or online orders. */
 const HIDE: Record<string, string[]> = { laundry: ['/products', '/catalog', '/labels', '/pos', '/orders', '/delivery'], bakery: ['/production', '/custom-orders'], vet: ['/today', '/appointments', '/queue'] };
 const allGroups = computed(() => [
@@ -85,6 +85,15 @@ const allGroups = computed(() => [
     { to: '/supply/accounts', label: t('عملاء التوريد'), icon: 'users', perm: 'supply.view', mod: 'bakery_supply', own: true },
     { to: '/custom-orders', label: t('الطلبيات'), icon: 'gift', perm: 'order.view', mod: 'custom_orders', own: true },
   ].filter((i) => homeKind.value === 'bakery' && (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
+  // a bookshop: the school lists, their orders, the copier, the outside books
+  { label: t('المكتبة'), items: [
+    { to: homeKind.value === 'books' ? '/' : '/books', label: t('الرئيسية'), icon: 'home', perm: 'book.view', mod: 'bookshop', own: true },
+    { to: '/lists', label: t('قوايم المدارس'), icon: 'book', perm: 'book.view', mod: 'bookshop', own: true },
+    { to: '/list-orders', label: t('طلبات القوايم'), icon: 'file', perm: 'book.view', mod: 'bookshop', own: true },
+    { to: '/print', label: t('التصوير والطباعة'), icon: 'printer', perm: 'print.counter', mod: 'bookshop', own: true },
+    { to: '/holds', label: t('الكتب الخارجية'), icon: 'bookmark', perm: 'book.view', mod: 'bookshop', own: true },
+    { to: '/book-setup', label: t('إعداد المكتبة'), icon: 'sliders', perm: 'book.view', mod: 'bookshop', own: true },
+  ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
   // a vet clinic: the day's queue, the pets, boarding — its own work first
   { label: t('العيادة'), items: [
     { to: homeKind.value === 'vet' ? '/' : '/vet/today', label: t('دور النهارده'), icon: 'stethoscope', perm: 'vet.view', mod: 'vet_clinic', own: true },

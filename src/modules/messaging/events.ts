@@ -1054,6 +1054,32 @@ export const EVENTS: EventDef[] = [
     body: `*{{store}}*
 استلمنا {{items}} — شكرًا لتعاملك معانا 🌷`,
   },
+  // ---------------------------------------------------------------- the bookshop (M28)
+  {
+    key: 'book_list_ready', ar: 'القايمة جاهزة', en: 'School list ready',
+    desc: 'لما قايمة طلبها ولي الأمر تتجهز وحاجتها تتحجز على الرف.', descEn: 'When a school list a parent asked for is packed and held.',
+    audience: 'customer', since: 28, module: 'bookshop',
+    vars: [V.store, { key: 'customer', ar: 'ولي الأمر', en: 'Parent', sample: 'أحمد محمود' }, { key: 'code', ar: 'رقم الطلب', en: 'Order', sample: 'Q-00042' }, { key: 'total', ar: 'الحساب', en: 'Total', sample: '1,240.00' }],
+    body: `*{{store}}*
+{{customer}}، القايمة جاهزة ✅ (طلب {{code}})
+الحساب {{total}} — تقدر تعدّي تستلمها.`,
+  },
+  {
+    key: 'book_hold_arrived', ar: 'الكتاب اللي حجزته وصل', en: 'Your book arrived',
+    desc: 'لما كتاب خارجي محجوز يوصل ونسخة تتحجز باسم ولي الأمر.', descEn: 'When a queued outside book arrives and a copy is held for the parent.',
+    audience: 'customer', since: 28, module: 'bookshop',
+    vars: [V.store, { key: 'customer', ar: 'ولي الأمر', en: 'Parent', sample: 'أحمد محمود' }, { key: 'book', ar: 'الكتاب', en: 'Book', sample: 'الأضواء رياضيات 3 إعدادي' }, { key: 'days', ar: 'أيام الحجز', en: 'Days held', sample: '3' }, { key: 'code', ar: 'رقم الحجز', en: 'Hold', sample: 'H-00042' }],
+    body: `*{{store}}*
+{{customer}}، «{{book}}» وصل 📚 ونسختك محجوزة باسمك {{days}} أيام (حجز {{code}}).`,
+  },
+  {
+    key: 'print_ready', ar: 'التصوير جاهز', en: 'Copies ready',
+    desc: 'لما شغلانة تصوير أو طباعة تخلص.', descEn: 'When a copy or print job is done.',
+    audience: 'customer', since: 28, module: 'bookshop', manual: true,
+    vars: [V.store, { key: 'customer', ar: 'العميل', en: 'Customer', sample: 'أحمد محمود' }, { key: 'code', ar: 'رقم الشغلانة', en: 'Job', sample: 'T-00042' }, { key: 'total', ar: 'الحساب', en: 'Total', sample: '85.00' }],
+    body: `*{{store}}*
+{{customer}}، التصوير جاهز 🖨️ (شغلانة {{code}}) — الحساب {{total}}.`,
+  },
   // ---------------------------------------------------------------- the vet clinic (M27)
   {
     key: 'vet_vaccine_due', ar: 'ميعاد التطعيم قرّب', en: 'Vaccine due',

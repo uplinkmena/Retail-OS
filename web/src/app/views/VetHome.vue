@@ -147,14 +147,9 @@ let poll: any = null; let tick: any = null;
 onMounted(() => { load(); poll = setInterval(load, 30000); tick = setInterval(() => { now.value = Date.now(); }, 30000); });
 onBeforeUnmount(() => { clearInterval(poll); clearInterval(tick); });
 import '../vet.css';
+import '../day.css';
 </script>
 <style>
-.vh-sum{display:flex;flex-wrap:wrap;margin:0;border:1px solid var(--line);border-radius:var(--r-3);background:var(--tile)}
-.vh-sum>div{flex:1 1 140px;padding:12px 18px;border-inline-start:1px solid var(--line)}
-.vh-sum>div:first-child{border-inline-start:0}
-.vh-sum dt{font-size:var(--fs-sm);color:var(--ink-2)}
-.vh-sum dd{margin:2px 0 0;font-size:var(--fs-h2);font-weight:700;font-variant-numeric:tabular-nums;color:var(--ink)}
-.vh-grid{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:20px;align-items:start}
 .vh-queue{padding-bottom:6px}
 .vq-h{display:flex;align-items:center;gap:8px;margin:0;padding:14px 18px 6px;font-size:var(--fs-sm);font-weight:600;color:var(--ink-2)}
 .vq-n{min-width:22px;height:22px;padding:0 6px;border-radius:var(--r-pill);background:var(--tile-2);display:inline-grid;place-items:center;font-size:12px;font-variant-numeric:tabular-nums}
@@ -173,12 +168,9 @@ import '../vet.css';
 .vh-t{width:62px;font-variant-numeric:tabular-nums;font-size:var(--fs-sm);color:var(--ink-2)}
 .vh-link{color:inherit;text-decoration:none}
 .vh-sent{display:inline-flex;align-items:center;gap:4px}
-@media (max-width:1100px){.vh-grid{grid-template-columns:1fr}}
 @media (max-width:760px){
   .vq-row{grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:'no pet act' 'no why time';row-gap:8px;padding:12px 14px}
   .vq-no{grid-area:no;align-self:start;font-size:18px}
   .vq-pet{grid-area:pet}.vq-why{grid-area:why}.vq-time{grid-area:time;text-align:end}.vq-act{grid-area:act}
-  .vh-sum>div{flex-basis:45%;padding:10px 14px}
-  .vh-sum>div:nth-child(odd){border-inline-start:0}
 }
 </style>
