@@ -340,6 +340,60 @@ export async function nurseryRoutes(app: FastifyInstance) {
     });
   });
 
+  /* ---------- the parent app link on WhatsApp ---------- */
+  /**
+   * Who may have the app: a parent who pays or gets the messages for an enrolled child — never the driver or a
+   * relative who only collects, because the app shows the child's day and photos.
+   */
+  const appPeople = (c: any, tenantId: string, personId: string | null) => rows<any>(c, `
+      SELECT p.id, p.name, p.phone, p.customer_id, cu.last_login_at, string_agg(DISTINCT coalesce(k.nickname, k.name), ' و ') AS children
+        FROM nursery_people p
+        JOIN nursery_child_people l ON l.person_id=p.id AND l.tenant_id=p.tenant_id AND (l.is_payer OR l.receives_updates)
+        JOIN nursery_children k ON k.id=l.child_id AND k.tenant_id=l.tenant_id AND k.status='enrolled'
+        LEFT JOIN customers cu ON cu.id=p.customer_id AND cu.tenant_id=p.tenant_id
+       WHERE p.tenant_id=$1 AND p.status='active' AND p.phone IS NOT NULL AND ($2::uuid IS NULL OR p.id=$2)
+       GROUP BY p.id, cu.last_login_at ORDER BY p.name`, [tenantId, personId]);
+  async function invite(c: any, req: FastifyRequest, p: any, dedupeKey: string | null): Promise<boolean> {
+    const t = tenant(req);
+    let customerId = p.customer_id;
+    if (!customerId) {
+      customerId = await ensureCustomer(c, t.id, p.name, p.phone, t.country, staff(req).id);
+      await c.query(`UPDATE nursery_people SET customer_id=$3 WHERE tenant_id=$1 AND id=$2`, [t.id, p.id, customerId]);
+    }
+    const r: any = await queueMessage(c, t.id, { event: 'nursery_app_invite', customerId, phone: null, label: p.name, force: true, dedupeKey,
+      vars: { person: p.name, children: p.children || '—', link: `${publicUrlNow()}/s/${t.slug}` }, docType: 'nursery_person', docId: p.id });
+    return !!r?.ok;
+  }
+  app.post('/nursery/people/:id/invite', { preHandler: need('nursery.children') }, async (req) => {
+    const t = tenant(req); const { id } = idParam.parse(req.params);
+    return withTenant(t.id, async (c) => {
+      const [p] = await appPeople(c, t.id, id);
+      if (!p) throw errors.validation('Not a parent with the app', 'اللينك بيتبعت لولي أمر عليه «بيدفع» أو «بتوصله الرسايل» وله رقم موبايل');
+      const sent = await invite(c, req, p, null);
+      await auditIn(c, { tenantId: t.id, actor: actorOf(req), action: 'nursery.app_invite', target: { type: 'nursery_person', id, label: p.name }, after: { sent } });
+      return { sent, link: `${publicUrlNow()}/s/${t.slug}` };
+    });
+  });
+  app.get('/nursery/app-invite', { preHandler: need('nursery.children') }, async (req) => {
+    const t = tenant(req);
+    return withTenant(t.id, async (c) => {
+      const all = await appPeople(c, t.id, null);
+      return { all: all.length, never_opened: all.filter((p) => !p.last_login_at).length, link: `${publicUrlNow()}/s/${t.slug}` };
+    });
+  });
+  /** To every parent at once (or only those who never opened it); the same parent gets it once a day at most. */
+  app.post('/nursery/app-invite', { preHandler: need('nursery.children') }, async (req) => {
+    const t = tenant(req); const b = z.object({ only_new: z.boolean().default(true) }).parse(req.body || {});
+    return withTenant(t.id, async (c) => {
+      const day = new Date().toLocaleDateString('en-CA', { timeZone: t.timezone });
+      const people = (await appPeople(c, t.id, null)).filter((p) => !b.only_new || !p.last_login_at);
+      let sent = 0;
+      for (const p of people) if (await invite(c, req, p, `nappinv:${p.id}:${day}`)) sent++;
+      await auditIn(c, { tenantId: t.id, actor: actorOf(req), action: 'nursery.app_invite_all', after: { only_new: b.only_new, people: people.length, sent } });
+      return { people: people.length, sent };
+    });
+  });
+
   app.put('/nursery/children/:id/fees', { preHandler: [need('nursery.fees'), needModule('nursery_fees')] }, async (req) => {
     const t = tenant(req); const { id } = idParam.parse(req.params);
     const b = z.object({ fees: z.array(z.object({ fee_id: uuid, amount: z.coerce.number().min(0).max(1e7).nullish(), discount_pct: z.coerce.number().min(0).max(100).default(0) })).max(30) }).parse(req.body);

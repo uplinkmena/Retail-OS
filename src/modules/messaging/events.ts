@@ -925,6 +925,21 @@ export const EVENTS: EventDef[] = [
 كود التصريح: {{code}}`,
   },
   {
+    key: 'nursery_app_invite',
+    ar: 'لينك تطبيق ولي الأمر',
+    en: 'Parent app link',
+    desc: 'لينك تطبيق ولي الأمر (الحضور وتقرير اليوم بالصور والصحة والمصروفات) — بيتبعت بإيدك من ملف الطفل أو لكل أولياء الأمور من صفحة الأطفال.',
+    descEn: 'The parent app link (attendance, the day report with photos, health, fees) — sent by hand from the child\'s file or to all parents from the children page.',
+    audience: 'customer', since: 21, module: 'nursery', manual: true,
+    vars: [V.store, { key: 'person', ar: 'اسم ولي الأمر', en: 'Parent', sample: 'منى عبد الرحمن' }, { key: 'children', ar: 'الأطفال', en: 'Children', sample: 'ليلى ويوسف' }, { key: 'link', ar: 'لينك التطبيق', en: 'App link', sample: 'https://retail.uplinko-tech.com/s/hager' }],
+    body: `*{{store}}*
+أهلاً {{person}} 👋
+تقدر تتابع {{children}} من موبايلك: الحضور، تقرير اليوم بالصور، الصحة، والمصروفات.
+افتح اللينك وادخل برقم موبايلك ده:
+{{link}}
+(احفظه على الشاشة الرئيسية عشان تفتحه زي أي تطبيق)`,
+  },
+  {
     key: 'nursery_pickup_refused',
     ar: 'رفض تسليم طفل',
     en: 'Pickup refused',

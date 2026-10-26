@@ -2,6 +2,7 @@
   <div class="stack lg">
     <PageHeader :title="$t('الأطفال')" :description="$t('ملف كل طفل: أهله وقائمة الاستلام، الصحة، الحضور والمصروفات.')">
       <template #actions>
+        <UiButton v-if="can('nursery.children')" variant="ghost" icon="phone" @click="openInvite">{{ $t('تطبيق أولياء الأمور') }}</UiButton>
         <UiButton v-if="can('nursery.children')" variant="ghost" icon="printer" :to="`/nursery-cards${roomId ? `?room_id=${roomId}` : ''}`">{{ $t('طباعة الكروت') }}</UiButton>
         <UiButton v-if="can('nursery.children')" variant="primary" icon="plus" @click="openNew">{{ $t('تسجيل طفل') }}</UiButton>
       </template>
@@ -104,6 +105,24 @@
         <UiButton variant="ghost" @click="newOpen = false">{{ $t('إلغاء') }}</UiButton>
       </template>
     </UiModal>
+
+    <!-- the parent app: the link, and sending it to every parent on WhatsApp -->
+    <UiModal :open="invOpen" :title="$t('تطبيق أولياء الأمور')" size="sm" @close="invOpen = false">
+      <UiSkeleton v-if="!inv" :lines="3" />
+      <div v-else class="stack">
+        <p class="sm t-2" style="margin:0">{{ $t('ولي الأمر بيفتح اللينك ويدخل برقم موبايله، ويشوف أولاده: الحضور وتقرير اليوم بالصور والصحة والمصروفات.') }}</p>
+        <div class="row" style="gap:8px"><code class="nc-link mono ltr grow">{{ inv.link }}</code><UiButton size="sm" icon="copy" @click="copyLink">{{ $t('انسخ') }}</UiButton></div>
+        <div class="stack sm-gap">
+          <label class="row" style="gap:8px"><input v-model="onlyNew" type="radio" :value="true" /> <span class="sm">{{ $t('اللي لسه مافتحوش التطبيق ({0})', [inv.never_opened]) }}</span></label>
+          <label class="row" style="gap:8px"><input v-model="onlyNew" type="radio" :value="false" /> <span class="sm">{{ $t('كل أولياء الأمور ({0})', [inv.all]) }}</span></label>
+        </div>
+        <p class="caption t-3" style="margin:0">{{ $t('بيتبعت لولي الأمر اللي عليه «بيدفع» أو «بتوصله الرسايل» بس. السواق أو القرايب اللي بيستلموا بس مش بيوصلهم. ولولي أمر واحد: من ملف الطفل ← الأهل والاستلام.') }}</p>
+      </div>
+      <template #footer>
+        <UiButton variant="primary" icon="whatsapp" :disabled="!inv || !(onlyNew ? inv.never_opened : inv.all)" :loading="invBusy" @click="sendAll">{{ $t('ابعت على واتساب ({0})', [inv ? (onlyNew ? inv.never_opened : inv.all) : 0]) }}</UiButton>
+        <UiButton variant="ghost" @click="invOpen = false">{{ $t('إغلاق') }}</UiButton>
+      </template>
+    </UiModal>
   </div>
 </template>
 <script setup lang="ts">
@@ -111,7 +130,7 @@ import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import PageHeader from '../../shell/PageHeader.vue';
 import ChildAvatar from '../components/ChildAvatar.vue';
-import { UiAlert, UiBadge, UiButton, UiField, UiIcon, UiInput, UiModal, UiSelect, UiTable, UiTabs, UiTextarea, fmtMoney, storeDay, toast } from '../../ui';
+import { UiAlert, UiBadge, UiButton, UiField, UiIcon, UiInput, UiModal, UiSelect, UiSkeleton, UiTable, UiTabs, UiTextarea, fmtMoney, storeDay, toast } from '../../ui';
 import { api, errText, qs } from '../../api';
 import '../nursery.css';
 import { can, hasModule, me } from '../session';
@@ -189,8 +208,21 @@ onMounted(async () => {
   await load();
   if (route.query.new && can('nursery.children')) openNew();
 });
+// the parent app link, to every parent at once
+const invOpen = ref(false); const inv = ref<any>(null); const onlyNew = ref(true); const invBusy = ref(false);
+async function openInvite() { invOpen.value = true; inv.value = null; try { inv.value = await api.get('/api/v1/nursery/app-invite'); onlyNew.value = inv.value.never_opened > 0; } catch (e) { toast.error(errText(e)); invOpen.value = false; } }
+async function copyLink() { try { await navigator.clipboard.writeText(inv.value.link); toast.success(t('اتنسخ')); } catch { /* the link is on screen */ } }
+async function sendAll() {
+  invBusy.value = true;
+  try {
+    const r = await api.post('/api/v1/nursery/app-invite', { only_new: onlyNew.value });
+    if (r.sent) toast.success(t('اتبعت لـ {0} ولي أمر على واتساب', [r.sent])); else toast.info(t('ماتبعتش حاجة — اتأكد إن الواتساب متوصّل، أو إنهم أخدوه النهارده'));
+    invOpen.value = false;
+  } catch (e) { toast.error(errText(e)); } finally { invBusy.value = false; }
+}
 </script>
 <style>
+.nc-link{padding:8px 10px;border-radius:var(--r-2);background:var(--tile-2);font-size:13px;word-break:break-all}
 .nc-fees{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
 .nc-fee{display:flex;gap:10px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-3);cursor:pointer}
 .nc-fee.on{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 8%,transparent)}

@@ -1,6 +1,6 @@
 {
   "name": "uplink-retail-os",
-  "version": "0.23.1",
+  "version": "0.23.2",
   "private": true,
   "description": "UPLINKO Retail OS - multi-tenant, multi-business commerce platform (POS, inventory, orders, customers, WhatsApp)",
   "main": "dist/index.js",

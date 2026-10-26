@@ -88,6 +88,7 @@
               <div v-if="!p.photo_media_id && p.can_pickup" class="caption t-bad">{{ $t('ضيف صورته — البوابة بتعتمد عليها') }}</div>
               <div v-if="can('nursery.children')" class="row" style="gap:6px">
                 <UiButton size="sm" variant="secondary" icon="whatsapp" :disabled="!p.phone" @click="pass(p, { send: true })">{{ $t('ابعت التصريح') }}</UiButton>
+                <UiButton v-if="(p.is_payer || p.receives_updates) && p.phone" size="sm" variant="secondary" icon="phone" :loading="busy === `inv-${p.id}`" @click="inviteApp(p)">{{ $t('ابعت لينك التطبيق') }}</UiButton>
                 <UiButton size="sm" variant="ghost" icon="copy" @click="pass(p, {})">{{ $t('انسخ اللينك') }}</UiButton>
                 <UiMenu :items="personMenu(p)"><template #trigger><UiButton size="sm" variant="ghost" icon="dots" :aria-label="$t('إجراءات')" /></template></UiMenu>
               </div>
@@ -433,6 +434,15 @@ async function pass(p: any, o: { send?: boolean; rotate?: boolean }) {
     if (o.send && r.sent?.ok) toast.success(t('التصريح اتبعت على واتساب'));
     else { await navigator.clipboard?.writeText(r.link).catch(() => undefined); toast.info(o.send ? t('الواتساب مش متوصّل — اللينك اتنسخ') : t('اللينك اتنسخ')); }
   } catch (e) { toast.error(errText(e)); }
+}
+/** the parent app link on WhatsApp — only to a parent who pays or gets the messages (the app shows the child's day) */
+async function inviteApp(p: any) {
+  busy.value = `inv-${p.id}`;
+  try {
+    const r = await api.post(`/api/v1/nursery/people/${p.id}/invite`, {});
+    if (r.sent) toast.success(t('لينك التطبيق اتبعت لـ {0} على واتساب', [p.name]));
+    else { await navigator.clipboard?.writeText(r.link).catch(() => undefined); toast.info(t('الواتساب مش متوصّل — اللينك اتنسخ، ابعته بإيدك')); }
+  } catch (e) { toast.error(errText(e)); } finally { busy.value = ''; }
 }
 async function removePerson(p: any) {
   if (!(await confirm({ title: t('تشيل {0} من قائمة {1}؟', [p.name, k.value.name]), message: t('مش هيقدر يستلمه تاني.'), danger: true }))) return;
