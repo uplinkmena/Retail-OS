@@ -52,6 +52,11 @@ const routes = [
   { path: '/laundry/setup', component: () => import('./views/LaundrySetup.vue') },
   { path: '/laundry/:id', component: () => import('./views/LaundryOrder.vue') },
   { path: '/laundry/:id/print', component: () => import('./views/LaundryPrint.vue'), meta: { bare: true } },
+  // the bakery: the morning's supply to cafés and grocers, their accounts, the drivers' paper
+  { path: '/bakery', component: () => import('./views/BakeryHome.vue') },
+  { path: '/supply', component: () => import('./views/SupplyDay.vue') },
+  { path: '/supply/accounts', component: () => import('./views/SupplyAccounts.vue') },
+  { path: '/supply/print', component: () => import('./views/SupplyPrint.vue'), meta: { bare: true } },
   { path: '/staff', component: () => import('./views/Staff.vue') },
   { path: '/roles', component: () => import('./views/Roles.vue') },
   { path: '/branches', component: () => import('./views/Branches.vue') },

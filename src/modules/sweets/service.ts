@@ -148,33 +148,49 @@ export async function productionPlan(c: PoolClient, tenantId: string, branchId: 
     WITH made AS (
       SELECT DISTINCT p.id AS product_id FROM products p JOIN recipe_lines r ON r.product_id=p.id AND r.tenant_id=p.tenant_id
        WHERE p.tenant_id=$1 AND p.status='active' AND p.track_inventory AND p.kind='product'
+      UNION
+      -- a bakery bakes what its cafés take every morning, recipe or not
+      SELECT DISTINCT v.product_id FROM supply_lines sl JOIN product_variants v ON v.id=sl.variant_id AND v.tenant_id=sl.tenant_id WHERE sl.tenant_id=$1
     ), sold AS (
       -- the same weekday over the last four weeks: a Friday is not a Tuesday
       SELECT l.variant_id, sum(l.qty) / 4.0 AS per_day FROM sale_lines l JOIN sales s ON s.id=l.sale_id AND s.tenant_id=l.tenant_id
        WHERE l.tenant_id=$1 AND s.status='completed' AND s.kind='sale' AND s.branch_id=$2 AND s.completed_at > now() - interval '28 days'
          AND extract(dow FROM s.completed_at AT TIME ZONE $4) = extract(dow FROM now() AT TIME ZONE $4)
+         -- supply invoices are counted below as supply, not as what the counter usually sells
+         AND NOT EXISTS (SELECT 1 FROM supply_runs sr WHERE sr.tenant_id=s.tenant_id AND sr.sale_id=s.id)
        GROUP BY l.variant_id
     ), ordered AS (
       SELECT l.variant_id, sum(l.qty) AS qty FROM order_lines l JOIN orders o ON o.id=l.order_id AND o.tenant_id=l.tenant_id
        WHERE l.tenant_id=$1 AND o.branch_id=$2 AND o.kind='custom' AND o.status NOT IN ('completed','cancelled')
          AND (o.due_at AT TIME ZONE $4)::date BETWEEN (now() AT TIME ZONE $4)::date AND (now() AT TIME ZONE $4)::date + 1
        GROUP BY l.variant_id
+    ), supply AS (
+      -- this morning's supply still to go out: the sheet if it was made (with today's changes), else the standing order
+      SELECT (x->>'variant_id')::uuid AS variant_id, sum((x->>'qty')::numeric) AS qty
+        FROM supply_runs r JOIN supply_accounts a ON a.id=r.account_id AND a.tenant_id=r.tenant_id, jsonb_array_elements(r.lines) x
+       WHERE r.tenant_id=$1 AND a.branch_id=$2 AND r.day=(now() AT TIME ZONE $4)::date AND r.status='planned' GROUP BY 1
+      UNION ALL
+      SELECT sl.variant_id, sum(coalesce((sl.qty->>(extract(dow FROM now() AT TIME ZONE $4)::int::text))::numeric, 0))
+        FROM supply_lines sl JOIN supply_accounts a ON a.id=sl.account_id AND a.tenant_id=sl.tenant_id
+       WHERE sl.tenant_id=$1 AND a.branch_id=$2 AND a.status='active'
+         AND NOT EXISTS (SELECT 1 FROM supply_runs r WHERE r.tenant_id=a.tenant_id AND r.account_id=a.id AND r.day=(now() AT TIME ZONE $4)::date) GROUP BY 1
+    ), supplied AS (SELECT variant_id, sum(qty) AS qty FROM supply GROUP BY 1
     ), today AS (
       SELECT variant_id, sum(qty) AS qty FROM production_runs WHERE tenant_id=$1 AND branch_id=$2 AND status='posted'
          AND (produced_at AT TIME ZONE $4)::date = (now() AT TIME ZONE $4)::date GROUP BY variant_id
     )
     SELECT v.id AS variant_id, p.id AS product_id, p.name || coalesce(' — ' || nullif(v.name, ''), '') AS name, u.symbol AS unit, u.allows_decimal, p.shelf_life_days, p.track_expiry,
-           coalesce(sl.on_hand, 0) AS on_hand, coalesce(sold.per_day, 0) AS usual, coalesce(ordered.qty, 0) AS ordered, coalesce(today.qty, 0) AS made_today
+           coalesce(sl.on_hand, 0) AS on_hand, coalesce(sold.per_day, 0) AS usual, coalesce(ordered.qty, 0) AS ordered, coalesce(supplied.qty, 0) AS supply, coalesce(today.qty, 0) AS made_today
       FROM made JOIN products p ON p.id=made.product_id AND p.tenant_id=$1
       JOIN product_variants v ON v.product_id=p.id AND v.tenant_id=p.tenant_id AND v.status='active'
       JOIN units u ON u.id=p.base_unit_id AND u.tenant_id=p.tenant_id
       LEFT JOIN stock_levels sl ON sl.tenant_id=v.tenant_id AND sl.variant_id=v.id AND sl.warehouse_id=$3
-      LEFT JOIN sold ON sold.variant_id=v.id LEFT JOIN ordered ON ordered.variant_id=v.id LEFT JOIN today ON today.variant_id=v.id
+      LEFT JOIN sold ON sold.variant_id=v.id LEFT JOIN ordered ON ordered.variant_id=v.id LEFT JOIN supplied ON supplied.variant_id=v.id LEFT JOIN today ON today.variant_id=v.id
      ORDER BY p.name`, [tenantId, branchId, warehouseId, timezone]);
   return list.map((x) => {
-    const need = num(x.usual) + num(x.ordered) - num(x.on_hand);
+    const need = num(x.usual) + num(x.ordered) + num(x.supply) - num(x.on_hand);
     const suggest = need <= 0 ? 0 : x.allows_decimal ? Math.round(need * 10) / 10 : Math.ceil(need);
-    return { ...x, on_hand: num(x.on_hand), usual: Math.round(num(x.usual) * 10) / 10, ordered: num(x.ordered), made_today: num(x.made_today), suggest };
+    return { ...x, on_hand: num(x.on_hand), usual: Math.round(num(x.usual) * 10) / 10, ordered: num(x.ordered), supply: num(x.supply), made_today: num(x.made_today), suggest };
   });
 }
 

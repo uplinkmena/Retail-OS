@@ -19,7 +19,7 @@
           <UiEmpty v-if="!d.plan.length" icon="box" :title="$t('مفيش أصناف بتتنتج')" :text="$t('أي صنف متابَع مخزونه وليه وصفة بيظهر هنا. اكتب الوصفة من صفحة الصنف (الوصفة لوحدة واحدة: صينية أو كيلو).')" />
           <table v-else class="pr-table">
             <thead><tr>
-              <th>{{ $t('الصنف') }}</th><th class="num">{{ $t('على الرف') }}</th><th class="num">{{ $t('بيتباع عادةً') }}</th><th class="num">{{ $t('طلبيات') }}</th>
+              <th>{{ $t('الصنف') }}</th><th class="num">{{ $t('على الرف') }}</th><th class="num">{{ $t('بيتباع عادةً') }}</th><th class="num">{{ $t('طلبيات') }}</th><th v-if="hasSupply" class="num">{{ $t('توريد') }}</th>
               <th class="num">{{ $t('اتعمل النهارده') }}</th><th class="num">{{ $t('المقترح') }}</th><th v-if="can('production.manage')">{{ $t('هنعمل') }}</th>
             </tr></thead>
             <tbody>
@@ -28,6 +28,7 @@
                 <td class="num">{{ fmtNum(p.on_hand, 2) }} <span class="caption t-3">{{ p.unit }}</span></td>
                 <td class="num">{{ fmtNum(p.usual, 1) }}</td>
                 <td class="num" :class="{ 't-brand': p.ordered > 0 }">{{ fmtNum(p.ordered, 2) }}</td>
+                <td v-if="hasSupply" class="num" :class="{ 't-brand': p.supply > 0 }">{{ fmtNum(p.supply || 0, 2) }}</td>
                 <td class="num">{{ fmtNum(p.made_today, 2) }}</td>
                 <td class="num"><UiBadge :tone="p.suggest > 0 ? 'primary' : 'neutral'">{{ fmtNum(p.suggest, 2) }}</UiBadge></td>
                 <td v-if="can('production.manage')"><UiInput v-model="make[p.variant_id]" class="pr-qty" dir="ltr" inputmode="decimal" :aria-label="$t('هنعمل كام')" placeholder="0" /></td>
@@ -85,6 +86,8 @@ import { t } from '../../i18n';
 
 /** The morning at a sweets shop: what to make, recording what was made, and what is thrown away at night. */
 const d = ref<any>(null); const loading = ref(true); const error = ref<any>(null); const busy = ref('');
+/** a bakery's supply column shows only where there is supply */
+const hasSupply = computed(() => (d.value?.plan || []).some((p: any) => p.supply > 0));
 const branchId = ref('');
 const make = reactive<Record<string, string>>({}); const waste = reactive<Record<string, string>>({});
 const currency = computed(() => me.value?.tenant.currency || 'EGP');

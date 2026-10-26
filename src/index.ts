@@ -84,6 +84,7 @@ import { rentalRoutes } from './modules/rental/routes';
 import { rentalTick } from './modules/rental/ticks';
 import { laundryRoutes } from './modules/laundry/routes';
 import { laundryTick } from './modules/laundry/ticks';
+import { bakeryRoutes } from './modules/bakery/routes';
 import { chatTick } from './modules/chat/service';
 import { assistantRoutes } from './modules/assistant/routes';
 
@@ -202,6 +203,7 @@ async function main() {
       await store.register(eventsRoutes);
       await store.register(rentalRoutes);
       await store.register(laundryRoutes);
+      await store.register(bakeryRoutes);
     });
   }, { prefix: '/api/v1' });
   // the kiosk door: a device token, one branch, prices and a pickup order, nothing else
