@@ -114,6 +114,8 @@ test('a trial opens once: the business, its owner by phone, its licence — and 
   assert.match(b.login_url, /\/login\?store=supermarket-/);
   assert.match(b.app_url, /\/s\/supermarket-/);
   assert.equal(b.welcome_sent, false, 'no UPLINKO WhatsApp key yet: the trial opens anyway');
+  assert.match(b.welcome_url, /\/welcome\?t=/, 'so Control can hand Ibrahim the one-time link to send himself');
+  assert.equal((await db!.pone<any>(`SELECT result::text AS r FROM trial_provisions WHERE request_id=$1`, [REQ.request_id])).r.includes('welcome?t='), false, 'the link is never stored');
   TID = b.business_id;
   const t = await db!.pone<any>(`SELECT name, business_template FROM tenants WHERE id=$1`, [TID]);
   assert.deepEqual([t.name, t.business_template], ['سوبر ماركت النور', 'SUPERMARKET']);
@@ -126,6 +128,10 @@ test('a trial opens once: the business, its owner by phone, its licence — and 
   const again = await signed('POST', '/provision', REQ);
   assert.equal(again.statusCode, 200);
   assert.equal(again.json().business_id, TID);
+  // the welcome never went, so a repeat makes a fresh link and the first one stops working
+  const first = new URL(b.welcome_url).searchParams.get('t');
+  assert.notEqual(new URL(again.json().welcome_url).searchParams.get('t'), first);
+  assert.equal((await app.inject({ method: 'GET', url: `/api/v1/auth/welcome?t=${first}` })).statusCode, 410);
   assert.equal(activations, 1);
   assert.equal((await db!.pone<any>(`SELECT count(*)::int AS n FROM tenants`)).n, 1);
   assert.equal((await signed('POST', '/provision', { ...REQ, request_id: 'TRQ-000002', business_type: 'spaceship' })).statusCode, 400);

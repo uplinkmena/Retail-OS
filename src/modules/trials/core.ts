@@ -119,7 +119,8 @@ export async function provision(b: ProvisionIn): Promise<{ status: number; body:
   // one request at a time: a retry arriving while the first is still working waits for it
   return withRequestLock(b.request_id, async () => {
     let p = await pone<any>(`SELECT * FROM trial_provisions WHERE request_id=$1`, [b.request_id]);
-    if (p.status === 'ok') return { status: 200, body: { ...p.result, again: true } };
+    if (p.status === 'ok' && p.welcome_sent_at) return { status: 200, body: { ...p.result, again: true } };
+    const repeat = p.status === 'ok';
     try {
       if (!p.tenant_id) {
         const slug = await freeSlug(TRIAL_TYPES.find((x) => x.template === template)!.slug);
@@ -139,9 +140,11 @@ export async function provision(b: ProvisionIn): Promise<{ status: number; body:
       const result = { business_id: tenant.id, slug: tenant.slug, login_url: `${base}/login?store=${encodeURIComponent(tenant.slug)}`, app_url: `${base}/s/${encodeURIComponent(tenant.slug)}`,
         license: { mode: st.mode, plan: st.plan ?? null, expires_at: st.expires_at ?? null } };
       // the welcome: a link that sets the password and signs in, once — sent from UPLINKO's own number
-      let welcome = !!p.welcome_sent_at;
+      let welcome = !!p.welcome_sent_at; let welcomeUrl: string | null = null;
       if (!welcome) {
         const s = await trialSettings();
+        // one live link at a time: a new one retires any the owner never opened
+        await pq(`UPDATE staff_login_links SET expires_at=now() WHERE tenant_id=$1 AND user_id=$2 AND used_at IS NULL AND expires_at > now()`, [tenant.id, p.owner_user_id]);
         const link = await makeWelcomeLink(tenant.id, p.owner_user_id, s.link_days);
         const until = st.expires_at ? new Date(st.expires_at).toLocaleDateString('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'long' }) : null;
         const text = [`أهلًا ${b.owner_name} 👋`, `نشاطك «${tenant.name}» جاهز على UPLINKO Retail OS ✅`, '',
@@ -150,11 +153,13 @@ export async function provision(b: ProvisionIn): Promise<{ status: number; body:
           until ? `التجربة مجانية لحد ${until}.` : 'التجربة مجانية.'].join('\n');
         const r = await sendFromUplinko(phone, text, `trial-welcome:${b.request_id}`);
         welcome = r.ok;
+        // not sent from UPLINKO's number: Control shows it to Ibrahim to send himself. Returned, never stored.
+        if (!r.ok) welcomeUrl = link;
         if (r.ok) await pq(`UPDATE trial_provisions SET welcome_sent_at=now() WHERE request_id=$1`, [b.request_id]);
       }
       const body = { ...result, welcome_sent: welcome };
       await pq(`UPDATE trial_provisions SET status='ok', result=$2, error=NULL, updated_at=now() WHERE request_id=$1`, [b.request_id, JSON.stringify(body)]);
-      return { status: 201, body };
+      return { status: repeat ? 200 : 201, body: { ...body, ...(repeat ? { again: true } : {}), ...(welcomeUrl ? { welcome_url: welcomeUrl } : {}) } };
     } catch (e: any) {
       await pq(`UPDATE trial_provisions SET status='failed', error=$2, updated_at=now() WHERE request_id=$1`, [b.request_id, String(e?.message || e).slice(0, 400)]);
       throw e;
