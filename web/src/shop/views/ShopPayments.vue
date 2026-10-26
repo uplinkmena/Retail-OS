@@ -9,8 +9,8 @@
       <section v-for="i in d.open" :key="i.id" class="panel">
         <div class="panel-head"><h2>{{ KIND[i.kind] }} {{ i.ref_code }}</h2><UiBadge :tone="TONE[i.status]" dot>{{ STATUS[i.status] }}</UiBadge></div>
         <div class="panel-body stack">
-          <UiAlert v-if="i.status === 'submitted'" tone="info">{{ $t('المحل بيتأكد من التحويل، وهنقول لك أول ما يتأكد.') }}</UiAlert>
-          <UiAlert v-else-if="i.status === 'rejected'" tone="danger" :title="$t('المحل ماوصلوش التحويل')">{{ i.decision_note || '' }} {{ $t('راجع الرقم وابعت تاني.') }}</UiAlert>
+          <UiAlert v-if="i.status === 'submitted'" tone="info">{{ $t('بنتأكد من التحويل، وهنقول لك أول ما يتأكد.') }}</UiAlert>
+          <UiAlert v-else-if="i.status === 'rejected'" tone="danger" :title="$t('التحويل ماوصلش')">{{ i.decision_note || '' }} {{ $t('راجع الرقم وابعت تاني.') }}</UiAlert>
           <dl class="kv">
             <dt>{{ $t('حوّل على') }}</dt><dd><strong>{{ i.instructions.label }}</strong> · <span class="mono ltr">{{ i.instructions.account }}</span></dd>
             <dt>{{ $t('المبلغ') }}</dt><dd class="num"><strong>{{ fmtMoney(i.amount, currency) }}</strong></dd>
@@ -24,7 +24,7 @@
                 <span class="sm">{{ i.has_proof ? $t('صورة التحويل اترفعت ✓') : $t('ارفع صورة التحويل (اختياري)') }}</span>
               </label>
             </div>
-            <UiButton variant="primary" block :loading="busy === 'submit:' + i.id" :disabled="(refs[i.id] || '').trim().length < 3" @click="submit(i)">{{ $t('حوّلت — ابعت للمحل') }}</UiButton>
+            <UiButton variant="primary" block :loading="busy === 'submit:' + i.id" :disabled="(refs[i.id] || '').trim().length < 3" @click="submit(i)">{{ $t('حوّلت — ابعت التأكيد') }}</UiButton>
           </template>
         </div>
       </section>
@@ -66,7 +66,7 @@ const d = ref<any>(null); const loading = ref(true); const busy = ref(''); const
 const refs = reactive<Record<string, string>>({}); const picking = ref<any>(null);
 const currency = computed(() => shop.value?.currency || 'EGP');
 const KIND: Record<string, string> = { order: t('طلب'), appointment_deposit: t('عربون حجز'), installment: t('قسط') };
-const STATUS: Record<string, string> = { pending: t('مستني تحويلك'), submitted: t('مستني تأكيد المحل'), rejected: t('محتاج مراجعة') };
+const STATUS: Record<string, string> = { pending: t('مستني تحويلك'), submitted: t('مستني التأكيد'), rejected: t('محتاج مراجعة') };
 const TONE: Record<string, string> = { pending: 'neutral', submitted: 'warning', rejected: 'danger' };
 
 const pending = computed(() => {
@@ -100,7 +100,7 @@ async function onProof(i: any, ev: Event) {
 }
 async function submit(i: any) {
   busy.value = `submit:${i.id}`;
-  try { await api.post(`/api/v1/shop/${slug.value}/payments/${i.id}/submit`, { reference: (refs[i.id] || '').trim() }); toast.success(t('وصل للمحل')); await load(); }
+  try { await api.post(`/api/v1/shop/${slug.value}/payments/${i.id}/submit`, { reference: (refs[i.id] || '').trim() }); toast.success(t('وصل {to_place}')); await load(); }
   catch (e) { toast.error(errText(e)); } finally { busy.value = ''; }
 }
 onMounted(load);

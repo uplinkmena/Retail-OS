@@ -49,7 +49,7 @@
             </template>
           </template>
 
-          <UiField :label="$t('ملاحظة للمحل')" v-slot="x"><UiInput :id="x.id" v-model="note" :placeholder="$t('مثال: من غير بصل')" /></UiField>
+          <UiField :label="$t('ملاحظة لينا')" v-slot="x"><UiInput :id="x.id" v-model="note" :placeholder="$t('مثال: من غير بصل')" /></UiField>
         </div>
       </section>
 

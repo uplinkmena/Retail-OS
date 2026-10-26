@@ -80,7 +80,7 @@ export async function webhookRoutes(app: FastifyInstance) {
     const { secret, enc, hint } = mintSecret();
     const out = await withTenant(t.id, async (c) => {
       const n = (await row<any>(c, `SELECT count(*)::int AS n FROM webhook_endpoints WHERE tenant_id=$1 AND status <> 'deleted'`, [t.id]))!.n;
-      if (n >= 10) throw errors.state('Ten endpoints is the ceiling for one store', 'عشر عناوين هو الحد لمتجر واحد');
+      if (n >= 10) throw errors.state('Ten endpoints is the ceiling for one store', 'عشر عناوين هو الحد للحساب الواحد');
       if (await row(c, `SELECT 1 FROM webhook_endpoints WHERE tenant_id=$1 AND url=$2 AND status <> 'deleted'`, [t.id, u.toString()])) {
         throw errors.conflict('That URL is already registered', 'العنوان ده مسجّل بالفعل');
       }

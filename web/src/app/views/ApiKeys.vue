@@ -1,6 +1,6 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('مفاتيح الـ API')" :description="$t('مفاتيح بتدي لبرنامج تاني يقرا من المحل ويكتب فيه حاجات محدودة — من غير ما يدخل بحساب موظف.')">
+    <PageHeader :title="$t('مفاتيح الـ API')" :description="$t('مفاتيح بتدي لبرنامج تاني يقرا من حسابك ويكتب فيه حاجات محدودة — من غير ما يدخل بحساب موظف.')">
       <template #actions>
         <UiButton v-if="can('api.manage')" variant="primary" icon="plus" @click="openNew">{{ $t('مفتاح جديد') }}</UiButton>
       </template>
@@ -15,7 +15,7 @@
       <section class="panel">
         <div class="panel-head"><h2>{{ $t('المفاتيح') }}</h2></div>
         <div class="panel-body flush">
-          <UiEmpty v-if="!d.keys.length" :title="$t('مفيش مفاتيح لسه')" :hint="$t('اعمل مفتاح واحد لكل نظام بيتكلم مع المحل، عشان تقدر تلغي واحد من غير ما توقّف الباقي.')" />
+          <UiEmpty v-if="!d.keys.length" :title="$t('مفيش مفاتيح لسه')" :hint="$t('اعمل مفتاح واحد لكل نظام بيتكلم مع حسابك، عشان تقدر تلغي واحد من غير ما توقّف الباقي.')" />
           <UiTable v-else :columns="cols" :rows="d.keys" row-key="id">
             <template #cell-name="{ row }">
               <span class="stack" style="gap:0">
@@ -62,12 +62,12 @@
             <input type="checkbox" :value="s.key" v-model="form.scopes" :disabled="!s.available" />
             <span class="stack" style="gap:0">
               <span>{{ s.ar }}</span>
-              <span class="caption t-3 mono ltr">{{ s.key }}<template v-if="!s.available"> · {{ $t('الخاصية دي مقفولة في المحل') }}</template></span>
+              <span class="caption t-3 mono ltr">{{ s.key }}<template v-if="!s.available"> · {{ $t('الخاصية دي مقفولة') }}</template></span>
             </span>
           </label>
         </div>
         <div class="form-grid">
-          <UiField :label="$t('الفرع')" :hint="$t('سيبه على كل الفروع لو النظام بيشتغل على المحل كله.')" v-slot="x">
+          <UiField :label="$t('الفرع')" :hint="$t('سيبه على كل الفروع لو النظام بيشتغل على الكل.')" v-slot="x">
             <UiSelect :id="x.id" v-model="form.branch_id" :options="branchOptions" />
           </UiField>
           <UiField :label="$t('بيشتغل باسم')" :hint="$t('اسم الموظف اللي الشغل هيتكتب باسمه. لو اتوقف، المفتاح بيقف معاه.')" v-slot="x">

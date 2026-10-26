@@ -58,7 +58,7 @@
         <div class="panel-head"><h2>{{ o.paid ? $t('مدفوع') : $t('ادفع دلوقتي') }}</h2></div>
         <div v-if="o.paid" class="panel-body"><UiAlert tone="success">{{ $t('الطلب مدفوع بالكامل. شكرًا!') }}</UiAlert></div>
         <div v-else-if="!intent" class="panel-body stack">
-          <p class="sm t-2">{{ $t('حوّل قيمة الطلب على حساب المحل وابعت لنا رقم العملية، والمحل هيأكد وصولها.') }}</p>
+          <p class="sm t-2">{{ $t('حوّل قيمة الطلب على حسابنا وابعت لنا رقم العملية، وهنأكد وصولها.') }}</p>
           <div class="stack sm-gap">
             <button v-for="m in methods" :key="m.key" type="button" class="sh-card" style="text-align:start" :disabled="busy === 'pay'" @click="startPay(m.key)">
               <strong>{{ m.label }}</strong><span class="caption t-3 mono ltr" style="display:block">{{ m.account }}</span>
@@ -66,8 +66,8 @@
           </div>
         </div>
         <div v-else class="panel-body stack">
-          <UiAlert v-if="intent.status === 'submitted'" tone="info" :title="$t('وصلنا إشعارك')">{{ $t('المحل بيتأكد من التحويل، وهنقول لك أول ما يتأكد.') }}</UiAlert>
-          <UiAlert v-else-if="intent.status === 'rejected'" tone="danger" :title="$t('المحل ماوصلوش التحويل')">{{ intent.decision_note || '' }} {{ $t('راجع الرقم وابعت تاني.') }}</UiAlert>
+          <UiAlert v-if="intent.status === 'submitted'" tone="info" :title="$t('وصلنا إشعارك')">{{ $t('بنتأكد من التحويل، وهنقول لك أول ما يتأكد.') }}</UiAlert>
+          <UiAlert v-else-if="intent.status === 'rejected'" tone="danger" :title="$t('التحويل ماوصلش')">{{ intent.decision_note || '' }} {{ $t('راجع الرقم وابعت تاني.') }}</UiAlert>
           <UiAlert v-else-if="intent.status === 'expired'" tone="warning">{{ $t('طلب الدفع ده انتهى — اختار طريقة الدفع تاني.') }}</UiAlert>
           <dl class="kv">
             <dt>{{ $t('حوّل على') }}</dt><dd><strong>{{ intent.instructions.label }}</strong> · <span class="mono ltr">{{ intent.instructions.account }}</span></dd>
@@ -84,7 +84,7 @@
               </label>
               <span v-if="busy === 'proof'" class="caption t-3">{{ $t('بيرفع…') }}</span>
             </div>
-            <UiButton variant="primary" block :loading="busy === 'submit'" :disabled="reference.trim().length < 3" @click="submitPay">{{ $t('حوّلت — ابعت للمحل') }}</UiButton>
+            <UiButton variant="primary" block :loading="busy === 'submit'" :disabled="reference.trim().length < 3" @click="submitPay">{{ $t('حوّلت — ابعت التأكيد') }}</UiButton>
           </template>
           <UiButton v-if="intent.status === 'expired'" variant="ghost" block @click="intent = null">{{ $t('اختار طريقة تانية') }}</UiButton>
         </div>
@@ -112,7 +112,7 @@
         <UiButton variant="outline" icon="refresh" :loading="busy === 'reorder'" @click="reorder">{{ $t('اطلب نفس الطلب تاني') }}</UiButton>
         <UiButton v-if="canCancel" variant="ghost" icon="close" :loading="busy === 'cancel'" @click="cancel">{{ $t('إلغاء الطلب') }}</UiButton>
       </div>
-      <p v-if="!canCancel && !closed" class="caption t-3">{{ $t('الطلب بدأ يتجهز — لو محتاج تلغيه كلّم المحل{0}', [o.branch_phone ? ` على ${o.branch_phone}` : '']) }}</p>
+      <p v-if="!canCancel && !closed" class="caption t-3">{{ $t('الطلب بدأ يتجهز — لو محتاج تلغيه كلّمنا{0}', [o.branch_phone ? ` على ${o.branch_phone}` : '']) }}</p>
     </template>
   </div>
 </template>
@@ -171,7 +171,7 @@ async function onProof(ev: Event) {
 }
 async function submitPay() {
   busy.value = 'submit';
-  try { intent.value = await api.post(`/api/v1/shop/${slug.value}/payments/${intent.value.id}/submit`, { reference: reference.value.trim() }); toast.success(t('وصل للمحل')); }
+  try { intent.value = await api.post(`/api/v1/shop/${slug.value}/payments/${intent.value.id}/submit`, { reference: reference.value.trim() }); toast.success(t('وصل {to_place}')); }
   catch (e) { toast.error(errText(e)); } finally { busy.value = ''; }
 }
 /** A rating already given is shown back, not asked for again. */

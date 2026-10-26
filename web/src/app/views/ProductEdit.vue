@@ -30,7 +30,7 @@
                 <span class="grow stack" style="gap:2px"><span class="caption t-3">{{ $t('لقيناه في كتالوج UPLINKO') }}</span><strong>{{ lookup.global.name }}</strong><span v-if="lookup.global.brand_name" class="caption t-3">{{ lookup.global.brand_name }}</span></span>
                 <UiButton variant="primary" size="sm" @click="useGlobal">{{ $t('استخدم الاسم') }}</UiButton>
               </div>
-              <p v-else-if="lookup" class="caption t-3">{{ lookup.valid_gtin ? $t('باركود صحيح ومش موجود في الكتالوج. أول ما ترفع صورة هتتبعت للمراجعة وتفيد باقي المحلات.') : $t('كود داخلي أو غير قياسي، هيتسجل لمحلك بس.') }}</p>
+              <p v-else-if="lookup" class="caption t-3">{{ lookup.valid_gtin ? $t('باركود صحيح ومش موجود في الكتالوج. أول ما ترفع صورة هتتبعت للمراجعة وتفيد باقي المحلات.') : $t('كود داخلي أو غير قياسي، هيتسجل عندك بس.') }}</p>
             </div>
           </section>
 
@@ -68,7 +68,7 @@
                   <UiField :label="form.sold_by_weight ? $t('السعر لكل {0}', [unitSymbol]) : $t('سعر البيع')" required v-slot="x"><UiInput :id="x.id" v-model="v0.price" mono inputmode="decimal" :disabled="!isNew && !can('product.price')" /></UiField>
                   <UiField v-if="can('product.cost')" :label="$t('التكلفة')" :hint="marginText(v0)" v-slot="x"><UiInput :id="x.id" v-model="v0.cost" mono inputmode="decimal" /></UiField>
                   <UiField v-if="meta.modules.includes('wholesale')" :label="$t('سعر الجملة')" v-slot="x"><UiInput :id="x.id" v-model="v0.wholesale_price" mono inputmode="decimal" /></UiField>
-                  <UiField :label="$t('الضريبة')" :hint="meta.settings.tax?.enabled ? '' : $t('الضريبة مش مفعّلة في إعدادات المتجر')" v-slot="x"><UiSelect :id="x.id" v-model="form.tax_rate_id" :options="[{ value: '', label: $t('الافتراضي للمتجر') }, ...meta.tax_rates.map((r: any) => ({ value: r.id, label: `${r.name} (${Number(r.rate)}%)` }))]" /></UiField>
+                  <UiField :label="$t('الضريبة')" :hint="meta.settings.tax?.enabled ? '' : $t('الضريبة مش مفعّلة في الإعدادات')" v-slot="x"><UiSelect :id="x.id" v-model="form.tax_rate_id" :options="[{ value: '', label: $t('الافتراضي') }, ...meta.tax_rates.map((r: any) => ({ value: r.id, label: `${r.name} (${Number(r.rate)}%)` }))]" /></UiField>
                 </div>
                 <div v-if="form.kind === 'product'" class="stack sm-gap">
                   <span class="label">{{ $t('الباركود') }}</span>

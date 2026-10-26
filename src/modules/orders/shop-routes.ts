@@ -1,6 +1,7 @@
 import { FastifyInstance, FastifyRequest } from 'fastify';
 import { brandView } from '../platform/brand';
 import { z } from 'zod';
+import { wordsFor } from '../../catalog/words';
 import { pone, row, rows, withTenant } from '../../platform/db';
 import { errors } from '../../platform/errors';
 import { hit } from '../../platform/redis';
@@ -33,7 +34,7 @@ import { modifierRules } from '../restaurant/modifiers';
  */
 
 export type ShopCtx = {
-  id: string; slug: string; name: string; currency: string; country: string; timezone: string;
+  id: string; slug: string; name: string; currency: string; country: string; timezone: string; business_template: string;
   branding: any; settings: any; modules: Set<string>;
 };
 const shop = (req: FastifyRequest): ShopCtx => (req as any).shop;
@@ -43,6 +44,8 @@ function publicStore(t: ShopCtx, branches: any[], zones: any[]) {
   const tax = taxConfig(t.settings);
   return {
     slug: t.slug, name: t.name, currency: t.currency, timezone: t.timezone,
+    // the words this business speaks: «الحضانة» and «أولياء الأمور», not «المحل» and «العملاء»
+    template: t.business_template, words: wordsFor(t.business_template),
     branding: { look: t.branding?.look, mode: t.branding?.mode, brand: t.branding?.brand, logo_url: mediaUrl(t.branding?.logo_media_id, 'md') },
     accepting: cfg.accepting, min_order: cfg.min_order,
     pickup: t.modules.has('pickup'), delivery: t.modules.has('delivery'),
@@ -70,7 +73,7 @@ export async function shopRoutes(app: FastifyInstance) {
     const p = z.object({ slug: z.string().trim().min(1).max(60) }).safeParse(req.params);
     if (!p.success) throw errors.notFound('Store');
     if (!(await hit(`rl:shop:${req.ip}`, 300, 60))) throw errors.rateLimited();
-    const t = await pone<any>(`SELECT id, slug, name, status, currency, country, timezone, branding, settings FROM tenants WHERE lower(slug)=lower($1)`, [p.data.slug]);
+    const t = await pone<any>(`SELECT id, slug, name, status, currency, country, timezone, branding, settings, business_template FROM tenants WHERE lower(slug)=lower($1)`, [p.data.slug]);
     if (!t || t.status !== 'active') throw errors.notFound('Store');
     const mods = await pone<any>(`SELECT array_agg(module) AS m FROM tenant_modules WHERE tenant_id=$1 AND enabled`, [t.id]);
     const modules = new Set<string>(mods?.m || []);
@@ -368,7 +371,7 @@ export async function shopRoutes(app: FastifyInstance) {
         const o = await row<any>(c, `SELECT customer_id, status FROM orders WHERE tenant_id=$1 AND id=$2`, [t.id, id]);
         if (!o || o.customer_id !== s.id) throw errors.notFound('Order');
         // once the shop has started cooking or packing it, cancelling is a conversation, not a button
-        if (!['placed', 'confirmed'].includes(o.status)) throw errors.state('Too late to cancel here', 'الطلب بدأ يتجهز — كلّم المحل عشان يلغيه');
+        if (!['placed', 'confirmed'].includes(o.status)) throw errors.state('Too late to cancel here', 'الطلب بدأ يتجهز — كلّم {place} عشان يتلغي');
         return cancelOrder(c, shopperCtx(req), id, b.reason || 'العميل ألغى الطلب');
       });
     });

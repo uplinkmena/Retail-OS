@@ -6,7 +6,7 @@
     </template>
     <template v-else>
       <UiAlert tone="danger" :title="$t('اللينك مش شغّال')">{{ error }}</UiAlert>
-      <UiButton variant="primary" :to="`/s/${slug}`">{{ $t('اتفرج على المحل') }}</UiButton>
+      <UiButton variant="primary" :to="`/s/${slug}`">{{ $t('اتفرج على {place}') }}</UiButton>
     </template>
   </div>
 </template>

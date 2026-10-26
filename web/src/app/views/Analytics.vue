@@ -1,6 +1,6 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('التحليلات')" :description="$t('أرقام المحل من الفواتير نفسها — مفيش رقم محفوظ في مكان تاني يقدر يختلف معاها.')">
+    <PageHeader :title="$t('التحليلات')" :description="$t('أرقامك من الفواتير نفسها — مفيش رقم محفوظ في مكان تاني يقدر يختلف معاها.')">
       <template #actions>
         <UiSelect v-if="branches.length > 1" v-model="f.branch_id" :options="branchOptions" style="max-width:190px" />
         <UiSelect v-model="preset" :options="presets" style="max-width:170px" @update:model-value="applyPreset" />

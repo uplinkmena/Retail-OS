@@ -48,7 +48,7 @@
           <div v-if="u.candidates.length" class="row wrap">
             <UiButton v-for="c in u.candidates" :key="c.variant_id" size="sm" variant="outline" :disabled="!editable" @click="pickCandidate(i, c)">{{ c.name }} · {{ fmtMoney(c.price, currency) }}</UiButton>
           </div>
-          <p v-else class="caption t-3">{{ $t('مالقيناش حاجة شبهه — دوّر عليه تحت، أو سيبه لو المحل مابيبيعهوش.') }}</p>
+          <p v-else class="caption t-3">{{ $t('مالقيناش حاجة شبهه — دوّر عليه تحت، أو سيبه لو مش بتبيعه.') }}</p>
           <UiButton size="sm" variant="ghost" :disabled="!editable" @click="doubts.splice(i, 1)">{{ $t('تجاهل') }}</UiButton>
         </section>
 

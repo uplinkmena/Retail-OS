@@ -30,9 +30,9 @@ export type EventDef = {
 };
 
 const V = {
-  store: { key: 'store', ar: 'اسم المتجر', en: 'Store name', sample: 'سوبر ماركت النور' },
+  store: { key: 'store', ar: 'اسم المكان', en: 'Store name', sample: 'سوبر ماركت النور' },
   branch: { key: 'branch', ar: 'الفرع', en: 'Branch', sample: 'الفرع الرئيسي' },
-  store_phone: { key: 'store_phone', ar: 'تليفون المتجر', en: 'Store phone', sample: '01012345678' },
+  store_phone: { key: 'store_phone', ar: 'تليفون المكان', en: 'Store phone', sample: '01012345678' },
   customer: { key: 'customer', ar: 'اسم العميل', en: 'Customer name', sample: 'أحمد محمود' },
   code: { key: 'code', ar: 'رقم الفاتورة', en: 'Invoice number', sample: 'INV-000123' },
   date: { key: 'date', ar: 'التاريخ والوقت', en: 'Date and time', sample: '20 سبتمبر 2026، 8:15 م' },
@@ -172,7 +172,7 @@ export const EVENTS: EventDef[] = [
     key: 'order_confirmed',
     ar: 'أكّدنا الطلب',
     en: 'Order confirmed',
-    desc: 'أول ما المحل يأكد الطلب ويحجز البضاعة.',
+    desc: 'أول ما الطلب يتأكد والبضاعة تتحجز.',
     descEn: 'As soon as the shop confirms the order and holds the goods.',
     audience: 'customer', since: 6, off: true,
     vars: [V.store, V.customer, V.code,
@@ -214,7 +214,7 @@ export const EVENTS: EventDef[] = [
     key: 'order_cancelled',
     ar: 'إلغاء الطلب',
     en: 'Order cancelled',
-    desc: 'أول ما طلب يتلغي، من المحل أو من العميل.',
+    desc: 'أول ما طلب يتلغي، منك أو من العميل.',
     descEn: 'As soon as an order is cancelled, by the shop or by the customer.',
     audience: 'customer', since: 6, urgent: true,
     vars: [V.store, V.customer, V.code, V.store_phone,

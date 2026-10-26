@@ -89,7 +89,7 @@ const groups = computed(() => [
     { to: '/rentals/calendar', label: t('جدول القطع'), icon: 'calendar', perm: 'rental.view', mod: 'rental' },
     { to: '/rental-items', label: t('قطع التأجير'), icon: 'shirt', perm: 'rental.view', mod: 'rental' },
   ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
-  { label: nursery.value ? t('الزي والأدوات') : t('المتجر'), items: [
+  { label: nursery.value ? t('الزي والأدوات') : homeKind.value === 'events' ? t('المنتجات والخدمات') : t('المتجر'), items: [
     ...(homeKind.value ? [] : [{ to: '/', label: t('الرئيسية'), icon: 'home' }]),
     { to: '/products', label: nursery.value ? t('الزي والأدوات') : t('المنتجات والخدمات'), icon: 'box', perm: 'product.view' },
     { to: '/catalog', label: t('التصنيفات والوحدات'), icon: 'layers', perm: 'product.view' },

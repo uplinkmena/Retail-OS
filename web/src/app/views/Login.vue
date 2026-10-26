@@ -7,12 +7,12 @@
         <BrandMark v-else :size="52" />
         <div>
           <h1>{{ store?.name || $t('تسجيل دخول الموظفين') }}</h1>
-          <p class="sm t-2">{{ store ? $t('أهلًا بيك، سجّل دخولك عشان تبدأ الوردية.') : $t('اكتب كود المتجر واسم المستخدم وكلمة المرور.') }}</p>
+          <p class="sm t-2">{{ store ? $t('أهلًا بيك، سجّل دخولك عشان تبدأ الوردية.') : $t('اكتب كود المكان واسم المستخدم وكلمة المرور.') }}</p>
         </div>
       </header>
       <UiAlert v-if="route.query.expired" tone="warning">{{ $t('انتهت الجلسة، سجّل الدخول مرة أخرى.') }}</UiAlert>
       <form class="stack" @submit.prevent="submit" novalidate>
-        <UiField :label="$t('كود المتجر')" :hint="storeHint" :error="storeError" v-slot="f">
+        <UiField :label="$t('كود المكان')" :hint="storeHint" :error="storeError" v-slot="f">
           <UiInput :id="f.id" v-model="form.store" icon="store" mono autocomplete="organization" :placeholder="$t('مثال: yasmin-market')" @update:model-value="lookup" :describedby="f.describedby" :invalid="f.invalid" />
         </UiField>
         <UiField :label="$t('اسم المستخدم')" v-slot="f">
@@ -42,7 +42,7 @@ import { t, locale, switchLocale } from '../../i18n';
 const route = useRoute(); const router = useRouter();
 const form = reactive({ store: (route.query.store as string) || localStorage.getItem('ros.store') || '', username: '', password: '' });
 const store = ref<any>(null); const storeError = ref(''); const error = ref(''); const busy = ref(false);
-const storeHint = computed(() => (store.value ? t('متجر «{0}»', [store.value.name]) : t('الكود اللي وصلك من UPLINKO أو من صاحب المحل')));
+const storeHint = computed(() => (store.value ? t('«{0}»', [store.value.name]) : t('الكود اللي وصلك من UPLINKO أو من صاحب المكان')));
 let timer: any;
 function lookup() {
   clearTimeout(timer); storeError.value = '';
@@ -50,7 +50,7 @@ function lookup() {
   if (s.length < 3) { store.value = null; return; }
   timer = setTimeout(async () => {
     try { store.value = await api.get(`/api/v1/public/store/${encodeURIComponent(s)}`); applyTheme({ look: store.value.look, mode: store.value.mode, brand: store.value.brand }, false); }
-    catch (e: any) { store.value = null; if (e.status === 404) storeError.value = t('لا يوجد متجر بهذا الكود'); }
+    catch (e: any) { store.value = null; if (e.status === 404) storeError.value = t('مفيش مكان بالكود ده'); }
   }, 350);
 }
 async function submit() {

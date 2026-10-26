@@ -75,7 +75,7 @@ export async function shopperAuthRoutes(app: FastifyInstance) {
     if (!(await hit(`rl:otp:ip:${req.ip}`, 10, 600))) throw errors.rateLimited();
 
     const conn = await withTenant(t.id, (c) => openConnection(c, t.id));
-    if (!conn) throw errors.state('WhatsApp is not connected', 'المحل ماربطش الواتساب لسه، فمش هينفع تسجّل دخول');
+    if (!conn) throw errors.state('WhatsApp is not connected', 'واتساب {place} مش متربوط لسه، فمش هينفع تسجّل دخول');
     const sent = await providerFor(conn).sendOtp({ to: phone, name: b.name || null, reference: `login:${t.slug}` });
     const id = randomUUID();
     await redis.set(pendingKey(id), JSON.stringify({ requestId: sent.requestId, phone, tenantId: t.id, name: b.name || null }), 'EX', PENDING_SECONDS);
@@ -93,7 +93,7 @@ export async function shopperAuthRoutes(app: FastifyInstance) {
     if (pending.tenantId !== t.id) throw errors.forbidden('Wrong store');
 
     const conn = await withTenant(t.id, (c) => openConnection(c, t.id));
-    if (!conn) throw errors.state('WhatsApp is not connected', 'المحل ماربطش الواتساب');
+    if (!conn) throw errors.state('WhatsApp is not connected', 'واتساب {place} مش متربوط');
     const r = await providerFor(conn).verifyOtp(pending.requestId, b.code);
     if (!r.verified) throw errors.validation('Wrong code', r.attemptsLeft ? `الكود غلط — فاضل ${r.attemptsLeft} محاولة` : 'الكود غلط');
     await redis.del(pendingKey(b.pending_id)).catch(() => undefined);
@@ -104,7 +104,7 @@ export async function shopperAuthRoutes(app: FastifyInstance) {
       const found = await row<any>(c, `SELECT id, name, phone, status, session_version FROM customers WHERE tenant_id=$1 AND phone = ANY($2::text[]) ORDER BY (phone = $3) DESC LIMIT 1`,
         [t.id, phoneCandidates(pending.phone, t.country), pending.phone]);
       if (found) {
-        if (found.status !== 'active') throw errors.state('This account is blocked', 'الحساب ده موقوف — كلّم المحل');
+        if (found.status !== 'active') throw errors.state('This account is blocked', 'الحساب ده موقوف — كلّم {place}');
         await c.query(`UPDATE customers SET last_login_at=now(), name=CASE WHEN $3 <> '' THEN $3 ELSE name END WHERE tenant_id=$1 AND id=$2`, [t.id, found.id, name]);
         // write it back the way whatsapp addresses it, so there is one spelling from now on
         if (found.phone !== pending.phone) {

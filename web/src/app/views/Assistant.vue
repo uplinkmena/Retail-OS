@@ -1,6 +1,6 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('المساعد')" :description="$t('اسأل عن مبيعاتك ومخزونك بالعربي. بيجاوب من أرقام المحل بس، وفي حدود صلاحياتك.')" />
+    <PageHeader :title="$t('المساعد')" :description="$t('اسأل عن مبيعاتك ومخزونك بالعربي. بيجاوب من أرقامك بس، وفي حدود صلاحياتك.')" />
 
     <UiSkeleton v-if="loading" :lines="4" />
     <template v-else-if="d">

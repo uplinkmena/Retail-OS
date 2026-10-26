@@ -101,7 +101,7 @@ const Q_STATUS: Record<string, string> = { new: t('جديد'), in_progress: t('�
 const Q_TONE: Record<string, any> = { new: 'warning', in_progress: 'info', answered: 'success', closed: 'neutral' };
 const KINDS: Record<string, string> = { suggestion: t('اقتراح'), complaint: t('شكوى'), product: t('طلب صنف'), other: t('غير ذلك') };
 const K_TONE: Record<string, any> = { suggestion: 'info', complaint: 'danger', product: 'primary', other: 'neutral' };
-const SUBJECTS: Record<string, string> = { store: t('المحل'), order: t('الطلب'), product: t('المنتج'), delivery: t('التوصيل') };
+const SUBJECTS: Record<string, string> = { store: t('{place}'), order: t('الطلب'), product: t('المنتج'), delivery: t('التوصيل') };
 
 const f = useQueryState({ tab: 'reviews' });
 const tab = computed({ get: () => f.value.tab, set: (v: string) => (f.value.tab = v) });

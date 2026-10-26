@@ -11,7 +11,7 @@
     <UiError v-if="error" :request-id="error?.body?.request_id" @retry="load" />
 
     <section v-if="setupLeft.length || loading" class="panel settle">
-      <div class="panel-head"><h2>{{ $t('جهّز متجرك') }}</h2><span class="caption t-3 num">{{ $t('{0} من {1} خلصت', [setupDone, setup.length]) }}</span></div>
+      <div class="panel-head"><h2>{{ $t('جهّز {your_place}') }}</h2><span class="caption t-3 num">{{ $t('{0} من {1} خلصت', [setupDone, setup.length]) }}</span></div>
       <div class="panel-body flush">
         <UiSkeleton v-if="loading" :lines="4" style="padding:18px" />
         <ol v-else class="setup">
@@ -42,14 +42,14 @@
 
     <div class="grid auto-2">
       <section class="panel">
-        <div class="panel-head"><h2>{{ $t('جاي لمتجرك') }}</h2><router-link to="/modules" class="link-btn sm">{{ $t('خصائص النظام') }}</router-link></div>
+        <div class="panel-head"><h2>{{ $t('جاي لك') }}</h2><router-link to="/modules" class="link-btn sm">{{ $t('خصائص النظام') }}</router-link></div>
         <div class="panel-body">
           <UiSkeleton v-if="loading" :lines="4" />
           <p v-else-if="!data?.upcoming.length" class="sm t-2">{{ $t('كل الخصائص اللي اخترتها شغالة.') }}</p>
           <ol v-else class="road">
             <li v-for="u in data.upcoming" :key="u.milestone"><span class="road-m num">M{{ u.milestone }}</span><span class="sm">{{ u.modules.join('، ') }}</span></li>
           </ol>
-          <p class="caption t-3" style="margin-top:12px">{{ $t('الخصائص دي مفعّلة لمتجرك وهتشتغل تلقائيًا أول ما مرحلتها تنزل، من غير أي إعداد جديد.') }}</p>
+          <p class="caption t-3" style="margin-top:12px">{{ $t('الخصائص دي مفعّلة عندك وهتشتغل تلقائيًا أول ما مرحلتها تنزل، من غير أي إعداد جديد.') }}</p>
         </div>
       </section>
       <section v-if="can('audit.view')" class="panel">
@@ -82,8 +82,8 @@ const setupLeft = computed(() => setup.value.filter((s) => !s.done));
 const greeting = computed(() => { const h = new Date().getHours(); return h < 12 ? t('صباح الخير') : t('مساء الخير'); });
 const SETUP: Record<string, { title: string; text: string; cta: string }> = {
   password: { title: t('كلمة مرور خاصة بيك'), text: t('بدّل كلمة المرور المؤقتة بكلمة تعرفها أنت بس.'), cta: t('تغيير') },
-  logo: { title: t('لوجو المتجر'), text: t('بيظهر في النظام وعلى الإيصالات وتطبيق العميل.'), cta: t('رفع اللوجو') },
-  profile: { title: t('بيانات التواصل'), text: t('رقم المتجر والعنوان، بيظهروا للعميل في الرسائل والإيصال.'), cta: t('إكمال البيانات') },
+  logo: { title: t('لوجو {place}'), text: t('بيظهر في النظام وعلى الإيصالات وتطبيق العميل.'), cta: t('رفع اللوجو') },
+  profile: { title: t('بيانات التواصل'), text: t('الرقم والعنوان، بيظهروا {to_customer} في الرسائل والإيصال.'), cta: t('إكمال البيانات') },
   branch: { title: t('عنوان وتليفون الفرع'), text: t('العميل بيحتاجهم وقت الاستلام من الفرع.'), cta: t('تعديل الفرع') },
   products: { title: t('ضيف أصنافك'), text: t('أول 5 أصناف بصورها وأسعارها، أو استوردهم مرة واحدة من ملف.'), cta: t('إضافة أصناف') },
   staff: { title: t('ضيف فريقك'), text: t('كاشير ومدير بصلاحيات مناسبة لكل واحد.'), cta: t('إضافة موظف') },

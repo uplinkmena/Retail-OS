@@ -19,7 +19,7 @@
       </router-link>
     </header>
 
-    <UiAlert v-if="shop && !shop.accepting" tone="warning" class="sh-closed">{{ $t('المحل مش بيستقبل طلبات دلوقتي.') }}</UiAlert>
+    <UiAlert v-if="shop && !shop.accepting" tone="warning" class="sh-closed">{{ $t('مش بنستقبل طلبات دلوقتي.') }}</UiAlert>
 
     <main class="sh-main"><slot /></main>
 

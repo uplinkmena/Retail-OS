@@ -1,6 +1,6 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('سجل الرسايل')" :description="$t('كل رسالة خرجت من المحل: راحت لمين، وفيها إيه، ووصلت ولا اتأخرت ولا فشلت وليه.')">
+    <PageHeader :title="$t('سجل الرسايل')" :description="$t('كل رسالة خرجت منك: راحت لمين، وفيها إيه، ووصلت ولا اتأخرت ولا فشلت وليه.')">
       <template #actions><UiButton to="/whatsapp" variant="outline" icon="settings">{{ $t('إعدادات الواتساب') }}</UiButton></template>
     </PageHeader>
 

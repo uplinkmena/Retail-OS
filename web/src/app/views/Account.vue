@@ -20,7 +20,7 @@
           <dl class="kv">
             <dt>{{ $t('الاسم') }}</dt><dd>{{ me?.user.name }}</dd>
             <dt>{{ $t('اسم المستخدم') }}</dt><dd class="mono ltr">{{ me?.user.username }}</dd>
-            <dt>{{ $t('المتجر') }}</dt><dd>{{ me?.tenant.name }} <span class="caption t-3 mono ltr">({{ me?.tenant.slug }})</span></dd>
+            <dt>{{ $t('{place}') }}</dt><dd>{{ me?.tenant.name }} <span class="caption t-3 mono ltr">({{ me?.tenant.slug }})</span></dd>
             <dt>{{ $t('الأدوار') }}</dt><dd><span class="row"><UiBadge v-for="r in me?.user.roles" :key="r.id" tone="primary">{{ r.name }}</UiBadge></span></dd>
             <dt>{{ $t('الفروع') }}</dt><dd>{{ me?.user.all_branches ? $t('كل الفروع') : (me?.branches || []).map((b: any) => b.name).join('، ') }}</dd>
           </dl>

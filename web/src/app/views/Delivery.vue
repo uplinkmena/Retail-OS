@@ -1,6 +1,6 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('الطلبات والتوصيل')" :description="$t('بتوصّل فين وبكام، وإمتى المحل بيستقبل طلبات. المناطق دي هي اللي بيختار منها العميل في التطبيق.')">
+    <PageHeader :title="$t('الطلبات والتوصيل')" :description="$t('بتوصّل فين وبكام، وإمتى بتستقبل طلبات. المناطق دي هي اللي بيختار منها {customer} في التطبيق.')">
       <template #actions>
         <UiButton to="/orders" variant="outline" icon="cart">{{ $t('الطلبات') }}</UiButton>
         <UiButton v-if="canManage && hasModule('delivery')" variant="primary" icon="plus" @click="openZone()">{{ $t('منطقة جديدة') }}</UiButton>
@@ -10,7 +10,7 @@
     <section class="panel">
       <div class="panel-head"><h2>{{ $t('استقبال الطلبات') }}</h2></div>
       <div class="panel-body stack lg">
-        <UiSwitch v-model="s.accepting" :label="$t('المحل بيستقبل طلبات دلوقتي')" :hint="$t('لو قفلتها، التطبيق هيقول للعميل إن الطلبات واقفة دلوقتي.')" :disabled="!canManage" />
+        <UiSwitch v-model="s.accepting" :label="$t('استقبال الطلبات شغّال')" :hint="$t('لو قفلتها، التطبيق هيقول للعميل إن الطلبات واقفة دلوقتي.')" :disabled="!canManage" />
         <UiSwitch v-model="s.auto_confirm" :label="$t('أكّد الطلبات تلقائيًا')" :hint="$t('التأكيد بيحجز البضاعة على الطلب. سيبها مقفولة لو بتحب تراجع كل طلب بنفسك.')" :disabled="!canManage" />
         <div class="form-grid">
           <UiField :label="$t('أقل طلب')" :hint="$t('أقل مبلغ بضاعة قبل ما العميل يقدر يكمّل. صفر = مفيش حد.')" v-slot="x">

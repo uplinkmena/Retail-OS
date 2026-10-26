@@ -4,8 +4,8 @@
  */
 export const PERMISSION_GROUPS = [
   { key: 'settings', ar: 'الإعدادات والهوية', en: 'Settings & branding', perms: [
-    ['settings.view', 'عرض إعدادات المتجر', 'View store settings'],
-    ['settings.manage', 'تعديل بيانات المتجر والهوية والضرائب', 'Edit store profile, branding and tax'],
+    ['settings.view', 'عرض الإعدادات', 'View store settings'],
+    ['settings.manage', 'تعديل البيانات والهوية والضرائب', 'Edit store profile, branding and tax'],
     ['modules.manage', 'تفعيل وإيقاف خصائص النظام', 'Turn features on and off'],
   ] },
   { key: 'branches', ar: 'الفروع والمخازن', en: 'Branches & warehouses', perms: [

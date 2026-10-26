@@ -174,7 +174,7 @@
     <!-- working hours: the shop's own day, and anybody whose day differs from it -->
     <UiDrawer :open="hoursOpen" :title="$t('مواعيد العمل')" width="640px" @close="hoursOpen = false">
       <div class="stack lg">
-        <UiAlert tone="info">{{ $t('الأوقات الفاضية بتتحسب من هنا. لو حد ليه مواعيد مختلفة، اختاره وحدد أيامه — غير كده بيمشي على مواعيد المحل.') }}</UiAlert>
+        <UiAlert tone="info">{{ $t('الأوقات الفاضية بتتحسب من هنا. لو حد ليه مواعيد مختلفة، اختاره وحدد أيامه — غير كده بيمشي على مواعيد {place}.') }}</UiAlert>
         <div class="form-grid">
           <UiField v-if="branches.length > 1" :label="$t('الفرع')" v-slot="x"><UiSelect :id="x.id" v-model="hours.branch_id" :options="branchOptions" @update:model-value="loadHours" /></UiField>
           <UiField :label="$t('لمين')" v-slot="x"><UiSelect :id="x.id" v-model="hours.user_id" :options="hoursWho" @update:model-value="loadHours" /></UiField>
@@ -224,7 +224,7 @@ const branchOptions = computed(() => branches.value.map((b: any) => ({ value: b.
 const branchFilter = computed(() => [{ value: '', label: t('كل الفروع') }, ...branchOptions.value]);
 const staffOptions = computed(() => [{ value: '', label: t('أي حد') }, ...staffList.value.map((s: any) => ({ value: s.id, label: s.name }))]);
 const staffFilter = computed(() => [{ value: '', label: t('كل الفريق') }, ...staffList.value.map((s: any) => ({ value: s.id, label: s.name }))]);
-const hoursWho = computed(() => [{ value: '', label: t('مواعيد المحل') }, ...staffList.value.map((s: any) => ({ value: s.id, label: s.name }))]);
+const hoursWho = computed(() => [{ value: '', label: t('مواعيد {place}') }, ...staffList.value.map((s: any) => ({ value: s.id, label: s.name }))]);
 const statusFilter = computed(() => [{ value: '', label: t('كل الحالات') }, ...Object.entries(APPT_STATUS).map(([value, label]) => ({ value, label }))]);
 const methodOptions = computed(() => [{ value: 'cash', label: t('كاش') }, { value: 'card', label: t('كارت') }, { value: 'wallet', label: t('محفظة') }, { value: 'transfer', label: t('تحويل') }, { value: 'credit', label: t('على الحساب') }]);
 const packageOptions = computed(() => [{ value: '', label: t('من غير باقة') }, ...packages.value.map((m: any) => ({ value: m.id, label: `${m.name} · ${m.kind === 'sessions' ? t('{0} جلسة', [m.sessions_left]) : fmtMoney(m.credit_left, currency.value)}` }))]);

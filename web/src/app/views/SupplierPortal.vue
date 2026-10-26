@@ -13,7 +13,7 @@
           <UiBadge :tone="PO_TONE[data.order.status] || 'neutral'" dot>{{ data.status_ar }}</UiBadge>
         </header>
 
-        <UiAlert v-if="done" tone="success" :title="$t('وصلنا ردك')">{{ $t('المحل هيشوف رده دلوقتي. مش محتاج تعمل حاجة تانية.') }}</UiAlert>
+        <UiAlert v-if="done" tone="success" :title="$t('وصلنا ردك')">{{ $t('ردك وصل. مش محتاج تعمل حاجة تانية.') }}</UiAlert>
         <p v-else-if="!data.can_answer" class="caption t-3">{{ $t('الطلب ده اترد عليه خلاص. ده اللي اتفقنا عليه:') }}</p>
         <p v-else class="sm">{{ $t('مرحبًا {0} — ده طلب شراء من {1}. راجع الكميات وأكّد أو عدّل.', [data.order.supplier_name || '', data.store.name]) }}</p>
 
@@ -65,7 +65,7 @@
           <UiField :label="$t('اسمك')" v-slot="x"><UiInput :id="x.id" v-model="answer.by" :placeholder="$t('محمود')" /></UiField>
           <UiField :label="$t('تحب تقول حاجة؟')" v-slot="x"><UiTextarea :id="x.id" v-model="answer.note" :rows="2" :placeholder="$t('هيوصل بكرة الصبح')" /></UiField>
           <UiButton variant="primary" block :loading="busy" @click="submit">{{ $t('ابعت الرد') }}</UiButton>
-          <p class="caption t-3 center">{{ $t('اللينك ده مخصوص للطلب ده بس، ومش بيوري أي حاجة تانية عن المحل.') }}</p>
+          <p class="caption t-3 center">{{ $t('اللينك ده مخصوص للطلب ده بس، ومش بيوري أي حاجة تانية.') }}</p>
         </template>
         <p v-else-if="data.order.supplier_note" class="po-note">{{ data.order.supplier_note }}</p>
         <p v-if="data.store.phone" class="caption t-3 center">{{ $t('لأي استفسار: {0}', [data.store.phone]) }}</p>

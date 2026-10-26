@@ -29,7 +29,7 @@ const TIME = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'HH:MM');
 
 /** A skip is not a failure, but the person who pressed send has to know why nothing happened. */
 const SKIP_AR: Record<SkipReason, string> = {
-  module_off: 'خاصية الواتساب مش مفعّلة للمتجر',
+  module_off: 'خاصية الواتساب مش مفعّلة',
   not_connected: 'مفيش رقم واتساب متربوط — اربط الرقم الأول',
   template_off: 'القالب ده مقفول — شغّله من صفحة القوالب',
   no_template: 'القالب ده مش موجود',

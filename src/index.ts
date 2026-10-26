@@ -9,6 +9,7 @@ import { ZodError } from 'zod';
 import { config, VERSION } from './config';
 import { migrate, pool } from './platform/db';
 import { redis } from './platform/redis';
+import { fillWords } from './catalog/words';
 import { ApiError } from './platform/errors';
 import { staffGuard, tid } from './platform/auth';
 import { authPublicRoutes, meRoutes, publicRoutes } from './modules/auth/routes';
@@ -103,7 +104,11 @@ async function main() {
 
   app.setErrorHandler((err: any, req, reply) => {
     const rid = req.id;
-    if (err instanceof ApiError) return reply.code(err.status).send({ error: err.code, message: err.message, message_ar: err.messageAr, details: err.details, request_id: rid });
+    if (err instanceof ApiError) {
+      // a refusal speaks the business's words: «كلّم الحضانة», not «كلّم المحل»
+      const tpl = (req as any).tenant?.template ?? (req as any).shop?.business_template ?? null;
+      return reply.code(err.status).send({ error: err.code, message: fillWords(err.message, tpl, 'en'), message_ar: fillWords(err.messageAr, tpl, 'ar'), details: err.details, request_id: rid });
+    }
     if (err instanceof ZodError) return reply.code(400).send({ error: 'validation_error', message: err.issues.map((i) => `${i.path.join('.')}: ${i.message}`).join('; '), message_ar: 'بيانات الطلب غير صحيحة', details: err.issues, request_id: rid });
     if (err.validation) return reply.code(400).send({ error: 'validation_error', message: err.message, request_id: rid });
     if (err.code === 'FST_ERR_CTP_BODY_TOO_LARGE') return reply.code(413).send({ error: 'too_large', message: 'Request body is too large', message_ar: 'الملف أو الطلب أكبر من المسموح', request_id: rid });

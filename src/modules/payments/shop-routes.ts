@@ -18,7 +18,7 @@ export async function shopPaymentRoutes(app: FastifyInstance) {
     const t = shop(req);
     if (!t.modules.has('online_payments')) throw errors.moduleOff('online_payments');
     const ps = paymentSettings(t.settings);
-    if (!ps.enabled) throw errors.state('Online payment is off', 'الدفع الإلكتروني مقفول في المحل ده');
+    if (!ps.enabled) throw errors.state('Online payment is off', 'الدفع الإلكتروني مقفول هنا');
     return ps;
   };
 

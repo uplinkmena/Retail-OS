@@ -7,11 +7,11 @@ export const errors = {
   unauthorized: (m = 'Authentication required') => new ApiError(401, 'unauthorized', m, 'يلزم تسجيل الدخول'),
   badLogin: () => new ApiError(401, 'bad_credentials', 'Wrong store, username or password', 'بيانات الدخول غير صحيحة'),
   locked: (minutes: number) => new ApiError(429, 'locked', `Too many failed attempts. Try again in ${minutes} minutes.`, `محاولات خاطئة كثيرة. حاول بعد ${minutes} دقيقة.`),
-  storeInactive: () => new ApiError(403, 'store_inactive', 'This store is suspended', 'هذا المتجر موقوف حاليًا. تواصل مع UPLINKO.'),
+  storeInactive: () => new ApiError(403, 'store_inactive', 'This store is suspended', 'الحساب ده موقوف حاليًا. تواصل مع UPLINKO.'),
   forbidden: (m = 'Not allowed', perm?: string) => new ApiError(403, 'forbidden', perm ? `${m} (requires ${perm})` : m, 'ليس لديك صلاحية لهذا الإجراء'),
   /** A refusal with its own words in both languages (forbidden() is for a missing permission). */
   denied: (m: string, ar: string) => new ApiError(403, 'forbidden', m, ar),
-  moduleOff: (mod: string) => new ApiError(403, 'module_disabled', `Module ${mod} is not enabled for this store`, 'هذه الخاصية غير مفعّلة لمتجرك'),
+  moduleOff: (mod: string) => new ApiError(403, 'module_disabled', `Module ${mod} is not enabled for this store`, 'الخاصية دي مش مفعّلة عندك'),
   notFound: (what = 'Resource') => new ApiError(404, 'not_found', `${what} not found`, 'غير موجود'),
   conflict: (m: string, ar = 'تعارض في البيانات') => new ApiError(409, 'conflict', m, ar),
   validation: (m: string, ar = 'بيانات غير صحيحة') => new ApiError(400, 'validation_error', m, ar),

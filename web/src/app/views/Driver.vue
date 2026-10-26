@@ -1,6 +1,6 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('رحلاتي')" :description="$t('الطلبات المسندة لك، العنوان بخط واضح، والفلوس اللي معاك للمحل.')">
+    <PageHeader :title="$t('رحلاتي')" :description="$t('الطلبات المسندة لك، العنوان بخط واضح، والفلوس اللي معاك {to_place}.')">
       <template #actions>
         <UiButton icon="refresh" :loading="loading" @click="load">{{ $t('تحديث') }}</UiButton>
       </template>
@@ -103,7 +103,7 @@ import { api, errText } from '../../api';
 import { me } from '../session';
 import { t } from '../../i18n';
 
-const CASH_KINDS: Record<string, string> = { collected: t('استلمت من عميل'), handed_over: t('وريّدت للمحل'), adjustment: t('تسوية') };
+const CASH_KINDS: Record<string, string> = { collected: t('استلمت من عميل'), handed_over: t('وريّدت {to_place}'), adjustment: t('تسوية') };
 
 const items = ref<any[]>([]); const entries = ref<any[]>([]); const registers = ref<any[]>([]);
 const cash = ref(0); const today = ref({ delivered: 0, value: 0 });

@@ -127,7 +127,7 @@ export const PROVIDER_AR: Record<string, string> = {
   timeout: 'UPLINKO WA ماردّش في الوقت المحدد — بيحاول تاني لوحده.',
   network: 'مقدرناش نوصل لـUPLINKO WA — بيحاول تاني لوحده.',
   send_failed: 'واتساب رفض الرسالة.',
-  not_connected: 'مفيش رقم واتساب متربوط للمتجر.',
+  not_connected: 'مفيش رقم واتساب متربوط.',
 };
 
 /* ------------------------------------------------------------------ templates */

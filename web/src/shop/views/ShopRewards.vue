@@ -12,7 +12,7 @@
 
       <UiAlert v-if="loy?.enabled" tone="info">
         {{ loy.points >= loy.min_redeem
-          ? $t('تقدر تستبدلها من المحل: قول للكاشير إنك عايز تستخدم نقطك.')
+          ? $t('تقدر تستبدلها عندنا: قول للكاشير إنك عايز تستخدم نقطك.')
           : $t('أقل استبدال {0} نقطة. لسه قدامك {1}.', [loy.min_redeem, fmtNum(Math.max(0, loy.min_redeem - loy.points))]) }}
       </UiAlert>
 
@@ -67,7 +67,7 @@
         </div>
       </section>
 
-      <UiEmpty v-if="!loy?.enabled && !coupons.length && !ref_?.enabled" icon="gift" :title="$t('مفيش مكافآت لسه')" :text="$t('المحل ده لسه ماشغّلش برنامج النقط.')" />
+      <UiEmpty v-if="!loy?.enabled && !coupons.length && !ref_?.enabled" icon="gift" :title="$t('مفيش مكافآت لسه')" :text="$t('برنامج النقط لسه مش شغّال هنا.')" />
     </template>
   </div>
 </template>
@@ -90,7 +90,7 @@ const friendCode = ref(''); const usedCode = ref(false);
 const currency = computed(() => shop.value?.currency || 'EGP');
 
 const KINDS: Record<string, string> = {
-  earn: t('كسب من فاتورة'), redeem: t('استبدال'), reward: t('هدية من المحل'), referral: t('دعوة صاحب'),
+  earn: t('كسب من فاتورة'), redeem: t('استبدال'), reward: t('هدية من {place}'), referral: t('دعوة صاحب'),
   expire: t('انتهت صلاحيتها'), adjust: t('تسوية'), reverse: t('رجوع بعد مرتجع'),
 };
 

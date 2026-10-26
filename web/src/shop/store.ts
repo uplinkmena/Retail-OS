@@ -1,6 +1,7 @@
 import { computed, reactive, ref } from 'vue';
 import { api } from '../api';
 import { applyTheme } from '../theme';
+import { setWords } from '../i18n';
 
 /**
  * The customer's side of one shop, held in the browser.
@@ -51,6 +52,7 @@ export async function loadShop(s: string) {
   slug.value = s;
   loadCart();
   shop.value = await api.get(`/api/v1/shop/${encodeURIComponent(s)}`);
+  setWords(shop.value.words);
   const b = shop.value.branding || {};
   applyTheme({ look: b.look, brand: b.brand, mode: b.mode }, false);
   document.title = shop.value.name;

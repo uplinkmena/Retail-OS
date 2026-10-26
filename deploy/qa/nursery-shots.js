@@ -240,6 +240,7 @@ async function seed() {
   await shot(st, '/children', 390, '13_enrol_form', async (p) => { await clickText(p, 'button', 'تسجيل طفل'); }, false);
   await shot(st, '/children', 1440, '32_app_invite_all', async (p) => { await clickText(p, 'button', 'تطبيق أولياء الأمور'); });
   await shot(st, `/children/${s.K[0].id}?tab=people`, 1440, '33_app_invite_one', async (p) => { await clickText(p, 'button', 'ابعت لينك التطبيق'); });
+  await shot(st, '/settings', 1440, '35_settings', null, false);
   await shot(st, '/nursery-fees', 1440, '14_fees');
   await shot(st, '/nursery-fees', 1440, '15_fees_collect', async (p) => { await clickText(p, '.ui-table button', 'تحصيل'); });
   await shot(st, '/nursery-setup?tab=rooms', 1440, '16_setup_rooms');
@@ -267,6 +268,7 @@ async function seed() {
   await shot(pub, passLink, 390, '23_pickup_pass');
   await shot(pub, `/s/${SLUG}`, 390, '24_app_visitor');
   await shot(pub, `/s/${SLUG}/join`, 390, '25_app_join');
+  await shot(pub, `/s/${SLUG}/login`, 390, '34_app_login');
   await pub.close();
   const fam = await browser.createBrowserContext();
   const token = jwt({ k: 'c', sub: s.mother.customer_id, tid: s.tenant.id, sv: 1, iat: Math.floor(Date.now() / 1000), exp: Math.floor(Date.now() / 1000) + 3600 });

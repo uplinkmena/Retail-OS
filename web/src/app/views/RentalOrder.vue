@@ -175,7 +175,7 @@
           <UiField :label="$t('هترجّع للعميل كام؟')" :hint="$t('اتدفع {0} — اللي مش هيرجع بيتسجل إيراد بفاتورة', [fmtMoney(o.paid, cur)])" v-slot="x"><UiInput :id="x.id" v-model="cn.refund" type="number" dir="ltr" /></UiField>
           <UiField v-if="Number(cn.refund) > 0" :label="$t('هيرجع إزاي')" v-slot="x"><UiSelect :id="x.id" v-model="cn.method" :options="METHODS()" /></UiField>
           <UiField v-if="kept > 0 && registers.length > 1" :label="$t('الخزنة')" v-slot="x"><UiSelect :id="x.id" v-model="cn.register_id" :options="registers.map((r: any) => ({ value: r.id, label: r.name }))" /></UiField>
-          <div class="row between sm"><span class="t-2">{{ $t('المحل هيحتفظ بـ') }}</span><strong class="num">{{ fmtMoney(kept, cur) }}</strong></div>
+          <div class="row between sm"><span class="t-2">{{ $t('هتحتفظ بـ') }}</span><strong class="num">{{ fmtMoney(kept, cur) }}</strong></div>
         </template>
       </div>
       <template #footer>

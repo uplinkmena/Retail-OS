@@ -39,7 +39,7 @@ export async function checkCoupon(
   if (!cp) throw errors.notFound('Coupon');
   if (cp.status !== 'active') throw errors.state('This coupon is not active', `الكوبون «${cp.code}» موقوف`);
   if (!cp.channels.includes(ctx.channel)) {
-    throw errors.state('Not usable here', ctx.channel === 'pos' ? 'الكوبون ده للطلب أونلاين بس' : 'الكوبون ده للشراء من المحل بس');
+    throw errors.state('Not usable here', ctx.channel === 'pos' ? 'الكوبون ده للطلب أونلاين بس' : 'الكوبون ده للشراء من {place} بس');
   }
   if (cp.branch_id && ctx.branchId && cp.branch_id !== ctx.branchId) throw errors.state('Wrong branch', 'الكوبون ده مش للفرع ده');
   if (cp.customer_id && cp.customer_id !== ctx.customerId) throw errors.state('This coupon belongs to someone else', 'الكوبون ده مخصوص لعميل تاني');

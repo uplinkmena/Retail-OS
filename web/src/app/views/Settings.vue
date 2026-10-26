@@ -1,6 +1,6 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('الإعدادات والهوية')" :description="$t('بيانات متجرك وشكله ولونه، واللي بيظهر للعميل في الإيصال والرسائل والتطبيق.')" />
+    <PageHeader :title="$t('الإعدادات والهوية')" :description="$t('البيانات والشكل واللون، واللي بيظهر {to_customer} في الإيصال والرسائل والتطبيق.')" />
     <UiTabs v-model="tab" :tabs="tabs" />
     <UiError v-if="error" @retry="load" />
     <UiSkeleton v-else-if="loading" :lines="8" />
@@ -18,7 +18,7 @@
             </button>
           </div>
           <div class="form-grid">
-            <UiField :label="$t('لون المتجر')" :hint="$t('بيظهر في الأزرار والكاشير وتطبيق العميل')" v-slot="x">
+            <UiField :label="$t('اللون')" :hint="$t('بيظهر في الأزرار والكاشير وتطبيق العميل')" v-slot="x">
               <div class="hstack"><input :id="x.id" type="color" v-model="br.brand" class="color-in" @input="preview" /><UiInput v-model="br.brand" mono style="max-width:130px" @update:model-value="preview" /></div>
             </UiField>
             <UiField :label="$t('الوضع الافتراضي للموظفين')" v-slot="x"><UiSelect :id="x.id" v-model="br.mode" :options="[{ value: 'light', label: $t('فاتح') }, { value: 'dark', label: $t('داكن') }, { value: 'auto', label: $t('حسب الجهاز') }]" @update:model-value="preview" /></UiField>
@@ -29,7 +29,7 @@
       <section class="panel">
         <div class="panel-head"><h2>{{ $t('اللوجو') }}</h2></div>
         <div class="panel-body logo-row">
-          <div class="logo-box"><img v-if="s.branding.logo_url" :src="s.branding.logo_url" :alt="$t('لوجو المتجر')" /><span v-else class="caption t-3">{{ $t('مفيش لوجو') }}</span></div>
+          <div class="logo-box"><img v-if="s.branding.logo_url" :src="s.branding.logo_url" :alt="$t('لوجو {place}')" /><span v-else class="caption t-3">{{ $t('مفيش لوجو') }}</span></div>
           <div class="stack sm-gap">
             <p class="sm t-2">{{ $t('PNG أو JPG أو WebP لحد 8 ميجا. بنحوّله تلقائيًا لنسخ خفيفة للشاشة والإيصال.') }}</p>
             <div class="row">
@@ -42,7 +42,7 @@
       <section class="panel">
         <div class="panel-head"><h2>{{ $t('الإيصال') }}</h2></div>
         <div class="panel-body form-grid">
-          <UiField :label="$t('سطر أعلى الإيصال')" :hint="$t('مثال: رقم السجل التجاري أو شعار المحل')" v-slot="x"><UiInput :id="x.id" v-model="br.receipt_header" /></UiField>
+          <UiField :label="$t('سطر أعلى الإيصال')" :hint="$t('مثال: رقم السجل التجاري أو الشعار')" v-slot="x"><UiInput :id="x.id" v-model="br.receipt_header" /></UiField>
           <UiField :label="$t('سطر أسفل الإيصال')" v-slot="x"><UiInput :id="x.id" v-model="br.receipt_footer" /></UiField>
         </div>
       </section>
@@ -51,14 +51,14 @@
 
     <!-- profile -->
     <section v-else-if="tab === 'profile'" class="panel settle">
-      <div class="panel-head"><h2>{{ $t('بيانات المتجر') }}</h2><span class="caption t-3 mono ltr">{{ s.code }} · {{ s.slug }}</span></div>
+      <div class="panel-head"><h2>{{ $t('بيانات {place}') }}</h2><span class="caption t-3 mono ltr">{{ s.code }} · {{ s.slug }}</span></div>
       <form class="panel-body stack" @submit.prevent="saveProfile">
         <div class="form-grid">
-          <UiField :label="$t('اسم المتجر')" required v-slot="x"><UiInput :id="x.id" v-model="pf.name" /></UiField>
+          <UiField :label="$t('اسم {place}')" required v-slot="x"><UiInput :id="x.id" v-model="pf.name" /></UiField>
           <UiField :label="$t('الاسم القانوني')" v-slot="x"><UiInput :id="x.id" v-model="pf.legal_name" /></UiField>
           <UiField :label="$t('رقم التسجيل الضريبي')" v-slot="x"><UiInput :id="x.id" v-model="pf.tax_number" mono /></UiField>
           <UiField :label="$t('السجل التجاري')" v-slot="x"><UiInput :id="x.id" v-model="pf.commercial_register" mono /></UiField>
-          <UiField :label="$t('تليفون المتجر')" v-slot="x"><UiInput :id="x.id" v-model="pf.phone" mono inputmode="tel" /></UiField>
+          <UiField :label="$t('تليفون {place}')" v-slot="x"><UiInput :id="x.id" v-model="pf.phone" mono inputmode="tel" /></UiField>
           <UiField :label="$t('البريد الإلكتروني')" v-slot="x"><UiInput :id="x.id" v-model="pf.email" mono type="email" /></UiField>
           <UiField :label="$t('الموقع الإلكتروني')" v-slot="x"><UiInput :id="x.id" v-model="pf.website" mono /></UiField>
           <UiField :label="$t('المدينة')" v-slot="x"><UiInput :id="x.id" v-model="pf.city" /></UiField>
@@ -89,7 +89,7 @@
         <section class="panel">
           <div class="panel-head"><h2>{{ $t('كتالوج UPLINKO المشترك') }}</h2></div>
           <div class="panel-body stack">
-            <UiSwitch v-model="cf.share_global" :label="$t('شارك واستفيد من صور المنتجات')" :hint="$t('لما ترفع صورة لصنف عليه باركود حقيقي، اسمه وصورته بيتبعتوا لـ UPLINKO للمراجعة، ولما يتقبلوا بيوصلوا لكل المحلات. وبالعكس، أي صنف عندك من غير صورة بياخد صورته من الكتالوج. الأسعار والمخزون وبيانات محلك عمرها ما بتتشارك.')" />
+            <UiSwitch v-model="cf.share_global" :label="$t('شارك واستفيد من صور المنتجات')" :hint="$t('لما ترفع صورة لصنف عليه باركود حقيقي، اسمه وصورته بيتبعتوا لـ UPLINKO للمراجعة، ولما يتقبلوا بيوصلوا لكل المحلات. وبالعكس، أي صنف عندك من غير صورة بياخد صورته من الكتالوج. الأسعار والمخزون وبيانات {your_place} عمرها ما بتتشارك.')" />
           </div>
         </section>
         <section v-if="hasModule('weights')" class="panel">
@@ -161,8 +161,8 @@
         <section class="panel">
           <div class="panel-head"><h2>{{ $t('شكل شاشة الكاشير') }}</h2></div>
           <div class="panel-body stack">
-            <UiField :label="$t('الشكل')" :hint="$t('«حسب شكل المتجر» بيختار: الوردية = مسح وكيبورد، الرف = شبكة صور، السوق = لمس. وكل نقطة بيع تقدر تخالف ده من صفحة الفروع.')" v-slot="x">
-              <UiSelect :id="x.id" v-model="posf.layout" :options="[{ value: 'auto', label: $t('حسب شكل المتجر') }, { value: 'scan', label: $t('مسح وكيبورد') }, { value: 'grid', label: $t('شبكة صور') }, { value: 'touch', label: $t('لمس') }]" />
+            <UiField :label="$t('الشكل')" :hint="$t('«حسب الشكل العام» بيختار: الوردية = مسح وكيبورد، الرف = شبكة صور، السوق = لمس. وكل نقطة بيع تقدر تخالف ده من صفحة الفروع.')" v-slot="x">
+              <UiSelect :id="x.id" v-model="posf.layout" :options="[{ value: 'auto', label: $t('حسب الشكل العام') }, { value: 'scan', label: $t('مسح وكيبورد') }, { value: 'grid', label: $t('شبكة صور') }, { value: 'touch', label: $t('لمس') }]" />
             </UiField>
             <UiField :label="$t('سطر تحت الإيصال')" :hint="$t('بيتطبع في آخر كل إيصال. مثال: «الاستبدال خلال ١٤ يوم بالفاتورة».')" v-slot="x"><UiInput :id="x.id" v-model="posf.receipt_footer" /></UiField>
           </div>
@@ -203,7 +203,7 @@
                 <UiInput :id="x.id" v-model.number="sv.horizon_days" type="number" min="1" max="365" />
               </UiField>
             </div>
-            <UiSwitch v-model="sv.online_booking" :label="$t('العميل يحجز بنفسه من المتجر')" :hint="$t('لو مقفول، الحجز من جوه المحل بس.')" />
+            <UiSwitch v-model="sv.online_booking" :label="$t('{customer} يحجز بنفسه من التطبيق')" :hint="$t('لو مقفول، الحجز من عندك بس.')" />
             <UiField :label="$t('العربون % من قيمة الحجز')" :hint="$t('صفر = مفيش عربون. العربون بيدخل الدرج يوم الحجز وبيتخصم من الفاتورة يوم الخدمة.')" v-slot="x">
               <UiInput :id="x.id" v-model.number="sv.deposit_pct" type="number" min="0" max="100" />
             </UiField>
@@ -226,10 +226,10 @@
             <UiButton v-if="can('user.manage')" size="sm" icon="plus" @click="openOff">{{ $t('إجازة') }}</UiButton>
           </div>
           <div class="panel-body flush">
-            <UiEmpty v-if="!timeOff.length" icon="calendar" :title="$t('مفيش إجازات مسجّلة')" :text="$t('الإجازة بتشيل الأوقات من الحجز، للمحل كله أو لواحد بعينه.')" />
+            <UiEmpty v-if="!timeOff.length" icon="calendar" :title="$t('مفيش إجازات مسجّلة')" :text="$t('الإجازة بتشيل الأوقات من الحجز، للكل أو لواحد بعينه.')" />
             <div v-for="o in timeOff" :key="o.id" class="p-row">
               <span class="stack grow" style="gap:0">
-                <strong class="sm">{{ o.user_name || $t('المحل كله') }}<span v-if="o.branch_name" class="t-3"> — {{ o.branch_name }}</span></strong>
+                <strong class="sm">{{ o.user_name || $t('الكل') }}<span v-if="o.branch_name" class="t-3"> — {{ o.branch_name }}</span></strong>
                 <span class="caption t-3">{{ fmtDate(o.starts_at, true) }} → {{ fmtDate(o.ends_at, true) }}<template v-if="o.reason"> · {{ o.reason }}</template></span>
               </span>
               <UiButton v-if="can('user.manage')" size="sm" variant="ghost" icon="trash" :aria-label="$t('حذف')" @click="dropOff(o)" />
@@ -241,7 +241,7 @@
 
       <UiModal :open="offOpen" :title="$t('إجازة أو غياب')" @close="offOpen = false">
         <div class="stack">
-          <UiField :label="$t('مين')" v-slot="x"><UiSelect :id="x.id" v-model="off.user_id" :options="[{ value: '', label: $t('المحل كله') }, ...svStaff.map((u) => ({ value: u.id, label: u.name }))]" /></UiField>
+          <UiField :label="$t('مين')" v-slot="x"><UiSelect :id="x.id" v-model="off.user_id" :options="[{ value: '', label: $t('الكل') }, ...svStaff.map((u) => ({ value: u.id, label: u.name }))]" /></UiField>
           <div class="form-grid">
             <UiField :label="$t('من')" required v-slot="x"><UiInput :id="x.id" v-model="off.from" type="datetime-local" /></UiField>
             <UiField :label="$t('لحد')" required v-slot="x"><UiInput :id="x.id" v-model="off.to" type="datetime-local" /></UiField>
@@ -281,7 +281,7 @@ import { applyTheme, LOOK_DEFAULTS, theme } from '../../theme';
 import { t, L, locale } from '../../i18n';
 
 const route = useRoute(); const router = useRouter();
-const tabs = computed(() => [{ key: 'branding', label: t('الشكل والهوية') }, { key: 'profile', label: t('بيانات المتجر') }, { key: 'localization', label: t('العملة واللغة') }, { key: 'tax', label: t('الضريبة') }, { key: 'catalog', label: t('الكتالوج والباركود') }, ...(hasModule('inventory') ? [{ key: 'inventory', label: t('المخزون') }] : []), ...(hasModule('pos') ? [{ key: 'pos', label: t('الكاشير') }] : []), ...(hasModule('appointments') ? [{ key: 'services', label: t('الخدمات والمواعيد') }] : [])]);
+const tabs = computed(() => [{ key: 'branding', label: t('الشكل والهوية') }, { key: 'profile', label: t('بيانات {place}') }, { key: 'localization', label: t('العملة واللغة') }, { key: 'tax', label: t('الضريبة') }, { key: 'catalog', label: t('الكتالوج والباركود') }, ...(hasModule('inventory') ? [{ key: 'inventory', label: t('المخزون') }] : []), ...(hasModule('pos') ? [{ key: 'pos', label: t('الكاشير') }] : []), ...(hasModule('appointments') ? [{ key: 'services', label: t('الخدمات والمواعيد') }] : [])]);
 const tab = ref((route.params.section as string) || 'branding');
 watch(tab, (v) => router.replace(`/settings/${v}`));
 const s = ref<any>(null); const loading = ref(true); const error = ref<any>(null); const busy = ref(false); const uploading = ref(false);

@@ -36,7 +36,7 @@
               <button v-for="tpl in TEMPLATES" :key="tpl.key" type="button" role="radio" :aria-checked="opts.template === tpl.key" class="pick" :class="{ on: opts.template === tpl.key }" @click="opts.template = tpl.key"><strong class="sm">{{ tpl.name }}</strong><span class="caption t-3">{{ tpl.desc }}</span></button>
             </div>
             <UiSwitch v-model="opts.price" :label="$t('إظهار السعر')" />
-            <UiSwitch v-model="opts.store" :label="$t('إظهار اسم المتجر')" />
+            <UiSwitch v-model="opts.store" :label="$t('إظهار الاسم')" />
           </div>
         </section>
         <section class="panel">

@@ -1,6 +1,6 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('طلب بالتليفون')" :description="$t('العميل بيكلّم المحل، وإنت بتسجّل. نفس الأسعار ونفس الرسوم اللي في التطبيق بالظبط.')">
+    <PageHeader :title="$t('طلب بالتليفون')" :description="$t('العميل بيكلّمك، وإنت بتسجّل. نفس الأسعار ونفس الرسوم اللي في التطبيق بالظبط.')">
       <template #actions><UiButton to="/orders" variant="ghost">{{ $t('رجوع للطلبات') }}</UiButton></template>
     </PageHeader>
 

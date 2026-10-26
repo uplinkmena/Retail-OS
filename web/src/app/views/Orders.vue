@@ -113,7 +113,7 @@
         <section v-if="can('order.manage')" class="panel">
           <div class="panel-head"><h2>{{ $t('ملاحظة داخلية') }}</h2></div>
           <div class="panel-body stack sm">
-            <UiTextarea v-model="staffNote" :rows="2" :placeholder="$t('اللي بينكم في المحل — العميل مش بيشوفه.')" />
+            <UiTextarea v-model="staffNote" :rows="2" :placeholder="$t('اللي بينكم جوه — {customer} مش بيشوفه.')" />
             <UiButton class="self-start" size="sm" :loading="busy === 'note'" @click="saveNote">{{ $t('حفظ الملاحظة') }}</UiButton>
           </div>
         </section>

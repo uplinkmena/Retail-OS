@@ -1,6 +1,6 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('الواتساب')" :description="$t('رقم المحل بيبعت الإيصالات والتنبيهات بنفسه. إنت بتكتب نص كل رسالة، والنظام بيبعتها في وقتها ويقولك وصلت ولا لأ.')">
+    <PageHeader :title="$t('الواتساب')" :description="$t('رقم واتساب {place} بيبعت الإيصالات والتنبيهات بنفسه. إنت بتكتب نص كل رسالة، والنظام بيبعتها في وقتها ويقولك وصلت ولا لأ.')">
       <template #status>
         <UiBadge v-if="conn" :tone="conn.status === 'connected' ? 'success' : conn.status === 'error' ? 'danger' : 'neutral'" dot>{{ CONN_STATUS[conn.status] || conn.status }}</UiBadge>
         <UiBadge v-if="conn?.sandbox" tone="warning">{{ $t('وضع تجريبي') }}</UiBadge>
@@ -26,18 +26,18 @@
 
       <!-- not linked yet -->
       <section v-if="!conn" class="panel">
-        <div class="panel-head"><h2>{{ $t('اربط رقم المحل') }}</h2></div>
+        <div class="panel-head"><h2>{{ $t('اربط رقم الواتساب') }}</h2></div>
         <div class="panel-body stack lg">
           <ol class="wa-steps">
-            <li><strong>{{ $t('في UPLINKO WA') }}</strong> {{ $t('اعمل قناة جديدة وامسح الـQR برقم واتساب المحل نفسه.') }}</li>
-            <li><strong>{{ $t('في UPLINKO WA') }}</strong> {{ $t('اعمل عميل للمتجر ده، اربطه بالقناة، وطلّع منه مفتاح API.') }}</li>
+            <li><strong>{{ $t('في UPLINKO WA') }}</strong> {{ $t('اعمل قناة جديدة وامسح الـQR برقم واتساب {place} نفسه.') }}</li>
+            <li><strong>{{ $t('في UPLINKO WA') }}</strong> {{ $t('اعمل عميل لحسابك ده، اربطه بالقناة، وطلّع منه مفتاح API.') }}</li>
             <li><strong>{{ $t('هنا') }}</strong> {{ $t('الصق المفتاح. هنتأكد منه فورًا قبل ما نحفظه.') }}</li>
           </ol>
           <div class="form-grid">
             <UiField :label="$t('مفتاح UPLINKO WA')" :hint="$t('بيبدأ بـ sk_live_ أو sk_test_. بيتخزن مشفّر ومش بيتعرض تاني.')" required v-slot="x">
               <UiInput :id="x.id" v-model="form.api_key" mono type="password" placeholder="sk_live_…" autocomplete="off" />
             </UiField>
-            <UiField :label="$t('رقم الواتساب بتاع المحل')" :hint="$t('للعرض على الإيصال وصفحة الاتصال — الإرسال بيتم من القناة المربوطة.')" v-slot="x">
+            <UiField :label="$t('رقم واتساب {place}')" :hint="$t('للعرض على الإيصال وصفحة الاتصال — الإرسال بيتم من القناة المربوطة.')" v-slot="x">
               <UiInput :id="x.id" v-model="form.sender_phone" mono inputmode="tel" placeholder="01012345678" />
             </UiField>
             <UiField :label="$t('عنوان UPLINKO WA')" :hint="$t('سيبه فاضي لو على نفس السيرفر.')" v-slot="x">
@@ -51,7 +51,7 @@
       <!-- linked -->
       <template v-else>
         <div class="grid auto-4">
-          <UiStat :label="$t('رقم المحل المربوط')" :value="conn.sender_phone || '—'" :hint="[conn.account_name, conn.api_key_hint].filter(Boolean).join(' · ')" />
+          <UiStat :label="$t('رقم الواتساب المربوط')" :value="conn.sender_phone || '—'" :hint="[conn.account_name, conn.api_key_hint].filter(Boolean).join(' · ')" />
           <UiStat :label="$t('مستنية الإرسال')" :value="fmtNum(counts.pending)" :tone="counts.pending ? 'warning' : 'neutral'" to="/whatsapp/messages?status=queued" />
           <UiStat :label="$t('اتبعتت آخر ٣٠ يوم')" :value="fmtNum(counts.sent_30d)" tone="success" to="/whatsapp/messages" />
           <UiStat :label="$t('ماوصلتش')" :value="fmtNum(counts.failed_30d)" :tone="counts.failed_30d ? 'danger' : 'neutral'" to="/whatsapp/messages?status=failed" />
@@ -102,7 +102,7 @@
             </div>
 
             <div class="stack sm">
-              <strong class="sm">{{ $t('تنبيهات صاحب المحل') }}</strong>
+              <strong class="sm">{{ $t('تنبيهات صاحب {place}') }}</strong>
               <UiSwitch v-model="s.alerts.low_stock" :label="$t('الأصناف اللي وصلت حد الطلب')" :hint="$t('مرة واحدة في اليوم، في النظام وعلى الواتساب.')" />
               <UiSwitch v-model="s.alerts.expiry" :label="$t('التشغيلات اللي قربت تنتهي')" />
               <UiSwitch v-model="s.alerts.shift_variance" :label="$t('وردية اتقفلت وفيها فرق في الخزنة')" />
@@ -173,7 +173,7 @@
     </UiDrawer>
 
     <UiModal :open="testOpen" :title="$t('رسالة تجربة')" size="sm" @close="testOpen = false">
-      <UiField :label="$t('ابعت لأي رقم')" :hint="$t('هتتبعت من رقم المحل المربوط.')" v-slot="x">
+      <UiField :label="$t('ابعت لأي رقم')" :hint="$t('هتتبعت من رقم الواتساب المربوط.')" v-slot="x">
         <UiInput :id="x.id" v-model="testPhone" mono inputmode="tel" placeholder="01012345678" />
       </UiField>
       <template #footer>
@@ -215,7 +215,7 @@ const tabs = computed(() => [
 ]);
 const grouped = computed(() => [
   { key: 'customer', label: t('رسايل العميل'), items: events.value.filter((e) => e.audience === 'customer') },
-  { key: 'owner', label: t('رسايل صاحب المحل'), items: events.value.filter((e) => e.audience === 'owner') },
+  { key: 'owner', label: t('رسايل صاحب {place}'), items: events.value.filter((e) => e.audience === 'owner') },
   { key: 'supplier', label: t('رسايل المورد'), items: events.value.filter((e) => e.audience === 'supplier') },
 ].filter((g) => g.items.length));
 

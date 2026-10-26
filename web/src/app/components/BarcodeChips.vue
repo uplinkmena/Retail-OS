@@ -4,7 +4,7 @@
       <ChipsInput :model-value="modelValue" mono :max="10" :placeholder="$t('امسح الباركود أو اكتبه واضغط Enter')" class="grow" @update:model-value="(v: string[]) => emit('update:modelValue', v)" />
       <UiButton variant="ghost" icon="barcode" @click="emit('generate')">{{ $t('باركود داخلي') }}</UiButton>
     </div>
-    <p v-if="bad.length" class="caption t-bad">{{ $t('الكود {0} مش باركود قياسي (رقم التحقق غلط). هيتسجل ككود داخلي لمحلك بس.', [bad.join('، ')]) }}</p>
+    <p v-if="bad.length" class="caption t-bad">{{ $t('الكود {0} مش باركود قياسي (رقم التحقق غلط). هيتسجل ككود داخلي عندك بس.', [bad.join('، ')]) }}</p>
   </div>
 </template>
 <script setup lang="ts">

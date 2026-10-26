@@ -102,9 +102,9 @@ export async function riskBoard(c: PoolClient, tenantId: string, q: RiskWindow):
           x.score += Math.min(40, Math.round((value / Math.max(m, floor)) * 10));
         }
       };
-      check('return_rate', x.return_rate, 5, 'مرتجعات أكتر من باقي المحل');
-      check('void_rate', x.void_rate, 3, 'فواتير ملغية أكتر من باقي المحل');
-      check('discount_rate', x.discount_rate, 15, 'خصومات على فواتير أكتر من باقي المحل');
+      check('return_rate', x.return_rate, 5, 'مرتجعات أكتر من باقي الزملاء');
+      check('void_rate', x.void_rate, 3, 'فواتير ملغية أكتر من باقي الزملاء');
+      check('discount_rate', x.discount_rate, 15, 'خصومات على فواتير أكتر من باقي الزملاء');
       if (x.after_hours >= 3) { x.flags.push({ key: 'after_hours', value: x.after_hours, median: 0, text: 'بيع بره ساعات الشغل' }); x.score += 15; }
       if (x.no_sale >= 10) { x.flags.push({ key: 'no_sale', value: x.no_sale, median: 0, text: 'فتح الدرج كتير من غير بيع' }); x.score += 10; }
       x.score = Math.min(100, x.score);

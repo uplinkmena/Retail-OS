@@ -1,6 +1,6 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('النقط والمستويات')" :description="$t('النقط فلوس على المحل، فبتتسجل في دفتر مايتعدلش. حدد العميل بياخد كام على كل جنيه، والنقطة بتساوي كام لما يصرفها.')">
+    <PageHeader :title="$t('النقط والمستويات')" :description="$t('النقط فلوس عليك، فبتتسجل في دفتر مايتعدلش. حدد {customer} بياخد كام على كل جنيه، والنقطة بتساوي كام لما يصرفها.')">
       <template #actions>
         <UiButton v-if="can('promotion.manage')" to="/coupons" variant="outline" icon="tag">{{ $t('الكوبونات') }}</UiButton>
         <UiButton v-if="canManage" variant="primary" :loading="busy === 'save'" @click="save">{{ $t('حفظ') }}</UiButton>

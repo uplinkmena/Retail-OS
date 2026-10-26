@@ -1,6 +1,6 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('خصائص النظام')" :description="$t('نفس النظام لكل الأنشطة: اختار الخصائص اللي محتاجها محلك ووقّف الباقي، من غير أي تعديل برمجي.')">
+    <PageHeader :title="$t('خصائص النظام')" :description="$t('نفس النظام لكل الأنشطة: اختار الخصائص اللي محتاجها شغلك ووقّف الباقي، من غير أي تعديل برمجي.')">
       <template #actions>
         <UiButton v-if="can('modules.manage')" icon="sliders" @click="tplOpen = true">{{ $t('تغيير نوع النشاط') }}</UiButton>
         <UiButton v-if="can('modules.manage')" variant="primary" icon="check" :loading="reviewing" @click="markReviewed">{{ $t('تمام، راجعتها') }}</UiButton>
@@ -8,7 +8,7 @@
     </PageHeader>
     <div class="mod-legend caption t-2">
       <span class="hstack"><UiBadge tone="success" dot>{{ $t('شغالة الآن') }}</UiBadge></span>
-      <span class="hstack"><UiBadge dot>{{ $t('قيد البناء') }}</UiBadge>{{ $t('مفعّلة لمتجرك وهتشتغل أول ما مرحلتها تنزل') }}</span>
+      <span class="hstack"><UiBadge dot>{{ $t('قيد البناء') }}</UiBadge>{{ $t('مفعّلة عندك وهتشتغل أول ما مرحلتها تنزل') }}</span>
     </div>
     <UiTabs v-model="show" :tabs="filterTabs" />
     <UiError v-if="error" @retry="load" />
@@ -46,7 +46,7 @@
             <span class="caption t-3">{{ $t('{0} خاصية · شكل «{1}»', [tp.modules.length, LOOK_NAMES[tp.look]]) }}</span>
           </button>
         </div>
-        <UiSwitch v-model="applyLook" :label="$t('طبّق الشكل الافتراضي للنشاط كمان')" :hint="$t('لو مش مفعّلة، شكل متجرك ولونه يفضلوا زي ما هم')" />
+        <UiSwitch v-model="applyLook" :label="$t('طبّق الشكل الافتراضي للنشاط كمان')" :hint="$t('لو مش مفعّلة، الشكل واللون يفضلوا زي ما هم')" />
       </div>
       <template #footer>
         <UiButton variant="primary" :loading="busy" :disabled="!chosen" @click="applyTemplate">{{ $t('تطبيق') }}</UiButton>

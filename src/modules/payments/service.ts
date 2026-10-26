@@ -60,7 +60,7 @@ export const intentView = (r: any) => ({
 /** What is owed, and whether this kind of thing may be paid this way in this shop. */
 async function subject(c: PoolClient, tenantId: string, ps: PaymentSettings, kind: IntentKind, refId: string, customerId: string | null) {
   if (kind === 'order') {
-    if (!ps.allow_orders) throw errors.state('Online payment for orders is off', 'الدفع الإلكتروني للطلبات مقفول في المحل ده');
+    if (!ps.allow_orders) throw errors.state('Online payment for orders is off', 'الدفع الإلكتروني للطلبات مقفول هنا');
     const o = await row<any>(c, `SELECT id, code, status, total, paid, prepaid_amount, customer_id, branch_id FROM orders WHERE tenant_id=$1 AND id=$2`, [tenantId, refId]);
     if (!o) throw errors.notFound('Order');
     if (customerId && o.customer_id !== customerId) throw errors.notFound('Order');
@@ -70,7 +70,7 @@ async function subject(c: PoolClient, tenantId: string, ps: PaymentSettings, kin
     return { amount: due, code: o.code, customerId: o.customer_id, branchId: o.branch_id };
   }
   if (kind === 'appointment_deposit') {
-    if (!ps.allow_deposits) throw errors.state('Online deposits are off', 'دفع العربون إلكترونيًا مقفول في المحل ده');
+    if (!ps.allow_deposits) throw errors.state('Online deposits are off', 'دفع العربون إلكترونيًا مقفول هنا');
     const a = await row<any>(c, `SELECT id, code, status, total, deposit_required, deposit_paid, customer_id, branch_id FROM appointments WHERE tenant_id=$1 AND id=$2`, [tenantId, refId]);
     if (!a) throw errors.notFound('Appointment');
     if (customerId && a.customer_id !== customerId) throw errors.notFound('Appointment');
@@ -79,7 +79,7 @@ async function subject(c: PoolClient, tenantId: string, ps: PaymentSettings, kin
     if (due <= 0) throw errors.state('No deposit is owed', 'مفيش عربون مطلوب على الحجز ده');
     return { amount: due, code: a.code, customerId: a.customer_id, branchId: a.branch_id };
   }
-  if (!ps.allow_installments) throw errors.state('Online instalments are off', 'دفع الأقساط إلكترونيًا مقفول في المحل ده');
+  if (!ps.allow_installments) throw errors.state('Online instalments are off', 'دفع الأقساط إلكترونيًا مقفول هنا');
   const p = await row<any>(c, `SELECT id, code, status, customer_id, branch_id,
       (SELECT coalesce(sum(d.amount - d.paid_amount), 0) FROM installment_dues d WHERE d.plan_id = installment_plans.id AND d.tenant_id = installment_plans.tenant_id AND d.status IN ('due','partial') AND d.due_on <= current_date + 7) AS due_now
     FROM installment_plans WHERE tenant_id=$1 AND id=$2`, [tenantId, refId]);
@@ -97,7 +97,7 @@ async function subject(c: PoolClient, tenantId: string, ps: PaymentSettings, kin
  */
 export async function createIntent(c: PoolClient, o: { tenantId: string; settings: any; currency: string; kind: IntentKind; refId: string; methodKey: string; customerId: string | null; who: Who }): Promise<any> {
   const ps = paymentSettings(o.settings);
-  if (!ps.enabled) throw errors.state('Online payment is off', 'الدفع الإلكتروني مقفول في المحل ده');
+  if (!ps.enabled) throw errors.state('Online payment is off', 'الدفع الإلكتروني مقفول هنا');
   const method = ps.methods.find((m) => m.key === o.methodKey && m.enabled);
   if (!method) throw errors.validation('Unknown payment method', 'طريقة الدفع دي مش موجودة');
   const open = await row<any>(c, `SELECT * FROM payment_intents WHERE tenant_id=$1 AND kind=$2 AND ref_id=$3 AND status IN ('pending','submitted') AND expires_at > now() FOR UPDATE`, [o.tenantId, o.kind, o.refId]);

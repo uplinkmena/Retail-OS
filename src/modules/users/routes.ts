@@ -128,7 +128,7 @@ export async function userRoutes(app: FastifyInstance) {
       const g = await checkGrant(c, req, b);
       const rolesChanged = JSON.stringify((cur.roles as any[]).map((r) => r.id).sort()) !== JSON.stringify(Array.from(new Set(b.role_ids)).sort());
       if (id === me.id && rolesChanged) throw errors.state('You cannot change your own roles', 'لا يمكنك تغيير أدوارك بنفسك');
-      if (cur.is_owner && !g.isOwner && cur.status === 'active' && (await activeOwners(c, t.id)) <= 1) throw errors.state('The store needs at least one owner', 'لازم يفضل مالك واحد على الأقل للمتجر');
+      if (cur.is_owner && !g.isOwner && cur.status === 'active' && (await activeOwners(c, t.id)) <= 1) throw errors.state('The store needs at least one owner', 'لازم يفضل مالك واحد على الأقل');
       if (b.username.toLowerCase() !== cur.username.toLowerCase() && await row(c, `SELECT 1 FROM users WHERE tenant_id=$1 AND lower(username)=lower($2) AND deleted_at IS NULL AND id<>$3`, [t.id, b.username, id])) throw errors.conflict('Username is taken', 'اسم المستخدم مستخدم لموظف آخر');
       await c.query(`UPDATE users SET name=$3, username=$4, phone=$5, email=$6, is_owner=$7, all_branches=$8, session_version = session_version + CASE WHEN $9 THEN 1 ELSE 0 END WHERE id=$1 AND tenant_id=$2`,
         [id, t.id, b.name, b.username, b.phone, b.email, g.isOwner, b.all_branches || g.isOwner, rolesChanged && id !== me.id]);
@@ -164,7 +164,7 @@ export async function userRoutes(app: FastifyInstance) {
       const cur = await getUser(c, t.id, id);
       if (!cur) throw errors.notFound('Staff member');
       await checkTarget(c, req, cur);
-      if (b.status === 'disabled' && cur.is_owner && (await activeOwners(c, t.id)) <= 1) throw errors.state('The store needs at least one owner', 'لازم يفضل مالك واحد على الأقل للمتجر');
+      if (b.status === 'disabled' && cur.is_owner && (await activeOwners(c, t.id)) <= 1) throw errors.state('The store needs at least one owner', 'لازم يفضل مالك واحد على الأقل');
       await c.query(`UPDATE users SET status=$3, session_version=session_version+1 WHERE id=$1 AND tenant_id=$2`, [id, t.id, b.status]);
       await auditIn(c, { tenantId: t.id, actor: actorOf(req), action: b.status === 'disabled' ? 'user.disabled' : 'user.enabled', target: { type: 'user', id, label: cur.username }, before: { status: cur.status }, after: { status: b.status }, reason: b.reason });
       return { ok: true };
@@ -179,7 +179,7 @@ export async function userRoutes(app: FastifyInstance) {
       const cur = await getUser(c, t.id, id);
       if (!cur) throw errors.notFound('Staff member');
       await checkTarget(c, req, cur);
-      if (cur.is_owner && (await activeOwners(c, t.id)) <= 1) throw errors.state('The store needs at least one owner', 'لازم يفضل مالك واحد على الأقل للمتجر');
+      if (cur.is_owner && (await activeOwners(c, t.id)) <= 1) throw errors.state('The store needs at least one owner', 'لازم يفضل مالك واحد على الأقل');
       // soft delete: history (sales, audit) keeps pointing at this person; the username becomes free again
       await c.query(`UPDATE users SET deleted_at=now(), status='disabled', session_version=session_version+1 WHERE id=$1 AND tenant_id=$2`, [id, t.id]);
       await auditIn(c, { tenantId: t.id, actor: actorOf(req), action: 'user.deleted', target: { type: 'user', id, label: cur.username }, before: brief(cur) });

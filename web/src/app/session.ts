@@ -1,12 +1,14 @@
 import { ref, computed } from 'vue';
 import { api } from '../api';
 import { applyTheme } from '../theme';
+import { setWords } from '../i18n';
 
 /** Current staff member + store (loaded once per page load, refreshed after changes that affect it). */
 export const me = ref<any>(null);
 export async function loadMe() {
   try {
     me.value = await api.get('/api/v1/me');
+    setWords(me.value.tenant.words);
     const b = me.value.tenant.branding || {};
     const pref = me.value.user.preferences?.mode;
     applyTheme({ look: b.look, brand: b.brand, mode: pref || b.mode });

@@ -6,7 +6,7 @@
         <UiButton v-if="can('branch.manage')" variant="primary" icon="plus" :disabled="!data?.multi_branch && data?.branches.length >= 1" :title="!data?.multi_branch ? $t('فعّل «الفروع المتعددة» من خصائص النظام') : ''" @click="openBranch(null)">{{ $t('فرع جديد') }}</UiButton>
       </template>
     </PageHeader>
-    <UiAlert v-if="data && !data.multi_branch" tone="info">{{ $t('متجرك على فرع واحد. لو عندك أكثر من فرع فعّل خاصية «الفروع المتعددة» من') }} <router-link to="/modules">{{ $t('خصائص النظام') }}</router-link>.</UiAlert>
+    <UiAlert v-if="data && !data.multi_branch" tone="info">{{ $t('إنت على فرع واحد. لو عندك أكثر من فرع فعّل خاصية «الفروع المتعددة» من') }} <router-link to="/modules">{{ $t('خصائص النظام') }}</router-link>.</UiAlert>
     <UiError v-if="error" @retry="load" />
     <div class="grid auto-2">
       <template v-if="loading"><div v-for="i in 2" :key="i" class="panel panel-body"><UiSkeleton :lines="4" /></div></template>

@@ -11,7 +11,7 @@
       <UiStat :label="$t('اترفضت')" :value="fmtNum(counts.refused)" icon="ban" :tone="counts.refused ? 'danger' : 'neutral'" />
       <UiStat :label="$t('فرق الأسعار')" :value="fmtMoney(counts.variance, currency)" icon="percent"
               :tone="Math.abs(Number(counts.variance)) > 0.004 ? 'warning' : 'neutral'"
-              :hint="$t('الفرق بين اللي اتحسب على الجهاز واللي قواعد المحل كانت هتحسبه')" />
+              :hint="$t('الفرق بين اللي اتحسب على الجهاز واللي القواعد كانت هتحسبه')" />
     </div>
 
     <section class="panel">

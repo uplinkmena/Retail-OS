@@ -57,7 +57,7 @@ export async function serviceVariant(c: PoolClient, tenantId: string, sku: strin
   const had = await row<any>(c, `SELECT v.id FROM products p JOIN product_variants v ON v.product_id=p.id AND v.tenant_id=p.tenant_id WHERE p.tenant_id=$1 AND p.sku=$2 LIMIT 1`, [tenantId, sku]);
   if (had) return had.id;
   const unit = await row<any>(c, `SELECT id FROM units WHERE tenant_id=$1 ORDER BY (code='service') DESC, (code='piece') DESC, sort LIMIT 1`, [tenantId]);
-  if (!unit) throw errors.state('The store has no units yet', 'المتجر لسه مافيهوش وحدات');
+  if (!unit) throw errors.state('The store has no units yet', 'لسه مافيش وحدات قياس');
   const p = await row<any>(c, `INSERT INTO products(tenant_id, kind, name, sku, base_unit_id, track_inventory, status) VALUES ($1,'service',$2,$3,$4,false,'active') RETURNING id`, [tenantId, name, sku, unit.id]);
   const v = await row<any>(c, `INSERT INTO product_variants(tenant_id, product_id, price, cost, is_default) VALUES ($1,$2,0,0,true) RETURNING id`, [tenantId, p!.id]);
   return v!.id;

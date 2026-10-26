@@ -119,7 +119,7 @@ async function branchWarehouse(c: PoolClient, tenantId: string, branchId: string
 
 export async function placeOrder(c: PoolClient, ctx: OrderCtx, input: OrderIn): Promise<any> {
   const cfg = orderSettings(ctx.settings);
-  if (!cfg.accepting && ctx.who.type === 'customer') throw errors.state('Orders are closed right now', 'المحل مش بيستقبل طلبات دلوقتي');
+  if (!cfg.accepting && ctx.who.type === 'customer') throw errors.state('Orders are closed right now', 'مش بنستقبل طلبات دلوقتي');
   if (input.type === 'pickup' && !ctx.modules.has('pickup')) throw errors.moduleOff('pickup');
   if (input.type === 'delivery' && !ctx.modules.has('delivery')) throw errors.moduleOff('delivery');
 

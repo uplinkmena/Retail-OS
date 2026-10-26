@@ -64,7 +64,7 @@
           <dt v-if="pick.security">{{ $t('تأمين بيرجع') }}</dt><dd v-if="pick.security" class="num">{{ fmtMoney(pick.security, cur) }}</dd>
         </dl>
         <UiField :label="$t('ملاحظات (اختياري)')" v-slot="x"><UiTextarea :id="x.id" v-model="notes" :rows="2" /></UiField>
-        <p class="caption t-3" style="margin:0">{{ $t('ده طلب — المحل هيكلمك يأكد ويحدد ميعاد البروفة.') }}</p>
+        <p class="caption t-3" style="margin:0">{{ $t('ده طلب — هنكلمك نأكد ونحدد ميعاد البروفة.') }}</p>
       </div>
       <template #footer>
         <UiButton variant="primary" icon="send" :disabled="!!pick?.sizes.length && !size" :loading="busy" @click="send">{{ shopper ? $t('ابعت الطلب') : $t('سجّل دخول وابعت') }}</UiButton>

@@ -1,6 +1,6 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('اليوم')" :description="$t('كل اللي في المحل النهارده في شاشة واحدة: المواعيد، الدور، ومين شغّال على إيه.')">
+    <PageHeader :title="$t('اليوم')" :description="$t('كل اللي عندك النهارده في شاشة واحدة: المواعيد، الدور، ومين شغّال على إيه.')">
       <template #actions>
         <UiSelect v-if="branches.length > 1" v-model="branchId" :options="branchOptions" style="max-width:200px" />
         <UiInput v-model="date" type="date" style="max-width:170px" />

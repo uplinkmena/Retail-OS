@@ -1,6 +1,6 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('الـ Webhooks')" :description="$t('خلّي نظامك التاني يعرف كل حاجة بتحصل في المحل، أول ما تحصل — من غير ما يسأل كل شوية.')">
+    <PageHeader :title="$t('الـ Webhooks')" :description="$t('خلّي نظامك التاني يعرف كل حاجة بتحصل عندك، أول ما تحصل — من غير ما يسأل كل شوية.')">
       <template #actions>
         <UiButton v-if="can('api.manage')" variant="primary" icon="plus" @click="openNew">{{ $t('أضف عنوان') }}</UiButton>
       </template>
@@ -99,7 +99,7 @@
             <input type="checkbox" :value="tp.key" v-model="form.topics" :disabled="!tp.module_on || !tp.allowed" />
             <span class="stack" style="gap:0">
               <span>{{ tp.ar }}</span>
-              <span class="caption t-3 mono ltr">{{ tp.key }}<template v-if="!tp.module_on"> · {{ $t('الخاصية دي مقفولة في المحل') }}</template><template v-else-if="!tp.allowed"> · {{ $t('مش من صلاحياتك') }}</template></span>
+              <span class="caption t-3 mono ltr">{{ tp.key }}<template v-if="!tp.module_on"> · {{ $t('الخاصية دي مقفولة') }}</template><template v-else-if="!tp.allowed"> · {{ $t('مش من صلاحياتك') }}</template></span>
             </span>
           </label>
         </div>

@@ -227,7 +227,7 @@ export async function claimCart(c: PoolClient, tenantId: string, token: string):
   const phone = waPhone(cart.phone, t!.country) || cart.phone;
   let customer = await row<any>(c, `SELECT id, name, phone, status, session_version FROM customers WHERE tenant_id=$1 AND phone = ANY($2::text[]) ORDER BY (phone = $3) DESC LIMIT 1`,
     [tenantId, phoneCandidates(phone, t!.country), phone]);
-  if (customer && customer.status !== 'active') throw errors.state('This account is blocked', 'الحساب ده موقوف — كلّم المحل');
+  if (customer && customer.status !== 'active') throw errors.state('This account is blocked', 'الحساب ده موقوف — كلّم {place}');
   if (!customer) {
     const code = `CUS-${String(await nextCounter(c, tenantId, 'customer')).padStart(6, '0')}`;
     customer = await row<any>(c, `INSERT INTO customers(tenant_id, code, name, phone, last_login_at) VALUES ($1,$2,$3,$4,now()) RETURNING id, name, phone, status, session_version`,

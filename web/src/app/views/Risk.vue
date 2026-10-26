@@ -1,12 +1,12 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('مؤشر المخاطر')" :description="$t('الشاشة دي مابتقولش إن حد سرق. بتقول إن واحد مختلف عن باقي المحل في حاجة معينة، وبتوريك الفواتير عشان تحكم بنفسك.')">
+    <PageHeader :title="$t('مؤشر المخاطر')" :description="$t('الشاشة دي مابتقولش إن حد سرق. بتقول إن واحد مختلف عن باقي الزملاء في حاجة معينة، وبتوريك الفواتير عشان تحكم بنفسك.')">
       <template #actions>
         <UiSelect v-model="preset" :options="presets" style="max-width:170px" @update:model-value="applyPreset" />
       </template>
     </PageHeader>
 
-    <UiAlert v-if="d && !d.comparable" tone="info" :title="$t('المحل صغير على المقارنة')">
+    <UiAlert v-if="d && !d.comparable" tone="info" :title="$t('العدد صغير على المقارنة')">
       {{ $t('المقارنة بتبقى ليها معنى لما يبقى فيه تلات كاشيرات على الأقل شغّالين في المدة دي. الأرقام تحت للاطلاع بس، ومفيش حد اتقال عليه حاجة.') }}
     </UiAlert>
 
@@ -32,7 +32,7 @@
       </div>
       <div v-if="d?.comparable" class="panel-foot">
         <span class="caption t-3">
-          {{ $t('وسيط المحل: مرتجعات {0}% · إلغاء {1}% · خصومات {2}%', [d.medians.return_rate, d.medians.void_rate, d.medians.discount_rate]) }}
+          {{ $t('المعتاد هنا: مرتجعات {0}% · إلغاء {1}% · خصومات {2}%', [d.medians.return_rate, d.medians.void_rate, d.medians.discount_rate]) }}
         </span>
       </div>
     </section>
@@ -40,10 +40,10 @@
     <UiDrawer :open="!!sel" :title="sel?.name || ''" width="620px" @close="sel = null">
       <div v-if="sel" class="stack lg">
         <UiAlert v-if="!sel.flags.length" tone="success" :title="$t('مفيش حاجة خارجة عن المعتاد')">
-          {{ $t('الأرقام بتاعته زي باقي المحل.') }}
+          {{ $t('الأرقام بتاعته زي باقي الزملاء.') }}
         </UiAlert>
         <template v-else>
-          <UiAlert tone="warning" :title="$t('{0} حاجة مختلفة عن باقي المحل', [sel.flags.length])">
+          <UiAlert tone="warning" :title="$t('{0} حاجة مختلفة عن باقي الزملاء', [sel.flags.length])">
             {{ $t('كل واحدة تحتها الفواتير اللي طلّعتها — افتحها قبل ما تتكلم مع حد.') }}
           </UiAlert>
           <div class="row wrap">

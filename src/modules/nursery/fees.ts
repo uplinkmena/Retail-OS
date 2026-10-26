@@ -26,7 +26,7 @@ export async function feeVariant(c: PoolClient, tenantId: string): Promise<strin
   const had = await row<any>(c, `SELECT v.id FROM products p JOIN product_variants v ON v.product_id=p.id AND v.tenant_id=p.tenant_id WHERE p.tenant_id=$1 AND p.sku='__nursery_fees' LIMIT 1`, [tenantId]);
   if (had) return had.id;
   const unit = await row<any>(c, `SELECT id FROM units WHERE tenant_id=$1 ORDER BY (code='service') DESC, (code='piece') DESC, sort LIMIT 1`, [tenantId]);
-  if (!unit) throw errors.state('The store has no units yet', 'المتجر لسه مافيهوش وحدات');
+  if (!unit) throw errors.state('The store has no units yet', 'لسه مافيش وحدات قياس');
   // education fees carry no VAT: a 0% rate of its own, so a store that charges tax on uniforms still bills fees exactly
   const zero = (await row<any>(c, `SELECT id FROM tax_rates WHERE tenant_id=$1 AND rate=0 AND status='active' ORDER BY created_at LIMIT 1`, [tenantId]))
     ?? (await row<any>(c, `INSERT INTO tax_rates (tenant_id, name, rate) VALUES ($1,'معفى (مصروفات تعليمية)',0) RETURNING id`, [tenantId]));

@@ -7,7 +7,7 @@
       <UiField :label="$t('رقم الموبايل')" required v-slot="x">
         <UiInput :id="x.id" v-model="phone" mono inputmode="tel" placeholder="01012345678" autocomplete="tel" @enter="start" />
       </UiField>
-      <UiField :label="$t('اسمك')" :hint="$t('عشان المحل يعرف يناديك بيه.')" v-slot="x">
+      <UiField :label="$t('اسمك')" :hint="$t('عشان نعرف نناديك بيه.')" v-slot="x">
         <UiInput :id="x.id" v-model="name" autocomplete="name" @enter="start" />
       </UiField>
       <UiAlert v-if="err" tone="danger">{{ err }}</UiAlert>

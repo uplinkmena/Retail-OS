@@ -33,7 +33,7 @@
 
     <template v-else>
       <UiSkeleton v-if="loading" :lines="6" />
-      <UiEmpty v-else-if="!services.length" icon="calendar" :title="$t('الحجز مقفول دلوقتي')" :text="$t('كلّم المحل وهما هيحجزوا لك.')" />
+      <UiEmpty v-else-if="!services.length" icon="calendar" :title="$t('الحجز مقفول دلوقتي')" :text="$t('كلّمنا وإحنا هنحجز لك.')" />
       <template v-else>
         <section class="sh-card stack">
           <span class="label">{{ $t('اختار الخدمة') }}</span>
@@ -60,7 +60,7 @@
           <div v-else class="row wrap">
             <button v-for="s in slots" :key="s.at" type="button" class="chip mono ltr" :class="{ on: at === s.at }" @click="at = s.at">{{ fmtTime(s.at) }}</button>
           </div>
-          <UiField :label="$t('ملاحظة للمحل')" v-slot="x"><UiInput :id="x.id" v-model="note" /></UiField>
+          <UiField :label="$t('ملاحظة لينا')" v-slot="x"><UiInput :id="x.id" v-model="note" /></UiField>
           <div class="row between">
             <span class="stack" style="gap:0">
               <strong class="num">{{ fmtMoney(pickedTotal, currency) }}</strong>

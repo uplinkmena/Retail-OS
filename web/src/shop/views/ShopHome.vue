@@ -18,7 +18,7 @@
     </div>
 
     <UiSkeleton v-if="loading" :lines="8" />
-    <UiEmpty v-else-if="!items.length" icon="box" :title="q ? $t('مفيش نتيجة') : $t('لسه مفيش أصناف')" :text="q ? $t('جرّب كلمة تانية.') : $t('المحل لسه بيجهّز الأصناف.')" />
+    <UiEmpty v-else-if="!items.length" icon="box" :title="q ? $t('مفيش نتيجة') : $t('لسه مفيش أصناف')" :text="q ? $t('جرّب كلمة تانية.') : $t('لسه بنجهّز الأصناف.')" />
     <div v-else class="sh-grid">
       <article v-for="p in items" :key="p.variant_id" class="sh-item" :class="{ out: !p.in_stock }">
         <ProductThumb :src="p.image_url" :name="p.name" size="lg" />

@@ -192,7 +192,7 @@ export async function unfreeze(c: PoolClient, ctx: SportCtx, membershipId: strin
 export async function planVariant(c: PoolClient, tenantId: string, plan: any): Promise<string> {
   if (plan.variant_id && (await row(c, `SELECT 1 FROM product_variants WHERE tenant_id=$1 AND id=$2`, [tenantId, plan.variant_id]))) return plan.variant_id;
   const unit = await row<any>(c, `SELECT id FROM units WHERE tenant_id=$1 ORDER BY (code='session') DESC, (code='piece') DESC, sort LIMIT 1`, [tenantId]);
-  if (!unit) throw errors.state('The store has no units yet', 'المتجر لسه مافيهوش وحدات');
+  if (!unit) throw errors.state('The store has no units yet', 'لسه مافيش وحدات قياس');
   const p = await row<any>(c, `INSERT INTO products(tenant_id, kind, name, sku, base_unit_id, track_inventory, status) VALUES ($1,'service',$2,$3,$4,false,'active') RETURNING id`,
     [tenantId, `اشتراك: ${plan.name}`, `__plan_${String(plan.id).slice(0, 8)}_${Date.now().toString(36)}`, unit.id]);
   const v = await row<any>(c, `INSERT INTO product_variants(tenant_id, product_id, price, cost, is_default) VALUES ($1,$2,$3,0,true) RETURNING id`, [tenantId, p!.id, num(plan.price)]);

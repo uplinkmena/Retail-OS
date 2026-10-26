@@ -65,7 +65,7 @@
     <UiModal :open="!!secret" :title="$t('كلمة المرور المؤقتة')" size="sm" locked @close="secret = null">
       <div class="stack">
         <p class="sm">{{ $t('ادّي كلمة المرور دي لـ {0}. هتظهر مرة واحدة بس، وهيغيّرها أول ما يدخل.', [secret?.name]) }}</p>
-        <dl class="kv"><dt>{{ $t('كود المتجر') }}</dt><dd class="mono ltr">{{ me?.tenant.slug }}</dd><dt>{{ $t('اسم المستخدم') }}</dt><dd class="mono ltr">{{ secret?.username }}</dd></dl>
+        <dl class="kv"><dt>{{ $t('كود المكان') }}</dt><dd class="mono ltr">{{ me?.tenant.slug }}</dd><dt>{{ $t('اسم المستخدم') }}</dt><dd class="mono ltr">{{ secret?.username }}</dd></dl>
         <UiSecret :secret="secret?.password || ''" :title="$t('انسخها الآن')" :text="$t('بعد ما تقفل النافذة دي مش هتقدر تشوفها تاني، لكن تقدر تعمل واحدة جديدة في أي وقت.')" @acknowledge="(v: boolean) => (ack = v)" />
       </div>
       <template #footer><UiButton variant="primary" :disabled="!ack" @click="secret = null">{{ $t('تمام، نسختها') }}</UiButton></template>

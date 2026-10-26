@@ -36,7 +36,7 @@ function ctxFor(req: FastifyRequest): AppointmentCtx {
 }
 function bookingOpen(t: any) {
   if (!t.modules.has('appointments')) throw errors.moduleOff('appointments');
-  if (!serviceSettings(t.settings).online_booking) throw errors.state('Online booking is closed', 'الحجز أونلاين مقفول دلوقتي — كلّم المحل');
+  if (!serviceSettings(t.settings).online_booking) throw errors.state('Online booking is closed', 'الحجز أونلاين مقفول دلوقتي — كلّم {place}');
 }
 
 /** Public: what can be booked, and when. No account needed to look. */

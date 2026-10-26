@@ -1,6 +1,6 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('الأتمتة')" :description="$t('قواعد المحل بيكتبها لنفسه: لو حصل كذا، اعمل كذا. وكل قاعدة بتشوف مين هتلمسه قبل ما تلمسه، ومابتلمسش حد مرتين.')">
+    <PageHeader :title="$t('الأتمتة')" :description="$t('قواعد بتكتبها لنفسك: لو حصل كذا، اعمل كذا. وكل قاعدة بتشوف مين هتلمسه قبل ما تلمسه، ومابتلمسش حد مرتين.')">
       <template #actions>
         <UiButton v-if="canManage" variant="primary" icon="plus" @click="openNew">{{ $t('قاعدة جديدة') }}</UiButton>
       </template>

@@ -70,7 +70,7 @@ export async function ask(o: { tenantId: string; userId: string; store: { name: 
   const s = await aiSettings();
   if (!s.base_url || !s.model) throw new ApiError(503, 'ai_not_configured', 'The assistant has no model configured', 'المساعد لسه مش متظبط — UPLINKO محتاجة تحط عنوان النموذج ومفتاحه في إعدادات المنصة');
   const used = await withTenant(o.tenantId, (c) => row<any>(c, `SELECT count(*)::int AS n FROM assistant_turns WHERE tenant_id=$1 AND at > now() - interval '24 hours'`, [o.tenantId]));
-  if ((used?.n || 0) >= s.daily_cap) throw new ApiError(429, 'ai_cap', 'The store used up today’s questions', 'المحل استهلك أسئلة النهارده — بكرة تاني');
+  if ((used?.n || 0) >= s.daily_cap) throw new ApiError(429, 'ai_cap', 'The store used up today’s questions', 'أسئلة النهارده خلصت — بكرة تاني');
 
   const ctx: ToolCtx = { tenantId: o.tenantId, timezone: o.store.timezone, withCost: o.can('report.financial') || o.can('product.cost'), can: o.can };
   const tools = toolsFor(ctx);
