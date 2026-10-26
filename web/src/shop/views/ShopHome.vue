@@ -5,7 +5,8 @@
     <UiInput v-model="q" icon="search" :placeholder="$t('دوّر على اللي إنت عايزه')" @enter="load" />
 
     <!-- a shop that sells hours says so on its front page, not from behind a menu -->
-    <div v-if="shop?.appointments || shop?.recurring || shop?.sports || shop?.events || shop?.rental" class="row wrap">
+    <div v-if="shop?.perfume || shop?.appointments || shop?.recurring || shop?.sports || shop?.events || shop?.rental" class="row wrap">
+      <UiButton v-if="shop?.perfume" variant="primary" icon="sparkle" :to="`/s/${slug}/perfumes`">{{ $t('ركّب برفانك') }}</UiButton>
       <UiButton v-if="shop?.events" variant="primary" icon="calendar" :to="`/s/${slug}/events`">{{ $t('احجز القاعة') }}</UiButton>
       <UiButton v-if="shop?.rental" variant="primary" icon="shirt" :to="`/s/${slug}/rental`">{{ $t('أجّر فستان أو بدلة') }}</UiButton>
       <UiButton v-if="shop?.sports" variant="primary" icon="ball" :to="`/s/${slug}/sports`">{{ $t('احجز ملعب أو حصة') }}</UiButton>

@@ -4,7 +4,7 @@
  * has not shipped yet can still be enabled — the choice is stored and takes effect when it ships —
  * but the UI labels it honestly as "under construction" and nothing pretends it works.
  */
-export const BUILT_MILESTONE = 25;
+export const BUILT_MILESTONE = 26;
 
 export type ModuleDef = { key: string; ar: string; en: string; desc: string; group: string; since: number; core?: boolean; requires?: string[] };
 
@@ -68,6 +68,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'custom_orders', ar: 'الطلبيات الخاصة (تورت ومناسبات)', en: 'Special orders (cakes & events)', desc: 'طلبية بميعاد تسليم وتفاصيل (الكتابة، عدد الأفراد، صورة) وعربون في الدرج، وتذكير واتساب قبلها بيوم.', group: 'food', since: 19, requires: ['online_store'] },
   { key: 'production', ar: 'الإنتاج اليومي والهالك', en: 'Daily production & waste', desc: 'اقتراح كميات الإنتاج من المبيعات والطلبيات، تسجيل الإنتاج بيخصم الخامات ويدخّل الصواني بتكلفتها وصلاحيتها، والهالك آخر اليوم بضغطة.', group: 'food', since: 19, requires: ['inventory', 'recipes'] },
   { key: 'bakery_supply', ar: 'التوريد اليومي للمحلات والكافيهات', en: 'Daily supply to cafés & shops', desc: 'كل محل أو كافيه بكمياته الثابتة لكل يوم في الأسبوع، كشف توريد كل صبح مقسّم على الخطوط، فاتورة آجل على حسابه وقت التسليم، مرتجع البايت تاني يوم، وكشف حساب شهري. والكميات بتدخل خطة الخَبز لوحدها.', group: 'food', since: 25, requires: ['crm', 'pos', 'credit_accounts'] },
+  { key: 'perfume_bar', ar: 'تركيب العطور', en: 'Perfume mixing bar', desc: 'تركيبة بضغطة: الريحة والحجم والتركيز، والسعر من جدولك. الزيت والكحول والمثبت والإزازة بيتخصموا من المخزون بالملّي والقطعة، والتكلفة على الفاتورة. تركيبات كل عميل محفوظة «زي آخر مرة»، تعبئة بخصم، وطلب تركيبة من التطبيق.', group: 'sell', since: 26, requires: ['pos', 'inventory', 'crm'] },
   // sports
   { key: 'sports_club', ar: 'الأعضاء والاستقبال', en: 'Members & front desk', desc: 'اشتراكات بالمدة أو بالحصص لرياضة أو أكتر، كارت عضو على الموبايل بباركود، دخول من الباب يرفض المنتهي، تجميد، ومستويات وأحزمة لكل لاعب.', group: 'sports', since: 20, requires: ['crm', 'memberships', 'pos'] },
   { key: 'facility_booking', ar: 'حجز الملاعب', en: 'Pitch & court booking', desc: 'ملاعب بسعر نهاري وليلي للساعة، لوحة اليوم بالمواعيد، عربون اختياري، حجز من تطبيق العميل وتأكيد وتذكير على واتساب.', group: 'sports', since: 20, requires: ['crm'] },

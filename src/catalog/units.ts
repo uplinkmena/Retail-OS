@@ -10,6 +10,7 @@ export const UNIT_DEFS: UnitDef[] = [
   { code: 'kg', ar: 'كيلوجرام', en: 'Kilogram', symbol: 'كجم', kind: 'weight', decimal: true },
   { code: 'gram', ar: 'جرام', en: 'Gram', symbol: 'جم', kind: 'weight', decimal: true },
   { code: 'liter', ar: 'لتر', en: 'Liter', symbol: 'لتر', kind: 'volume', decimal: true },
+  { code: 'ml', ar: 'ملّي', en: 'Millilitre', symbol: 'مل', kind: 'volume', decimal: true },
   { code: 'meter', ar: 'متر', en: 'Meter', symbol: 'م', kind: 'length', decimal: true },
   { code: 'hour', ar: 'ساعة', en: 'Hour', symbol: 'ساعة', kind: 'time', decimal: true },
   { code: 'session', ar: 'جلسة', en: 'Session', symbol: 'جلسة', kind: 'service', decimal: false },

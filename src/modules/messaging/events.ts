@@ -1054,6 +1054,16 @@ export const EVENTS: EventDef[] = [
     body: `*{{store}}*
 استلمنا {{items}} — شكرًا لتعاملك معانا 🌷`,
   },
+  // ---------------------------------------------------------------- the perfume shop (M26)
+  {
+    key: 'perfume_ready', ar: 'تركيبتك جاهزة', en: 'Your mix is ready',
+    desc: 'لما تركيبة طلبها العميل من التطبيق تتعمل.', descEn: 'When a mix the customer asked for in the app is made.',
+    audience: 'customer', since: 26, module: 'perfume_bar',
+    vars: [V.store, { key: 'customer', ar: 'اسم العميل', en: 'Customer', sample: 'أحمد محمود' }, { key: 'mix', ar: 'التركيبة', en: 'The mix', sample: 'سوفاج — 50 مل مركّز' }, { key: 'total', ar: 'السعر', en: 'Price', sample: '210.00' }, { key: 'code', ar: 'الرقم', en: 'Number', sample: 'P-00042' }],
+    body: `*{{store}}*
+{{customer}}، تركيبتك جاهزة ✨ ({{mix}})
+تقدر تعدّي تستلمها.`,
+  },
   // ---------------------------------------------------------------- the laundry (M24)
   {
     key: 'laundry_received', ar: 'استلمنا الهدوم', en: 'Laundry received',
