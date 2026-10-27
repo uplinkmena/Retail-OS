@@ -100,7 +100,7 @@ export async function trialPlatformRoutes(p: FastifyInstance) {
     const b = z.object({ wa_base_url: z.string().trim().max(200).regex(/^(https?:\/\/[^\s]+)?$/).optional(), wa_api_key: z.string().max(400).nullish(),
       subscribe_phone: z.string().trim().max(20).regex(/^\+?[0-9 ()-]*$/).optional(), link_days: z.coerce.number().int().min(1).max(30).optional(),
       remind_days: z.coerce.number().int().min(1).max(10).optional() }).parse(req.body);
-    const s = await saveTrialSettings(b, platformAdmin(req)?.email ?? null);
+    const s = await saveTrialSettings(b, platformAdmin(req)?.id ?? null);
     return { settings: publicTrialSettings(s) };
   });
   /** A one-line test to a number the owner types — to see UPLINKO's WhatsApp really sends before a trial depends on it. */

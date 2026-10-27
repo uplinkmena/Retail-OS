@@ -151,6 +151,26 @@ test('the welcome link sets the password once and signs in', { skip }, async () 
   assert.equal((await app.inject({ method: 'POST', url: '/api/v1/auth/welcome', payload: { t: token, password: 'Another-Pass-99' } })).statusCode, 410);
 });
 
+test('the platform owner saves UPLINKO\'s WhatsApp for trials: the key sealed, never shown back', { skip }, async () => {
+  const admin = await db!.pone<any>(`INSERT INTO platform_admins (email, name, password_hash, role) VALUES ('owner@uplink.local','Owner','x','owner') RETURNING id`);
+  const Fastify = require('fastify');
+  const p = Fastify();
+  p.addHook('preHandler', async (req: any) => { req.platformAdmin = { id: admin.id, email: 'owner@uplink.local', name: 'Owner', role: 'owner', two_step: true }; });
+  await p.register(require('../src/modules/trials/routes').trialPlatformRoutes);
+  await p.ready();
+  const r = await p.inject({ method: 'PUT', url: '/trials/settings', payload: { wa_api_key: 'wa_live_test_key_123', subscribe_phone: '01206860390', link_days: 7, remind_days: 3 } });
+  assert.equal(r.statusCode, 200, r.body);
+  assert.equal(r.json().settings.has_wa_key, true);
+  assert.equal(JSON.stringify(r.json()).includes('wa_live_test_key_123'), false, 'the key never comes back');
+  const row = await db!.pone<any>(`SELECT value, updated_by FROM platform_settings WHERE key='trials'`);
+  assert.equal(row.updated_by, admin.id);
+  assert.equal(JSON.stringify(row.value).includes('wa_live_test_key_123'), false, 'stored sealed');
+  // saving again without a key keeps the one there
+  const again = await p.inject({ method: 'PUT', url: '/trials/settings', payload: { subscribe_phone: '01206860390' } });
+  assert.equal(again.json().settings.has_wa_key, true);
+  await p.close();
+});
+
 test('a trial that ran out closes that business completely — and only that one; an extension opens it', { skip }, async () => {
   trialExp = now() - 60;
   lic!.forgetLicense();
