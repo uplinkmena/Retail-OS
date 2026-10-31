@@ -28,7 +28,7 @@ VIAddVersionKey "LegalCopyright" "UPLINKO"
 !define MUI_UNICON "${STAGE}/payload/setup/uplinko.ico"
 !define MUI_ABORTWARNING
 !define MUI_FINISHPAGE_RUN "$SYSDIR\wscript.exe"
-!define MUI_FINISHPAGE_RUN_PARAMETERS '"$INSTDIR\launcher\open.vbs"'
+!define MUI_FINISHPAGE_RUN_PARAMETERS '$\"$INSTDIR\launcher\open.vbs$\"'
 !define MUI_FINISHPAGE_RUN_TEXT "افتح UPLINKO Retail OS"
 !insertmacro MUI_PAGE_WELCOME
 !insertmacro MUI_PAGE_INSTFILES
