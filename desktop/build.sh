@@ -45,6 +45,11 @@ docker run --rm -v "$ROOT:/src:ro" -v "$STAGE/payload/app:/out" -v retail-dev-ap
   mkdir prod && cp package.json package-lock.json prod/
   (cd prod && npm ci --omit=dev --os=win32 --cpu=x64 --no-audit --no-fund --loglevel=error --fetch-retries=6 --fetch-timeout=300000 --fetch-retry-maxtimeout=120000)
   test -d prod/node_modules/@img/sharp-win32-x64 || { echo 'sharp has no Windows build in node_modules'; exit 1; }
+  # nothing a running program needs: tests, benchmarks, docs, source maps, TypeScript sources — and any name
+  # outside plain ASCII, which the Linux makensis cannot pack (the send module ships a fixture called 'snow ☃')
+  find prod/node_modules -mindepth 2 -type d \( -name test -o -name tests -o -name __tests__ -o -name benchmark -o -name benchmarks -o -name example -o -name examples -o -name docs -o -name doc -o -name coverage -o -name .github \) -prune -exec rm -rf {} +
+  find prod/node_modules -type f \( -name '*.md' -o -name '*.markdown' -o -name '*.map' -o -name '*.ts' -o -name '.npmignore' -o -name '.eslintrc*' -o -name '.travis.yml' \) -delete
+  find prod/node_modules -depth -name '*[! -~]*' -exec rm -rf {} + 2>/dev/null || true
   cp -r dist migrations package.json /out/ && cp -r prod/node_modules /out/node_modules && mkdir -p /out/web && cp -r web/dist /out/web/dist
   chown -R $UIDGID /out"
 
