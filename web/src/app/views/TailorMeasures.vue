@@ -197,6 +197,7 @@ onMounted(() => { loadPeople(); loadOne(); });
 .tm-hist li:last-child{border-bottom:0}
 .tm-dot{flex:none;width:10px;height:10px;margin-top:6px;border-radius:50%;background:var(--tile-3);border:2px solid var(--line-strong)}
 .tm-dot.now{background:var(--brand);border-color:var(--brand)}
+.tm-hist .mono{white-space:nowrap}
 .tm-now{margin-inline-start:8px;padding:1px 8px;border-radius:999px;background:var(--brand-soft);color:var(--brand-text);font-size:11px;font-weight:600}
 .tm-chg{display:flex;flex-wrap:wrap;gap:6px}
 .tm-chg span{padding:1px 8px;border-radius:999px;font-size:12px;font-variant-numeric:tabular-nums;background:var(--tile-2);color:var(--ink-2)}

@@ -320,5 +320,6 @@ loadAi();
 .brand-row{display:flex;gap:18px;align-items:center;flex-wrap:wrap}
 .brand-box{width:120px;height:120px;flex:none;border-radius:var(--r-3);border:1px dashed var(--line-strong);display:grid;place-items:center;background:#fff;overflow:hidden}
 .brand-box img{width:100%;height:100%;object-fit:contain}
+.brand-box .caption{color:#5B6470}  /* the box is white in both themes, so its words are dark in both */
 .ui-btn.disabled{opacity:.5;pointer-events:none}
 </style>

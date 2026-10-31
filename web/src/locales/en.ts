@@ -6582,4 +6582,8 @@ export const en: Record<string, string> = {
 "طلبية تفصيل جديدة": "New tailoring order",
 "لو الكمية {0} فأكتر السعر {1} للقطعة": "At {0}+ the price is {1} each",
 "الكمية بالقطعة والمقاس بالسنتيمتر": "Quantity in pieces, size in cm",
+"ظاهرة للمتصفح": "Seen by the browser",
+"مش ظاهرة — اتأكد من الكابل وإن الطابعة شغالة": "Not seen — check the cable and that the printer is on",
+"المنفذ ظاهر للمتصفح": "Port seen by the browser",
+"مفيش منفذ متوصل — اختار المنفذ": "No port connected — choose the port",
 };

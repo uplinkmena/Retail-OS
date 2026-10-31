@@ -123,13 +123,13 @@ watch(() => props.categories, (v) => { if (v.length && !props.results.length) em
 .touch-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px}
 .touch-card{position:relative;display:flex;flex-direction:column;background:var(--tile);border:1px solid var(--line);border-radius:22px;overflow:hidden;text-align:start;color:var(--ink)}
 .touch-card .pthumb.lg{border-radius:0}
-.touch-price{position:absolute;top:12px;inset-inline-start:12px;background:var(--warn);color:#2E2008;border-radius:12px;padding:5px 12px;font-size:20px;font-weight:800;transform:rotate(-3deg)}
+.touch-price{position:absolute;top:12px;inset-inline-start:12px;background:var(--brand);color:var(--brand-ink);border-radius:12px;padding:5px 12px;font-size:20px;font-weight:800;transform:rotate(-3deg)}
 .touch-card-body{display:flex;flex-direction:column;gap:2px;padding:12px 16px 14px;min-width:0}
 .touch-add{position:absolute;inset-inline-end:14px;bottom:14px;width:46px;height:46px;border-radius:50%;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center}
 .touch-hint{padding:40px 0}
 .touch-pay{width:420px;gap:12px}
 .touch-title{font-size:24px;font-family:var(--display)}
-.touch-count{width:30px;height:30px;border-radius:50%;background:var(--warn);color:#2E2008;display:grid;place-items:center;font-weight:800;font-size:14px}
+.touch-count{width:30px;height:30px;border-radius:50%;background:var(--brand);color:var(--brand-ink);display:grid;place-items:center;font-weight:800;font-size:14px}
 .touch-lines{flex:1;min-height:100px;overflow:auto;display:flex;flex-direction:column}
 .touch-line{display:flex;align-items:center;gap:10px;padding:12px 0;border-bottom:1px solid var(--line)}
 .touch-steps{display:flex;align-items:center;gap:6px}

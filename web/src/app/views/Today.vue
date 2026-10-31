@@ -2,8 +2,8 @@
   <div class="stack lg">
     <PageHeader :title="$t('اليوم')" :description="$t('كل اللي عندك النهارده في شاشة واحدة: المواعيد، الدور، ومين شغّال على إيه.')">
       <template #actions>
-        <UiSelect v-if="branches.length > 1" v-model="branchId" :options="branchOptions" style="max-width:200px" />
-        <UiInput v-model="date" type="date" style="max-width:170px" />
+        <UiSelect v-if="branches.length > 1" v-model="branchId" :options="branchOptions" :aria-label="$t('الفرع')" style="max-width:200px" />
+        <UiInput v-model="date" type="date" :aria-label="$t('التاريخ')" style="max-width:170px" />
         <UiButton v-if="canManage" variant="primary" icon="plus" to="/appointments?new=1">{{ $t('حجز جديد') }}</UiButton>
       </template>
     </PageHeader>

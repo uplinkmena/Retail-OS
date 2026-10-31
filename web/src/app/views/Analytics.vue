@@ -2,14 +2,14 @@
   <div class="stack lg">
     <PageHeader :title="$t('التحليلات')" :description="$t('أرقامك من الفواتير نفسها — مفيش رقم محفوظ في مكان تاني يقدر يختلف معاها.')">
       <template #actions>
-        <UiSelect v-if="branches.length > 1" v-model="f.branch_id" :options="branchOptions" style="max-width:190px" />
-        <UiSelect v-model="preset" :options="presets" style="max-width:170px" @update:model-value="applyPreset" />
+        <UiSelect v-if="branches.length > 1" v-model="f.branch_id" :options="branchOptions" :aria-label="$t('الفرع')" style="max-width:190px" />
+        <UiSelect v-model="preset" :options="presets" :aria-label="$t('الفترة')" style="max-width:170px" @update:model-value="applyPreset" />
       </template>
     </PageHeader>
 
     <div class="row wrap">
-      <UiInput v-model="f.from" type="date" style="max-width:165px" />
-      <UiInput v-model="f.to" type="date" style="max-width:165px" />
+      <UiInput v-model="f.from" type="date" :aria-label="$t('من تاريخ')" style="max-width:165px" />
+      <UiInput v-model="f.to" type="date" :aria-label="$t('إلى تاريخ')" style="max-width:165px" />
       <UiButton icon="search" :loading="loading" @click="reload">{{ $t('عرض') }}</UiButton>
     </div>
 

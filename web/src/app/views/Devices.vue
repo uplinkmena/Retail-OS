@@ -17,13 +17,15 @@
             <UiAlert v-if="!support.usb && !support.serial" tone="info">{{ $t('الطباعة المباشرة والدرج محتاجين Chrome أو Edge على الكمبيوتر. من المتصفح ده هتطبع من شاشة الطباعة العادية.') }}</UiAlert>
 
             <div v-if="devices.printer === 'usb'" class="dv-conn">
-              <span class="grow stack" style="gap:0"><strong class="sm">{{ devices.usb ? devices.usb.name : $t('مفيش طابعة متوصلة لسه') }}</strong>
+              <span class="grow stack" style="gap:2px"><strong class="sm">{{ devices.usb ? devices.usb.name : $t('مفيش طابعة متوصلة لسه') }}</strong>
+                <UiBadge v-if="devices.usb && link !== 'unknown'" :tone="link === 'ok' ? 'success' : 'warning'" dot style="align-self:flex-start">{{ link === 'ok' ? $t('ظاهرة للمتصفح') : $t('مش ظاهرة — اتأكد من الكابل وإن الطابعة شغالة') }}</UiBadge>
                 <span class="caption t-3">{{ $t('لو ويندوز مش سايبها للمتصفح، شغّل البرنامج المساعد (Zadig) مرة واحدة على الطابعة، أو استخدم منفذ COM.') }}</span></span>
               <UiButton variant="outline" icon="link" @click="pair('usb')">{{ devices.usb ? $t('غيّر الطابعة') : $t('وصّل الطابعة') }}</UiButton>
             </div>
             <div v-if="devices.printer === 'serial'" class="dv-conn">
               <UiField :label="$t('السرعة (Baud)')" v-slot="x" style="max-width:160px"><UiSelect :id="x.id" v-model="devices.baud" :options="[9600, 19200, 38400, 115200].map((b) => ({ value: b, label: String(b) }))" /></UiField>
-              <span class="grow caption t-3">{{ $t('أغلب الطابعات الحرارية 9600. البلوتوث بيظهر كمنفذ COM بعد ما تعمله pair من ويندوز.') }}</span>
+              <span class="grow stack" style="gap:4px"><span class="caption t-3">{{ $t('أغلب الطابعات الحرارية 9600. البلوتوث بيظهر كمنفذ COM بعد ما تعمله pair من ويندوز.') }}</span>
+                <UiBadge v-if="link !== 'unknown'" :tone="link === 'ok' ? 'success' : 'warning'" dot style="align-self:flex-start">{{ link === 'ok' ? $t('المنفذ ظاهر للمتصفح') : $t('مفيش منفذ متوصل — اختار المنفذ') }}</UiBadge></span>
               <UiButton variant="outline" icon="link" @click="pair('serial')">{{ $t('اختار المنفذ') }}</UiButton>
             </div>
 
@@ -103,7 +105,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import PageHeader from '../../shell/PageHeader.vue';
-import { UiAlert, UiButton, UiField, UiIcon, UiInput, UiSelect, UiSkeleton, UiSwitch, UiTextarea, toast } from '../../ui';
+import { UiAlert, UiBadge, UiButton, UiField, UiIcon, UiInput, UiSelect, UiSkeleton, UiSwitch, UiTextarea, toast } from '../../ui';
 import { api, errText } from '../../api';
 import { can, me } from '../session';
 import { t } from '../../i18n';
@@ -145,7 +147,17 @@ async function loadQr() {
   try { qr.value = await api.get(`/api/v1/settings/receipt/qr?kind=${r.qr}${r.qr === 'custom' ? `&url=${encodeURIComponent(r.qr_url)}` : ''}`); } catch { qr.value = null; }
 }
 
-async function pair(kind: 'usb' | 'serial') { try { if (kind === 'usb') await pairUsb(); else await pairSerial(); toast.success(t('الطابعة اتوصلت')); } catch (e: any) { if (e?.name !== 'NotFoundError') toast.error(errText(e)); } }
+/** Is the printer the browser was given still there? Looked at when the page opens, when it is paired and when a cable moves. */
+const link = ref<'ok' | 'missing' | 'unknown'>('unknown');
+async function checkLink() {
+  try {
+    if (devices.printer === 'usb' && support.usb) { const all = await (navigator as any).usb.getDevices(); link.value = all.some((x: any) => devices.usb && x.vendorId === devices.usb.vendorId && x.productId === devices.usb.productId) ? 'ok' : 'missing'; }
+    else if (devices.printer === 'serial' && support.serial) link.value = (await (navigator as any).serial.getPorts()).length ? 'ok' : 'missing';
+    else link.value = 'unknown';
+  } catch { link.value = 'unknown'; }
+}
+watch(() => devices.printer, checkLink);
+async function pair(kind: 'usb' | 'serial') { try { if (kind === 'usb') await pairUsb(); else await pairSerial(); await checkLink(); toast.success(t('الطابعة اتوصلت')); } catch (e: any) { if (e?.name !== 'NotFoundError') toast.error(errText(e)); } }
 async function testPrint() {
   if (!direct()) { document.body.classList.add('rcp-print'); window.print(); setTimeout(() => document.body.classList.remove('rcp-print'), 500); return; }
   busy.value = 'test';
@@ -160,11 +172,13 @@ async function save() {
     Object.assign(r, s.value.receipt); saved = JSON.stringify(r); toast.success(t('شكل الإيصال اتحفظ')); }
   catch (e) { toast.error(errText(e)); } finally { busy.value = ''; }
 }
+const hw: any = typeof navigator !== 'undefined' ? navigator : {};
 onMounted(async () => {
+  checkLink(); for (const k of ['usb', 'serial']) { try { hw[k]?.addEventListener('connect', checkLink); hw[k]?.addEventListener('disconnect', checkLink); } catch { /* not supported here */ } }
   try { s.value = await api.get('/api/v1/settings'); Object.assign(r, s.value.receipt); saved = JSON.stringify(r); prevPaper.value = r.paper === 'a4' ? 'a4' : (String(devices.width) as any); loadQr(); }
   catch (e) { toast.error(errText(e)); }
 });
-onBeforeUnmount(() => clearTimeout(qt));
+onBeforeUnmount(() => { clearTimeout(qt); for (const k of ['usb', 'serial']) { try { hw[k]?.removeEventListener('connect', checkLink); hw[k]?.removeEventListener('disconnect', checkLink); } catch { /* nothing to undo */ } } });
 </script>
 <style>
 .dv-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,400px);gap:24px;align-items:start}

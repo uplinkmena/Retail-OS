@@ -10,12 +10,12 @@
 
     <section class="panel">
       <div class="panel-body row wrap">
-        <UiSelect v-if="branches.length > 1" v-model="f.branch_id" :options="branchFilter" style="max-width:190px" />
-        <UiInput v-model="f.from" type="date" style="max-width:165px" />
-        <UiInput v-model="f.to" type="date" style="max-width:165px" />
-        <UiSelect v-model="f.staff_id" :options="staffFilter" style="max-width:190px" />
-        <UiSelect v-model="f.status" :options="statusFilter" style="max-width:170px" />
-        <UiInput v-model="f.q" icon="search" :placeholder="$t('الاسم أو الرقم')" style="max-width:200px" @enter="apply" />
+        <UiSelect v-if="branches.length > 1" v-model="f.branch_id" :options="branchFilter" :aria-label="$t('الفرع')" style="max-width:190px" />
+        <UiInput v-model="f.from" type="date" :aria-label="$t('من تاريخ')" style="max-width:165px" />
+        <UiInput v-model="f.to" type="date" :aria-label="$t('إلى تاريخ')" style="max-width:165px" />
+        <UiSelect v-model="f.staff_id" :options="staffFilter" :aria-label="$t('الموظف')" style="max-width:190px" />
+        <UiSelect v-model="f.status" :options="statusFilter" :aria-label="$t('الحالة')" style="max-width:170px" />
+        <UiInput v-model="f.q" icon="search" :placeholder="$t('الاسم أو الرقم')" :aria-label="$t('الاسم أو الرقم')" style="max-width:200px" @enter="apply" />
         <UiButton icon="search" @click="apply">{{ $t('بحث') }}</UiButton>
       </div>
       <div class="panel-body flush">

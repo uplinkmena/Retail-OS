@@ -135,7 +135,7 @@ if (shopper.value) load(); else loading.value = false;
 <style>
 .sh-points{display:flex;flex-direction:column;align-items:center;gap:4px;padding:22px 16px;border-radius:var(--r-3);background:var(--brand);color:var(--brand-ink);text-align:center}
 .sh-points-num{font-family:var(--display);font-size:44px;line-height:1.05}
-.sh-tier{margin-top:6px;padding:4px 12px;border-radius:999px;background:rgba(255,255,255,.22);font-size:var(--fs-caption)}
+.sh-tier{margin-top:6px;padding:4px 12px;border-radius:999px;border:1px solid color-mix(in srgb,var(--brand-ink) 45%,transparent);font-size:var(--fs-caption)}
 .sh-coupon{display:flex;align-items:center;gap:10px;padding:12px;border:1px dashed var(--line-strong);border-radius:var(--r-3);background:var(--tile)}
 .sh-code{font-size:22px;letter-spacing:.08em}
 .sh-move{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}

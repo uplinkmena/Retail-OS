@@ -54,16 +54,16 @@
   --shadow-pop:0 12px 32px rgba(0,0,0,.45),0 2px 6px rgba(0,0,0,.3); --scrim:rgba(0,0,0,.6); color-scheme:dark;
 }
 :root[data-look="wardiya"][data-theme="light"]{
-  --ground:#F2F3F5; --tile:#FFFFFF; --tile-2:#F0F2F5; --tile-3:#E4E8ED; --ink:#101318; --ink-2:#434B57; --ink-3:#646D7A; --on-ink:#FFFFFF;
-  --line:#E0E4EA; --line-strong:#C3CAD4; --ok:#12804C; --ok-soft:#E2F2EA; --warn:#9A5B00; --warn-soft:#FBF0DC; --bad:#C0271C; --bad-soft:#FBE5E2;
+  --ground:#F2F3F5; --tile:#FFFFFF; --tile-2:#F0F2F5; --tile-3:#E4E8ED; --ink:#101318; --ink-2:#434B57; --ink-3:#5F6874; --on-ink:#FFFFFF;
+  --line:#E0E4EA; --line-strong:#C3CAD4; --ok:#117B49; --ok-soft:#E2F2EA; --warn:#9A5B00; --warn-soft:#FBF0DC; --bad:#C0271C; --bad-soft:#FBE5E2;
   --shadow-pop:0 12px 32px rgba(16,19,24,.14),0 2px 6px rgba(16,19,24,.08); --scrim:rgba(16,19,24,.45); color-scheme:light;
 }
 
 /* ---------- الرف (raff): calm, light, image-first ---------- */
 :root[data-look="raff"]{ --font:"IBM Plex Sans Arabic",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif; --display:"IBM Plex Sans Arabic",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace; --r-1:6px; --r-2:10px; --r-3:14px; }
 :root[data-look="raff"][data-theme="light"]{
-  --ground:#F6F4EF; --tile:#FFFFFF; --tile-2:#F1EEE7; --tile-3:#E7E2D8; --ink:#1C1B19; --ink-2:#4B4740; --ink-3:#6B665E; --on-ink:#FFFFFF;
-  --line:#E4DFD6; --line-strong:#D1C9BC; --ok:#1E7F4F; --ok-soft:#E6F2EA; --warn:#9A5B00; --warn-soft:#FAEFDB; --bad:#B4432A; --bad-soft:#F8E6E0;
+  --ground:#F6F4EF; --tile:#FFFFFF; --tile-2:#F1EEE7; --tile-3:#E7E2D8; --ink:#1C1B19; --ink-2:#4B4740; --ink-3:#68635C; --on-ink:#FFFFFF;
+  --line:#E4DFD6; --line-strong:#D1C9BC; --ok:#1D7A4C; --ok-soft:#E6F2EA; --warn:#9A5B00; --warn-soft:#FAEFDB; --bad:#B4432A; --bad-soft:#F8E6E0;
   --shadow-pop:0 14px 34px rgba(60,48,30,.14),0 2px 6px rgba(60,48,30,.08); --scrim:rgba(28,27,25,.42); color-scheme:light;
 }
 :root[data-look="raff"][data-theme="dark"]{
@@ -75,8 +75,8 @@
 /* ---------- السوق (souq): touch-first, bold signage ---------- */
 :root[data-look="souq"]{ --font:"Almarai",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif; --display:"Lalezar","Almarai",system-ui,sans-serif; --mono:"Almarai",ui-monospace,Menlo,monospace; --r-1:8px; --r-2:14px; --r-3:20px; --fs-h1:30px; --lh-h1:40px; }
 :root[data-look="souq"][data-theme="light"]{
-  --ground:#FBF3E4; --tile:#FFFDF8; --tile-2:#F6EDDB; --tile-3:#EDE0C7; --ink:#1B1A17; --ink-2:#4A443B; --ink-3:#6E655A; --on-ink:#FFFDF8;
-  --line:#EADFCB; --line-strong:#D9C8A9; --ok:#0F5C45; --ok-soft:#E2EBDD; --warn:#9A5B00; --warn-soft:#F8E6C4; --bad:#9B2F1C; --bad-soft:#F6DED3;
+  --ground:#FBF3E4; --tile:#FFFDF8; --tile-2:#F6EDDB; --tile-3:#EDE0C7; --ink:#1B1A17; --ink-2:#4A443B; --ink-3:#6B6257; --on-ink:#FFFDF8;
+  --line:#EADFCB; --line-strong:#D9C8A9; --ok:#0F5C45; --ok-soft:#E2EBDD; --warn:#965900; --warn-soft:#F8E6C4; --bad:#9B2F1C; --bad-soft:#F6DED3;
   --shadow-pop:0 16px 36px rgba(70,50,15,.16),0 2px 6px rgba(70,50,15,.08); --scrim:rgba(27,26,23,.42); color-scheme:light;
 }
 :root[data-look="souq"][data-theme="dark"]{
@@ -233,3 +233,36 @@ a.p-row:hover{background:var(--tile-2)}
 .page-enter-active{transition:opacity .18s var(--ease),transform .18s var(--ease)} .page-leave-active{transition:opacity .1s var(--ease)}
 .page-enter-from{opacity:0;transform:translateY(4px)} .page-leave-to{opacity:0}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-delay:0s!important;transition-duration:.001ms!important}}
+
+/* ===== touch: on a phone, a tablet or any touch screen every target is at least 44px (ui-ux-pro-max · WCAG 2.2) =====
+   The mouse keeps its compact sizes; `:root` in front beats the component files, whatever order they load in. */
+@media (pointer:coarse),(max-width:640px){
+  :root .ui-btn,:root .ui-btn.sm{height:44px}
+  :root .ui-btn.sm{padding:0 14px}
+  :root .ui-btn.icon-only,:root .ui-btn.icon-only.sm{width:44px;padding:0}
+  :root .ui-control:not(textarea){height:44px}
+  :root .ui-input-action{width:44px;height:44px;inset-inline-end:0}
+  :root .ui-switch{align-items:center;min-height:44px}
+  :root .side-link{height:44px}
+  :root .side-group{min-height:44px}
+  :root .side-icon-btn,:root .sh-icon{width:44px;height:44px}
+  :root .top-search{height:44px}
+  :root .sh-brand{min-height:44px}
+  :root .bk-chip,:root .pos-chip{height:44px}
+  :root .vv-x{width:44px;height:44px}
+  :root .ui-btn{min-width:44px}
+  :root .pcard-check,:root .sw,:root .pos-exit{width:44px;height:44px}
+  :root .color-in{height:44px}
+  :root .sh-cat{height:44px}
+  :root .sh-star{min-width:44px;min-height:44px;display:inline-grid;place-items:center}
+  :root .seg button{width:44px;height:44px}
+  :root .pos-chip{min-width:44px;justify-content:center}
+  :root .sh-qty button{width:44px;height:44px}
+  /* a link that stands on its own line is a target too */
+  :root .link-btn,:root a.caption,:root a[href^="tel:"]{min-height:44px;display:inline-flex;align-items:center}
+}
+@media (pointer:fine) and (min-width:641px){
+  /* the mouse: a switch's row is never shorter than the 24px WCAG 2.2 asks for, and a lone text link has room around it */
+  :root .ui-switch{min-height:28px}
+  :root .link-btn{padding-block:4px}
+}
