@@ -135,7 +135,9 @@ test('a return comes off the day it was taken, not off the day of the sale', { s
 });
 
 test('the series has a row for every day, including the ones nothing happened on', { skip }, async () => {
-  const from = new Date(Date.now() - 4 * 86400000).toLocaleDateString('en-CA', { timeZone: TZ });
+  // four CALENDAR days back in the store's zone — not 4 × 86400000 ms, which lands a day off across Egypt's DST change
+  const today = new Date().toLocaleDateString('en-CA', { timeZone: TZ }); const [y, m, d] = today.split('-').map(Number);
+  const from = new Date(Date.UTC(y, m - 1, d - 4)).toISOString().slice(0, 10);
   const s = await db!.withTenant(A.tenant.id, (c) => an!.series(c, A.tenant.id, span({ from }), false));
   assert.equal(s.length, 5, 'five days asked for, five rows back — a chart with holes in it lies');
   assert.equal(inv!.num(s[0].revenue), 0);
