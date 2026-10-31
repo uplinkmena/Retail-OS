@@ -69,7 +69,7 @@ export async function serviceVariant(c: PoolClient, tenantId: string, sku: strin
  * invoice still totals the agreed amount.
  */
 export async function settle(c: PoolClient, pos: PosCtx, input: {
-  variantId: string; amount: number; note: string; customerId?: string | null; held: number; doc: { kind: 'event' | 'rental' | 'rental_security' | 'laundry'; id: string } | null; rest?: PaymentIn[];
+  variantId: string; amount: number; note: string; customerId?: string | null; held: number; doc: { kind: 'event' | 'rental' | 'rental_security' | 'laundry' | 'job'; id: string } | null; rest?: PaymentIn[];
 }): Promise<any> {
   const tax = taxConfig(pos.settings);
   const amount = m2(input.amount);

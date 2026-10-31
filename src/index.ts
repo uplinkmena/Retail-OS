@@ -91,6 +91,7 @@ import { perfumeRoutes } from './modules/perfume/routes';
 import { vetRoutes } from './modules/vet/routes';
 import { bookshopRoutes } from './modules/bookshop/routes';
 import { autopartsRoutes } from './modules/autoparts/routes';
+import { workshopRoutes } from './modules/workshop/routes';
 import { bookshopTick } from './modules/bookshop/ticks';
 import { trialControlRoutes, welcomeRoutes } from './modules/trials/routes';
 import { trialsTick } from './modules/trials/ticks';
@@ -228,6 +229,7 @@ async function main() {
       await store.register(vetRoutes);
       await store.register(bookshopRoutes);
       await store.register(autopartsRoutes);
+      await store.register(workshopRoutes);
     });
   }, { prefix: '/api/v1' });
   // the kiosk door: a device token, one branch, prices and a pickup order, nothing else

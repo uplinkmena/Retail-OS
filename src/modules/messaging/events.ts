@@ -1158,6 +1158,54 @@ export const EVENTS: EventDef[] = [
     body: `*{{store}}*
 {{customer}}، فكّرناك إن هدومك جاهزة ومستنياك ({{pieces}} قطعة — تذكرة {{code}}) 🌷`,
   },
+  // ---------------------------------------------------------------- the workshop (M32)
+  {
+    key: 'job_quote', ar: 'عرض السعر', en: 'Quote',
+    desc: 'لما تبعت عرض السعر للعميل بإيدك من صفحة الشغلانة: الإجمالي والعربون.', descEn: 'When you send the quote by hand from the job page: the total and the deposit.',
+    audience: 'customer', since: 32, module: 'workshop', manual: true,
+    vars: [V.store, { key: 'customer', ar: 'اسم العميل', en: 'Customer', sample: 'أحمد محمود' }, { key: 'code', ar: 'رقم الشغلانة', en: 'Job', sample: 'J-00042' }, { key: 'title', ar: 'الشغلانة', en: 'Job title', sample: 'شبابيك الدور التاني' },
+      { key: 'total', ar: 'الإجمالي', en: 'Total', sample: '18,500.00' }, { key: 'deposit', ar: 'العربون', en: 'Deposit', sample: '9,250.00' }],
+    body: `*{{store}}*
+أهلاً {{customer}} — عرض سعر {{title}} (رقم {{code}}):
+الإجمالي: {{total}}
+العربون للبدء: {{deposit}}
+لو موافق كلّمنا وهنبدأ على طول.`,
+  },
+  {
+    key: 'job_payment', ar: 'استلام دفعة', en: 'Payment received',
+    desc: 'لما تستلم عربون أو دفعة على الشغلانة: المبلغ والباقي.', descEn: 'When a deposit or a payment is taken on a job: the amount and what is left.',
+    audience: 'customer', since: 32, module: 'workshop',
+    vars: [V.store, { key: 'customer', ar: 'اسم العميل', en: 'Customer', sample: 'أحمد محمود' }, { key: 'code', ar: 'رقم الشغلانة', en: 'Job', sample: 'J-00042' }, { key: 'amount', ar: 'المبلغ', en: 'Amount', sample: '9,250.00' }, { key: 'left', ar: 'الباقي', en: 'Left to pay', sample: '9,250.00' }],
+    body: `*{{store}}*
+{{customer}}، استلمنا {{amount}} على شغلانة {{code}} ✅
+الباقي: {{left}}`,
+  },
+  {
+    key: 'job_ready', ar: 'الشغلانة جاهزة', en: 'Job ready',
+    desc: 'لما الشغلانة تعدّي آخر مرحلة.', descEn: 'When the job passes its last stage.',
+    audience: 'customer', since: 32, module: 'workshop',
+    vars: [V.store, { key: 'customer', ar: 'اسم العميل', en: 'Customer', sample: 'أحمد محمود' }, { key: 'code', ar: 'رقم الشغلانة', en: 'Job', sample: 'J-00042' }, { key: 'title', ar: 'الشغلانة', en: 'Job title', sample: 'شبابيك الدور التاني' }, { key: 'left', ar: 'الباقي', en: 'Left to pay', sample: '9,250.00' }],
+    body: `*{{store}}*
+{{customer}}، {{title}} جاهزة ✅ (رقم {{code}})
+هنتواصل معاك لميعاد التركيب أو التسليم. الباقي: {{left}}`,
+  },
+  {
+    key: 'job_install', ar: 'ميعاد التركيب', en: 'Fitting appointment',
+    desc: 'لما تحدد ميعاد التركيب أو التسليم.', descEn: 'When the fitting or delivery appointment is set.',
+    audience: 'customer', since: 32, module: 'workshop',
+    vars: [V.store, { key: 'customer', ar: 'اسم العميل', en: 'Customer', sample: 'أحمد محمود' }, { key: 'code', ar: 'رقم الشغلانة', en: 'Job', sample: 'J-00042' }, { key: 'title', ar: 'الشغلانة', en: 'Job title', sample: 'شبابيك الدور التاني' }, { key: 'when', ar: 'الميعاد', en: 'When', sample: 'الخميس 12 نوفمبر، 10:00 ص' }],
+    body: `*{{store}}*
+{{customer}}، ميعاد تركيب {{title}}: {{when}} 🔧
+لو الميعاد مش مناسب كلّمنا.`,
+  },
+  {
+    key: 'job_balance', ar: 'تذكير بالباقي', en: 'Balance reminder',
+    desc: 'تذكير بإيدك بالباقي على الشغلانة.', descEn: 'A reminder, sent by hand, of what is left on a job.',
+    audience: 'customer', since: 32, module: 'workshop', manual: true,
+    vars: [V.store, { key: 'customer', ar: 'اسم العميل', en: 'Customer', sample: 'أحمد محمود' }, { key: 'code', ar: 'رقم الشغلانة', en: 'Job', sample: 'J-00042' }, { key: 'title', ar: 'الشغلانة', en: 'Job title', sample: 'شبابيك الدور التاني' }, { key: 'left', ar: 'الباقي', en: 'Left to pay', sample: '9,250.00' }],
+    body: `*{{store}}*
+{{customer}}، فكّرناك إن الباقي على {{title}} (رقم {{code}}): {{left}} 🌷`,
+  },
 ];
 
 export const EVENT_KEYS = EVENTS.map((e) => e.key);

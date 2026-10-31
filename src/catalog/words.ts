@@ -19,6 +19,7 @@ const BY_TEMPLATE: Record<string, { ar: Partial<Words>; en: Partial<Words> }[]> 
   BOOKSHOP: [place(['المكتبة', 'مكتبة', 'مكتبتك', 'للمكتبة'], ['the bookshop', 'a bookshop', 'your bookshop', 'to the bookshop'])],
   VET_PETS: [place(['العيادة', 'عيادة', 'عيادتك', 'للعيادة'], ['the clinic', 'a clinic', 'your clinic', 'to the clinic'])],
   BAKERY: [place(['المخبز', 'مخبز', 'مخبزك', 'للمخبز'], ['the bakery', 'a bakery', 'your bakery', 'to the bakery'])],
+  WORKSHOP: [place(['الورشة', 'ورشة', 'ورشتك', 'للورشة'], ['the workshop', 'a workshop', 'your workshop', 'to the workshop'])],
   LAUNDRY: [place(['المغسلة', 'مغسلة', 'مغسلتك', 'للمغسلة'], ['the laundry', 'a laundry', 'your laundry', 'to the laundry'])],
   EVENTS_HALL: [place(['القاعة', 'قاعة', 'قاعتك', 'للقاعة'], ['the hall', 'a hall', 'your hall', 'to the hall'])],
   SPORTS_CLUB: [place(['النادي', 'نادي', 'ناديك', 'للنادي'], ['the club', 'a club', 'your club', 'to the club']), people(['العضو', 'الأعضاء', 'للعضو'], ['the member', 'members', 'to the member'])],

@@ -4,7 +4,7 @@
  * has not shipped yet can still be enabled — the choice is stored and takes effect when it ships —
  * but the UI labels it honestly as "under construction" and nothing pretends it works.
  */
-export const BUILT_MILESTONE = 29;
+export const BUILT_MILESTONE = 32;
 
 export type ModuleDef = { key: string; ar: string; en: string; desc: string; group: string; since: number; core?: boolean; requires?: string[] };
 
@@ -83,6 +83,8 @@ export const MODULES: ModuleDef[] = [
   // halls and rental
   { key: 'events_hall', ar: 'قاعة المناسبات', en: 'Events hall', desc: 'تقويم القاعات بالفترات، حجز مبدئي بيتفك لوحده، باقات وإضافات بالسعر، عربون ودفعات، عقد للطباعة، وتذكير على واتساب.', group: 'bookings', since: 22, requires: ['crm', 'pos'] },
   { key: 'rental', ar: 'التأجير', en: 'Rental', desc: 'فساتين وبدل ومعدات: كل قطعة بكودها ومقاسها، الحجز مايتكررش على نفس الأيام، تسليم بتأمين، ورجوع بيحسب التأخير والتلف.', group: 'bookings', since: 23, requires: ['crm', 'pos'] },
+  // the workshop: a job made to order (M32)
+  { key: 'workshop', ar: 'الورشة والشغل بالطلب', en: 'Workshop & made-to-order jobs', desc: 'معاينة ومقاس وعرض سعر بالمتر أو القطعة، عربون محجوز، مراحل تنفيذ لكل حرفة بصور، تركيب أو تسليم بفاتورة واحدة، وأجور الصنايعية بالشغلانة. لورش الألوميتال والحدادة والنجارة وأي ورشة.', group: 'services', since: 32, requires: ['crm', 'pos'] },
   // the laundry
   { key: 'laundry', ar: 'المغسلة والدراي كلين', en: 'Laundry & dry cleaning', desc: 'استلام القطع بتيكت لكل قطعة وعيوبها، شغل بالمراحل (غسيل، كوي، جاهز) بالمسح، تسليم بفاتورة واحدة، مستعجل، استلام وتوصيل من البيت، اشتراكات بالقطعة، وتذكير على واتساب.', group: 'services', since: 24, requires: ['crm', 'pos'] },
   // services

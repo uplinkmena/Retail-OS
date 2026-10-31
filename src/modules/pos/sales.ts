@@ -64,7 +64,7 @@ export type SaleIn = {
   /** A pitch or court booking this invoice settles; its deposit may be spent here. */
   booking_id?: string | null;
   /** An events-hall booking or a rental whose held money this invoice spends (M22/M23). */
-  deposit_doc?: { kind: 'event' | 'rental' | 'rental_security' | 'laundry'; id: string } | null;
+  deposit_doc?: { kind: 'event' | 'rental' | 'rental_security' | 'laundry' | 'job'; id: string } | null;
   /** What a prepaid package covers of this bill — revenue taken the day it was sold, not today. */
   membership?: { id: string; amount: number } | null;
 };
@@ -150,6 +150,8 @@ async function checkDeposit(c: PoolClient, ctx: PosCtx, input: SaleIn, amount: n
         ? `SELECT code, paid AS held, sale_id AS done FROM rental_orders WHERE tenant_id=$1 AND id=$2 FOR UPDATE`
         : d.kind === 'laundry'
           ? `SELECT code, paid - refunded AS held, sale_id AS done FROM laundry_orders WHERE tenant_id=$1 AND id=$2 FOR UPDATE`
+        : d.kind === 'job'
+          ? `SELECT code, paid - refunded AS held, sale_id AS done FROM ws_jobs WHERE tenant_id=$1 AND id=$2 FOR UPDATE`
           : `SELECT code, security_held - security_returned - security_kept AS held, charges_sale_id AS done FROM rental_orders WHERE tenant_id=$1 AND id=$2 FOR UPDATE`;
     const b = await row<any>(c, q, [ctx.tenantId, d.id]);
     if (!b) throw errors.notFound('Booking');

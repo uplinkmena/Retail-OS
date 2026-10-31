@@ -135,6 +135,12 @@ export const PERMISSION_GROUPS = [
     ['rental.handover', 'التسليم والاستلام', 'Hand over and take back'],
     ['rental.manage', 'إعداد الأصناف والقطع وإلغاء التأجيرات', 'Set up items and pieces, cancel rentals'],
   ] },
+  { key: 'job', ar: 'الورشة', en: 'Workshop', perms: [
+    ['job.view', 'عرض الشغلانات', 'See the jobs'],
+    ['job.manage', 'المعاينات وعروض الأسعار والإعداد', 'Visits, quotes and setup'],
+    ['job.work', 'نقل الشغلانة بين المراحل والصور', 'Move jobs through the stages, add photos'],
+    ['job.money', 'العربون والدفعات والتسليم والأجور', 'Deposits, payments, handover and wages'],
+  ] },
   { key: 'laundry', ar: 'المغسلة', en: 'Laundry', perms: [
     ['laundry.view', 'عرض التذاكر والشغل', 'See tickets and the work'],
     ['laundry.counter', 'الاستلام والتسليم والدفع', 'Receive, collect and take payments'],
@@ -192,7 +198,7 @@ const only = (...keys: string[]) => ALL.filter((p) => keys.some((k) => p === k |
 export const ROLE_PRESETS: Record<string, { ar: string; en: string; perms: Permission[] }> = {
   owner: { ar: 'المالك', en: 'Owner', perms: ALL },
   manager: { ar: 'مدير', en: 'Manager', perms: without(['modules.manage', 'role.manage', 'audit.export', 'api.manage']) },
-  branch_manager: { ar: 'مدير فرع', en: 'Branch manager', perms: only('table.', 'kitchen.', 'restaurant.manage', 'production.', 'sports.desk', 'booking.manage', 'class.manage', 'nursery.', 'laundry.', 'supply.', 'perfume.', 'vet.', 'book.', 'print.', 'parts.', 'settings.view', 'branch.view', 'user.view', 'user.password', 'role.view', 'audit.view', 'product.', 'media.manage', 'inventory.', 'pos.', 'cash.', 'customer.view', 'customer.manage', 'customer.credit', 'review.moderate', 'request.manage', 'order.', 'delivery.assign', 'supplier.view', 'purchase.request', 'appointment.', 'repair.', 'warranty.manage', 'trade_in.manage', 'membership.manage', 'report.view', 'alert.view', 'approval.decide', 'payment.') },
+  branch_manager: { ar: 'مدير فرع', en: 'Branch manager', perms: only('job.', 'table.', 'kitchen.', 'restaurant.manage', 'production.', 'sports.desk', 'booking.manage', 'class.manage', 'nursery.', 'laundry.', 'supply.', 'perfume.', 'vet.', 'book.', 'print.', 'parts.', 'settings.view', 'branch.view', 'user.view', 'user.password', 'role.view', 'audit.view', 'product.', 'media.manage', 'inventory.', 'pos.', 'cash.', 'customer.view', 'customer.manage', 'customer.credit', 'review.moderate', 'request.manage', 'order.', 'delivery.assign', 'supplier.view', 'purchase.request', 'appointment.', 'repair.', 'warranty.manage', 'trade_in.manage', 'membership.manage', 'report.view', 'alert.view', 'approval.decide', 'payment.') },
   cashier: { ar: 'كاشير', en: 'Cashier', perms: only('product.view', 'media.manage', 'inventory.view', 'pos.sell', 'pos.discount', 'pos.reprint', 'cash.shift', 'customer.view', 'customer.manage', 'order.view', 'order.manage', 'appointment.view', 'payment.view') },
   sales: { ar: 'مبيعات', en: 'Sales', perms: only('product.view', 'media.manage', 'inventory.view', 'pos.sell', 'pos.discount', 'customer.view', 'customer.manage', 'order.view', 'order.manage', 'appointment.view', 'appointment.manage') },
   inventory_manager: { ar: 'مسؤول مخزن', en: 'Inventory manager', perms: only('branch.view', 'product.view', 'product.manage', 'product.cost', 'media.manage', 'inventory.', 'supplier.view', 'supplier.manage', 'purchase.request', 'report.view', 'alert.view') },
@@ -220,6 +226,8 @@ export const ROLE_PRESETS: Record<string, { ar: string; en: string; perms: Permi
   supply_driver: { ar: 'مندوب توريد', en: 'Supply driver', perms: only('supply.view', 'supply.deliver', 'pos.sell', 'customer.view', 'customer.credit', 'cash.shift', 'product.view') },
   laundry_counter: { ar: 'موظف استقبال مغسلة', en: 'Laundry counter', perms: only('laundry.view', 'laundry.counter', 'laundry.work', 'customer.view', 'customer.manage', 'pos.sell', 'pos.reprint', 'cash.shift') },
   laundry_worker: { ar: 'عامل مغسلة', en: 'Laundry worker', perms: only('laundry.view', 'laundry.work') },
+  workshop_lead: { ar: 'معاين / مهندس الورشة', en: 'Workshop lead', perms: only('job.view', 'job.manage', 'job.work', 'job.money', 'customer.view', 'customer.manage', 'pos.sell', 'pos.reprint', 'cash.shift', 'cash.move', 'product.view', 'inventory.view') },
+  craftsman: { ar: 'صنايعي', en: 'Craftsman', perms: only('job.view', 'job.work') },
   rental_agent: { ar: 'موظف تأجير', en: 'Rental agent', perms: only('rental.view', 'rental.book', 'rental.handover', 'customer.view', 'customer.manage', 'pos.sell', 'pos.reprint', 'cash.shift', 'product.view') },
   teacher: { ar: 'مدرّسة', en: 'Teacher', perms: only('nursery.view', 'nursery.daybook', 'nursery.health') },
   gate_officer: { ar: 'موظف بوابة', en: 'Gate officer', perms: only('nursery.view', 'nursery.gate') },
