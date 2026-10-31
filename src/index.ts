@@ -1,3 +1,4 @@
+import './envfile';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
@@ -49,6 +50,7 @@ import { seedExistingStores } from './modules/catalog/service';
 import { templateByCode } from './catalog/templates';
 import { mediaServeRoutes } from './modules/media/routes';
 import { platformRoutes } from './modules/platform/routes';
+import { setupRoutes } from './modules/platform/setup-routes';
 import { bootstrapPlatform, syncOwnerRoles } from './modules/platform/service';
 import { loadPublicUrl } from './platform/public-url';
 import { backupHealth, backupTick } from './platform/backup';
@@ -156,6 +158,7 @@ async function main() {
     await v1.register(welcomeRoutes, { prefix: '/auth' });
     // Control's signed calls for free trials: outside the platform guard, internal only (contract §3)
     await v1.register(trialControlRoutes, { prefix: '/platform/trials' });
+    await v1.register(setupRoutes, { prefix: '/setup' });
     await v1.register(platformRoutes, { prefix: '/platform' });
     await v1.register(mallPlatformRoutes, { prefix: '/platform/malls' });
     await v1.register(waWebhookRoutes, { prefix: '/wa' });
@@ -266,7 +269,7 @@ async function main() {
     appointmentReminderTick, warrantyTick, membershipTick, installmentTick, recurringBasketTick, backupTick,
     smartAlertTick, automationTick, autoPurchaseTick, licenseTick, supportTick, heartbeatTick, apiSweepTick, webhookTick, etaTick, chatTick, customReminderTick, sportsTick, nurseryTick, eventsTick, rentalTick, laundryTick, vetTick, bookshopTick, trialsTick].map((f) => async () => { await f(); }));
 
-  await app.listen({ port: config.port, host: '0.0.0.0' });
+  await app.listen({ port: config.port, host: process.env.HOST || '0.0.0.0' });
   const stop = async () => { app.log.info('shutting down'); stopDispatcher(); await app.close(); await pool.end(); redis.disconnect(); process.exit(0); };
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
 }

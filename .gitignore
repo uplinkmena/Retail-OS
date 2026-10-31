@@ -14,3 +14,6 @@ data/
 # بيانات دخول تتولّد وقت التركيب — لا ترفع أبدًا
 deploy/onprem/owner-credentials.txt
 deploy/onprem/*credentials*
+desktop/.cache/
+desktop/.stage/
+desktop/out/

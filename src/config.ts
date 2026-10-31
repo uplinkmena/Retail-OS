@@ -4,7 +4,7 @@ function required(name: string): string {
   if (!v) throw new Error(`Missing required env var ${name}`);
   return v;
 }
-export const VERSION = '0.28.2';
+export const VERSION = '0.30.0';
 export const config = {
   port: Number(env.PORT || 3000),
   publicUrl: env.PUBLIC_URL || 'http://localhost:3000',
@@ -16,6 +16,9 @@ export const config = {
   /** UPLINK WA, reachable inside the docker network; a store may still be pointed at another base URL. */
   waBaseUrl: env.WA_BASE_URL || 'http://uplink-otp:3000',
   mediaDir: env.MEDIA_DIR || '/data/media',
+  /** 'desktop' = the Windows program on the shop's own PC: backups on by default, to its own disk and flash drive. */
+  edition: (env.EDITION === 'desktop' ? 'desktop' : 'server') as 'desktop' | 'server',
+  backupDir: env.BACKUP_DIR || '/data/backups',
   /** Shared with UPLINKO Control to sign trial provisioning; the deploy reads it from a root-only file. Never logged. */
   trialProvisionSecret: env.TRIAL_PROVISION_SECRET || '',
   /** A spare database a test restore may use when the app's own role may not create one of its own. */

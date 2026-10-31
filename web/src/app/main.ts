@@ -3,7 +3,7 @@ import { createRouter, createWebHistory } from 'vue-router';
 import { t } from '../i18n';
 import '../ui/tokens.css';
 import App from './App.vue';
-import { setAuthHandlers } from '../api';
+import { api, setAuthHandlers } from '../api';
 import { bootTheme } from '../theme';
 import { me, loadMe } from './session';
 import { platformMe, loadPlatformMe } from '../platform/session';
@@ -16,6 +16,7 @@ loadBrand();
 const routes = [
   // store back office
   { path: '/login', component: () => import('./views/Login.vue'), meta: { public: true } },
+  { path: '/setup', component: () => import('./views/Setup.vue'), meta: { public: true, bare: true } },
   { path: '/welcome', component: () => import('./views/Welcome.vue'), meta: { public: true } },
   { path: '/', component: () => import('./views/Home.vue') },
   // the nursery: the gate, the room, the children, their fees and the bus
@@ -221,6 +222,7 @@ const routes = [
 ];
 const router = createRouter({ history: createWebHistory('/'), routes, scrollBehavior: () => ({ top: 0 }) });
 
+let setupNeeded: boolean | null = null;
 router.beforeEach(async (to) => {
   if (to.meta.shop) {
     try { await loadShop(String(to.params.slug)); } catch { return { path: '/', query: { unknown_store: String(to.params.slug) } }; }
@@ -228,6 +230,10 @@ router.beforeEach(async (to) => {
     if (to.meta.mine && !shopper.value) return { path: `/s/${to.params.slug}/login`, query: { next: to.fullPath } };
     return true;
   }
+  // the Windows program opens on its first-run screen until it is activated and has a shop
+  if (setupNeeded === null) setupNeeded = await api.get('/api/v1/setup').then((r: any) => !!r.needed).catch(() => false);
+  if (setupNeeded && to.path !== '/setup' && !to.path.startsWith('/platform')) return { path: '/setup' };
+  if (to.path === '/setup' && setupNeeded) return true;
   if (to.meta.public) return true;
   if (to.meta.platform) {
     if (platformMe.value) return true;

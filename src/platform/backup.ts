@@ -43,12 +43,21 @@ export type BackupSettings = {
   passphrase: string;          // never returned by any route; only its presence is
 };
 
+const WIN = process.platform === 'win32';
+/** Where a flash drive shows up: Linux mounts it under these; Windows gives it a drive letter. */
+const driveRoots = () => (WIN ? 'DEFGHIJKLMNOPQRSTUVWXYZ'.split('').map((l) => `${l}:\\`) : ['/media', '/run/media', '/mnt']);
+const DESKTOP = config.edition === 'desktop';
+/**
+ * On the shop's own PC a backup is on from the first day, to its own disk and to any flash drive carrying the
+ * marker — and it runs late morning, because a shop's PC is often off at three at night: the first check after
+ * the hour runs it, so a PC switched on at noon is backed up at noon.
+ */
 export const DEFAULT_BACKUP: BackupSettings = {
-  enabled: false,
-  at: '03:00',
-  local_dir: '/data/backups',
+  enabled: DESKTOP,
+  at: DESKTOP ? '11:00' : '03:00',
+  local_dir: config.backupDir,
   keep_local: 0,
-  removable: { enabled: false, marker: 'UPLINK-BACKUP.txt', roots: ['/media', '/run/media', '/mnt'], keep: 0 },
+  removable: { enabled: DESKTOP, marker: 'UPLINK-BACKUP.txt', roots: driveRoots(), keep: 0 },
   remote: { kind: 'none', url: '', user: '', password: '', dir: 'UPLINK-Retail-OS', keep: 0, ca_cert: '', pin: '' },
   encrypt: false,
   passphrase: '',
@@ -62,6 +71,7 @@ export const DEFAULT_BACKUP: BackupSettings = {
  */
 export function safeDir(dir: string): boolean {
   const d = (dir || '').trim();
+  if (WIN) return /^[A-Za-z]:[\\/]/.test(d) && !/^[A-Za-z]:[\\/]Windows([\\/]|$)/i.test(d);
   return !!d && d.startsWith('/') && !/^\/(proc|sys|dev)(\/|$)/.test(d);
 }
 
@@ -77,7 +87,7 @@ export function backupSettings(raw: any): BackupSettings {
     removable: {
       enabled: !!r.enabled,
       marker: (r.marker || DEFAULT_BACKUP.removable.marker).replace(/[/\\]/g, ''),
-      roots: Array.isArray(r.roots) && r.roots.length ? r.roots : DEFAULT_BACKUP.removable.roots,
+      roots: Array.isArray(r.roots) && r.roots.length ? r.roots : driveRoots(),
       keep: Math.max(0, Number(r.keep) || 0),
     },
     remote: {
@@ -171,12 +181,22 @@ export async function decryptFile(src: string, dst: string, passphrase: string):
   await pipeline(fs.createReadStream(src, { start: 35, end: size - 17 }), dec, fs.createWriteStream(dst));
 }
 
+/** How many files a folder holds, all the way down — what `find -type f | wc -l` said, on any system. */
+function countFiles(dir: string): number {
+  let n = 0;
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) n += e.isDirectory() ? countFiles(path.join(dir, e.name)) : e.isFile() ? 1 : 0;
+  return n;
+}
+
 /** Where a removable drive actually is right now: the one carrying the shop's own marker file. */
 export function findRemovable(s: BackupSettings): string | null {
   for (const root of s.removable.roots) {
-    if (!fs.existsSync(root)) continue;
-    // the drive itself may be the root (a fixed mount) or one level under it (auto-mounted by label)
-    const candidates = [root, ...fs.readdirSync(root).map((d) => path.join(root, d))];
+    let candidates: string[];
+    try {
+      if (!fs.existsSync(root)) continue;
+      // a Windows drive letter is the drive itself; a Linux root holds the drive one level under it (mounted by label)
+      candidates = WIN ? [root] : [root, ...fs.readdirSync(root).map((d) => path.join(root, d))];
+    } catch { continue; /* an empty card reader answers with an error, not with nothing */ }
     for (const dir of candidates) {
       try {
         if (fs.statSync(dir).isDirectory() && fs.existsSync(path.join(dir, s.removable.marker))) return dir;
@@ -260,7 +280,7 @@ export async function testWebdav(s: BackupSettings): Promise<{ ok: boolean; stat
   if (!s.remote.password) return { ok: false, error: 'No app password is saved', error_ar: 'مفيش كلمة مرور محفوظة — اكتبها واحفظ الأول' };
   const ca = caArgs(s);
   try {
-    const r = await run('curl', ['-sS', '-o', '/dev/null', '-w', '%{http_code}', '--connect-timeout', '10', '--max-time', '30', ...ca.args,
+    const r = await run('curl', ['-sS', '-o', os.devNull, '-w', '%{http_code}', '--connect-timeout', '10', '--max-time', '30', ...ca.args,
       '-X', 'PROPFIND', '-H', 'Depth: 0', s.remote.url, '--config', '-'], { stdin: `user = "${s.remote.user}:${s.remote.password}"\n` });
     const status = Number(r.out.trim()) || 0;
     if (r.code === 90) return { ok: false, error: 'The server is not holding the key you pinned', error_ar: 'مفتاح السيرفر مش هو اللي مثبّت هنا — يا إما الشهادة اتغيّرت، يا إما ده مش نفس السيرفر', seen_pin: await serverPin(s.remote.url) };
@@ -310,7 +330,7 @@ export async function runBackup(opts: { trigger?: 'schedule' | 'manual' | 'deplo
   if (!row) throw new Error('could not name this backup');
   const id = row.id as string;
   const destinations: any[] = [];
-  const work = fs.mkdtempSync(path.join('/tmp', 'ros-backup-'));
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'ros-backup-'));
   let final: string | null = null;
 
   const finish = async (status: 'ok' | 'failed', extra: any = {}) => {
@@ -335,7 +355,7 @@ export async function runBackup(opts: { trigger?: 'schedule' | 'manual' | 'deplo
     if (fs.existsSync(config.mediaDir)) {
       const t = await run('tar', ['-czf', mediaTar, '-C', config.mediaDir, '.']);
       if (t.code !== 0) throw new Error(`tar: ${t.err.slice(0, 200)}`);
-      media = Number((await run('sh', ['-c', `find ${JSON.stringify(config.mediaDir)} -type f | wc -l`])).out.trim()) || 0;
+      media = countFiles(config.mediaDir);
     } else {
       fs.writeFileSync(mediaTar, '');
     }
@@ -435,7 +455,7 @@ export async function verifyBackup(id: string): Promise<{ ok: boolean; tables: n
   if (!local) throw new Error('مفيش نسخة على القرص المحلي نجرّبها');
   const raw = (await pone<any>(`SELECT value FROM platform_settings WHERE key='backup'`))?.value;
   const s = backupSettings(raw);
-  const work = fs.mkdtempSync(path.join('/tmp', 'ros-verify-'));
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'ros-verify-'));
   const scratch = `ros_verify_${Date.now().toString(36)}`;
   const admin = config.databaseUrl.replace(/\/[^/?]+(\?|$)/, '/postgres$1');
   const target = config.databaseUrl.replace(/\/[^/?]+(\?|$)/, `/${scratch}$1`);

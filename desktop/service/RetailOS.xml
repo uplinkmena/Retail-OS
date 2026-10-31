@@ -1,0 +1,20 @@
+<!-- The server as a Windows service (WinSW). Its secrets are not here: ENV_FILE points at ProgramData. -->
+<service>
+  <id>UPLINKO-RetailOS</id>
+  <name>UPLINKO Retail OS</name>
+  <description>UPLINKO Retail OS — the shop's own server on this PC.</description>
+  <executable>%BASE%\..\node\node.exe</executable>
+  <arguments>"%BASE%\..\app\dist\index.js"</arguments>
+  <workingdirectory>%BASE%\..\app</workingdirectory>
+  <env name="ENV_FILE" value="%ProgramData%\UPLINKO\RetailOS\config.env"/>
+  <env name="PATH" value="%BASE%\..\pgsql\bin;%SystemRoot%\System32;%PATH%"/>
+  <depend>UPLINKO-RetailOS-DB</depend>
+  <startmode>Automatic</startmode>
+  <onfailure action="restart" delay="5 sec"/>
+  <onfailure action="restart" delay="15 sec"/>
+  <onfailure action="restart" delay="60 sec"/>
+  <resetfailure>1 hour</resetfailure>
+  <stoptimeout>20 sec</stoptimeout>
+  <logpath>%ProgramData%\UPLINKO\RetailOS\logs</logpath>
+  <log mode="roll-by-size"><sizeThreshold>10240</sizeThreshold><keepFiles>8</keepFiles></log>
+</service>

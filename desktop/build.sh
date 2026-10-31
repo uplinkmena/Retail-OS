@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# Builds the Windows installer, on Linux, with docker: desktop/out/UPLINKO-Retail-OS-Setup-<version>.exe
+#   node.exe (win-x64) + the server and the web app + their Windows node_modules + PostgreSQL's Windows
+#   binaries (bin/lib/share only) + WinSW for the service + the setup scripts, packed by NSIS.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+ROOT=$PWD
+# shellcheck disable=SC1091
+source desktop/versions.env
+VERSION=$(sed -n 's/^ *"version": "\([^"]*\)".*/\1/p' package.json | head -1)
+CACHE=$ROOT/desktop/.cache STAGE=$ROOT/desktop/.stage OUT=$ROOT/desktop/out
+UIDGID="$(id -u):$(id -g)"
+rm -rf "$STAGE"; mkdir -p "$CACHE" "$OUT" "$STAGE"/payload/{app,node,pgsql,winsw,setup,launcher}
+say() { printf '\n== %s\n' "$*"; }
+
+fetch() { # url name sha256
+  local f="$CACHE/$2"
+  if [ ! -s "$f" ]; then curl -fsSL --retry 3 -o "$f.part" "$1"; mv "$f.part" "$f"; fi
+  local got; got=$(sha256sum "$f" | cut -d' ' -f1)
+  if [ -n "$3" ] && [ "$got" != "$3" ]; then echo "checksum mismatch for $2: $got"; rm -f "$f"; exit 1; fi
+  [ -n "$3" ] || echo "   pin this in versions.env: $2 sha256=$got"
+}
+
+say "tools image"
+docker build -q -t ros-desktop-tools -f desktop/tools.Dockerfile desktop >/dev/null
+tools() { docker run --rm -u "$UIDGID" -v "$ROOT:/w" -w /w ros-desktop-tools "$@"; }
+
+say "downloads"
+fetch "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-win-x64.zip" "node-$NODE_VERSION.zip" "$NODE_SHA256"
+fetch "https://get.enterprisedb.com/postgresql/postgresql-$PG_VERSION-windows-x64-binaries.zip" "pgsql-$PG_VERSION.zip" "$PG_SHA256"
+fetch "https://github.com/winsw/winsw/releases/download/v$WINSW_VERSION/WinSW-x64.exe" "winsw-$WINSW_VERSION.exe" "$WINSW_SHA256"
+
+say "server + web app, with their Windows modules"
+docker run --rm -v "$ROOT:/src:ro" -v "$STAGE/payload/app:/out" node:22-bookworm bash -euc "
+  mkdir /b && cd /b
+  tar -C /src --exclude=node_modules --exclude=dist --exclude=.git -cf - package.json package-lock.json tsconfig.json src migrations web | tar -xf -
+  npm ci --no-audit --no-fund --loglevel=error
+  npm run build --silent
+  (cd web && npm ci --no-audit --no-fund --loglevel=error && npx vite build --logLevel error)
+  mkdir prod && cp package.json package-lock.json prod/
+  (cd prod && npm ci --omit=dev --os=win32 --cpu=x64 --no-audit --no-fund --loglevel=error)
+  test -d prod/node_modules/@img/sharp-win32-x64 || { echo 'sharp has no Windows build in node_modules'; exit 1; }
+  cp -r dist migrations package.json /out/ && cp -r prod/node_modules /out/node_modules && mkdir -p /out/web && cp -r web/dist /out/web/dist
+  chown -R $UIDGID /out"
+
+say "node.exe, PostgreSQL, WinSW"
+tools sh -euc "
+  unzip -p desktop/.cache/node-$NODE_VERSION.zip node-v$NODE_VERSION-win-x64/node.exe > desktop/.stage/payload/node/node.exe
+  unzip -q desktop/.cache/pgsql-$PG_VERSION.zip 'pgsql/bin/*' 'pgsql/lib/*' 'pgsql/share/*' -d desktop/.stage/pg
+  mv desktop/.stage/pg/pgsql/* desktop/.stage/payload/pgsql/ && rm -rf desktop/.stage/pg
+  cp desktop/.cache/winsw-$WINSW_VERSION.exe desktop/.stage/payload/winsw/RetailOS.exe
+  cp desktop/service/RetailOS.xml desktop/.stage/payload/winsw/RetailOS.xml"
+
+say "setup scripts, launcher, icon"
+tools sh -euc "
+  for f in desktop/setup/*.ps1; do { printf '\357\273\277'; sed 's/\$/\r/' \"\$f\"; } > desktop/.stage/payload/setup/\$(basename \"\$f\"); done
+  { printf '\377\376'; sed 's/\$/\r/' desktop/launcher/open.vbs | iconv -f UTF-8 -t UTF-16LE; } > desktop/.stage/payload/launcher/open.vbs
+  rsvg-convert -w 256 -h 256 web/public/icons/icon.svg -o desktop/.stage/icon.png
+  convert desktop/.stage/icon.png -define icon:auto-resize=256,128,64,48,32,16 desktop/.stage/payload/setup/uplinko.ico"
+
+say "installer"
+tools makensis -V2 -DVERSION="$VERSION" -DSTAGE=/w/desktop/.stage -DOUTFILE="/w/desktop/out/UPLINKO-Retail-OS-Setup-$VERSION.exe" desktop/installer/setup.nsi
+ls -la "$OUT/UPLINKO-Retail-OS-Setup-$VERSION.exe"
+du -sh "$STAGE/payload"/* | sort -h
