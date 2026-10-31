@@ -19,7 +19,7 @@
           </div>
           <div class="form-grid">
             <UiField :label="$t('اللون')" :hint="$t('بيظهر في الأزرار والكاشير وتطبيق العميل')" v-slot="x">
-              <div class="hstack"><input :id="x.id" type="color" v-model="br.brand" class="color-in" @input="preview" /><UiInput v-model="br.brand" mono style="max-width:130px" @update:model-value="preview" /></div>
+              <div class="hstack"><input :id="x.id" type="color" v-model="br.brand" class="color-in" @input="preview" /><UiInput v-model="br.brand" mono :aria-label="$t('كود اللون')" style="max-width:130px" @update:model-value="preview" /></div>
             </UiField>
             <UiField :label="$t('الوضع الافتراضي للموظفين')" v-slot="x"><UiSelect :id="x.id" v-model="br.mode" :options="[{ value: 'light', label: $t('فاتح') }, { value: 'dark', label: $t('داكن') }, { value: 'auto', label: $t('حسب الجهاز') }]" @update:model-value="preview" /></UiField>
           </div>

@@ -71,7 +71,7 @@ async function seed() {
   const mona = (await api(o, 'POST', '/api/v1/parts/customers', { name: 'منى عادل', phone: '01022223333' })).id;
   const car3 = await api(o, 'POST', '/api/v1/parts/cars', { customer_id: mona, vehicle_id: V('كورولا', 2014), year: 2018, plate_letters: 'س ط ن', plate_numbers: '782', color: 'أسود' });
   // invoices on the cars
-  await api(o, 'POST', '/api/v1/parts/sell', { register_id: reg.id, customer_id: reda, car_id: car1.id, lines: [{ variant_id: P['فلتر زيت فيرنا / إلنترا'], qty: 1 }, { variant_id: P['زيت موتور 5W-30 — 4 لتر'], qty: 1 }], payments: [{ method: 'credit', amount: 126 + 1035 }] });
+  const sale1 = await api(o, 'POST', '/api/v1/parts/sell', { register_id: reg.id, customer_id: reda, car_id: car1.id, lines: [{ variant_id: P['فلتر زيت فيرنا / إلنترا'], qty: 1 }, { variant_id: P['زيت موتور 5W-30 — 4 لتر'], qty: 1 }], payments: [{ method: 'credit', amount: 126 + 1035 }] });
   await api(o, 'POST', '/api/v1/parts/sell', { register_id: reg.id, customer_id: reda, car_id: car1.id, lines: [{ variant_id: P['تيل فرامل قدام فيرنا — كوري'], qty: 1 }], payments: [{ method: 'credit', amount: 702 }] });
   await api(o, 'POST', '/api/v1/parts/sell', { register_id: reg.id, customer_id: mona, car_id: car3.id, lines: [{ variant_id: P['تيل فرامل قدام كورولا'], qty: 1 }], payments: [{ method: 'cash', amount: 950 }] });
   // parts asked for
@@ -84,7 +84,10 @@ async function seed() {
   const driver = (await api(o, 'POST', '/api/v1/customers', { name: 'يوسف أحمد', phone: '01066667777' })).id;
   const fam = { c: `ros_shop=${shopperCookie(driver, me.tenant.id).value}` };
   await api(fam, 'POST', `/api/v1/shop/${SLUG}/parts/request`, { vehicle_id: V('فيرنا'), year: 2016, part_text: 'مرايا جانبية يمين', notes: 'بإشارة' });
-  return { o, P, car1, reda, driver, tenant: me.tenant };
+  await api(o, 'PUT', '/api/v1/settings/profile', { name: 'قطع غيار السعد', legal_name: 'شركة السعد لتجارة قطع الغيار', tax_number: '512-334-908', commercial_register: '88213', phone: '01000000000', email: null, website: null, city: 'الجيزة', address: 'شارع الهرم، أمام التعاون' });
+  await api(o, 'PUT', '/api/v1/settings/receipt', { paper: '80', show_logo: true, show_address: true, show_phone: true, show_tax_no: true, show_cr: true, show_cashier: true, show_customer: true, show_barcode: true,
+    qr: 'shop', qr_url: null, qr_label: 'اطلب قطعتك من موبايلك', header: 'مفتوحين يوميًا من 10 الصبح لـ 11 بالليل', footer: 'كل القطع عليها ضمان التركيب', policy: 'الاستبدال خلال 14 يوم بالإيصال والقطعة في كرتونتها', thanks: 'شكرًا لزيارتك — طريقك سالم', font: 'normal', copies: 1 });
+  return { o, P, car1, reda, driver, tenant: me.tenant, sale1: sale1.sale };
 }
 
 (async () => {
@@ -155,6 +158,17 @@ async function seed() {
   await shot(st, '/', 390, 'p16_home_phone', null, true);
   await shot(st, `/parts?car=${s.car1.id}`, 1440, 'p17_finder_dark', async (p) => {
     for (let i = 0; i < 3; i++) { if ((await p.evaluate(() => document.documentElement.dataset.theme)) === 'dark') break; await p.click('button[aria-label="تبديل الوضع الفاتح والداكن"]'); await wait(300); }
+  });
+  await shot(st, '/devices', 1440, 'd01_devices', null, true);
+  await shot(st, '/devices', 390, 'd02_devices_phone', null, true);
+  await shot(st, `/receipt/${s.sale1.id}`, 1440, 'd03_receipt', null, true);
+  await shot(st, '/settings', 1440, 'd04_settings');
+  await shot(st, '/pos', 1440, 'd05_pos');
+  await shot(st, '/parts/today', 1440, 'd06_home_dark', async (p) => {
+    for (let i = 0; i < 3; i++) { if ((await p.evaluate(() => document.documentElement.dataset.theme)) === 'dark') break; await p.click('button[aria-label="تبديل الوضع الفاتح والداكن"]'); await wait(300); }
+  });
+  await shot(st, '/parts/today', 1440, 'd07_home_light', async (p) => {
+    for (let i = 0; i < 3; i++) { if ((await p.evaluate(() => document.documentElement.dataset.theme)) === 'light') break; await p.click('button[aria-label="تبديل الوضع الفاتح والداكن"]'); await wait(300); }
   });
   await st.close();
   const en = await staff(true);

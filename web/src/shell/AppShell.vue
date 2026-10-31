@@ -7,11 +7,15 @@
         <span class="side-brand-text"><strong class="truncate">{{ me?.tenant.name }}</strong><span class="caption t-3 truncate">{{ me?.tenant.template_name }}</span></span>
       </router-link>
       <nav class="side-nav">
-        <template v-for="g in groups" :key="g.label">
-          <div v-if="g.items.length" class="side-group">{{ g.label }}</div>
-          <router-link v-for="it in g.items" :key="it.to" :to="it.to" class="side-link" :class="{ on: isOn(it.to) }" @click="navOpen = false">
-            <UiIcon :name="it.icon" :size="18" /><span>{{ it.label }}</span>
-          </router-link>
+        <template v-for="(g, gi) in shownGroups" :key="g.label">
+          <button type="button" class="side-group" :aria-expanded="groupOpen(g, gi)" @click="toggleGroup(g, gi)">
+            <span class="grow">{{ g.label }}</span><UiIcon name="chevron-down" :size="14" class="side-chev" />
+          </button>
+          <div v-show="groupOpen(g, gi)" class="side-items">
+            <router-link v-for="it in g.items" :key="it.to" :to="it.to" class="side-link" :class="{ on: isOn(it.to) }" :aria-current="isOn(it.to) ? 'page' : undefined" @click="navOpen = false">
+              <UiIcon :name="it.icon" :size="18" /><span class="truncate">{{ it.label }}</span>
+            </router-link>
+          </div>
         </template>
       </nav>
       <div class="side-foot">
@@ -238,6 +242,16 @@ const active = computed(() => {
   return hits.sort((a, b) => b.length - a.length)[0] || '';
 });
 const isOn = (to: string) => active.value === to;
+/** Groups fold away: the first two and the one you are in stay open; what you open or close is remembered. */
+const shownGroups = computed(() => groups.value.filter((g) => g.items.length));
+const NAV_KEY = 'ros.nav.groups';
+const navState = ref<Record<string, boolean>>((() => { try { return JSON.parse(localStorage.getItem(NAV_KEY) || '{}'); } catch { return {}; } })());
+const navKeyOf = (g: any) => g.items[0]?.to || g.label;
+const groupOpen = (g: any, i: number) => g.items.some((it: any) => isOn(it.to)) || (navKeyOf(g) in navState.value ? navState.value[navKeyOf(g)] : i < 2);
+function toggleGroup(g: any, i: number) {
+  navState.value = { ...navState.value, [navKeyOf(g)]: !groupOpen(g, i) };
+  try { localStorage.setItem(NAV_KEY, JSON.stringify(navState.value)); } catch { /* private mode */ }
+}
 const commands = computed(() => [
   { label: t('انتقال'), items: groups.value.flatMap((g) => g.items).map((i) => ({ id: i.to, label: i.label, icon: i.icon, action: () => router.push(i.to) })) },
   { label: t('إجراءات'), items: [
@@ -267,26 +281,37 @@ onUnmounted(() => document.removeEventListener('keydown', onKey));
 </script>
 <style>
 .shell{display:flex;min-height:100vh}
-.side{position:sticky;top:0;height:100vh;width:var(--side-w);flex:none;display:flex;flex-direction:column;background:var(--tile);border-inline-end:1px solid var(--line);z-index:var(--z-drawer)}
-.side-brand{display:flex;align-items:center;gap:12px;padding:16px;border-bottom:1px solid var(--line);color:var(--ink);text-decoration:none!important}
-.side-logo{width:40px;height:40px;border-radius:var(--r-2);object-fit:contain;background:var(--tile-2)}
+.side{position:sticky;top:0;height:100vh;width:var(--side-w);flex:none;display:flex;flex-direction:column;background:var(--side-bg);color:var(--side-ink);border-inline-end:1px solid var(--side-line);z-index:var(--z-drawer)}
+.side-brand{display:flex;align-items:center;gap:12px;padding:16px;border-bottom:1px solid var(--side-line);color:var(--side-ink);text-decoration:none!important}
+.side-brand .t-3{color:var(--side-ink-3)}
+.side-logo{width:40px;height:40px;border-radius:var(--r-2);object-fit:contain;background:#fff}
 .side-mono{width:40px;height:40px;flex:none;border-radius:var(--r-2);display:grid;place-items:center;background:var(--brand);color:var(--brand-ink);font-family:var(--display);font-weight:700;font-size:19px}
 .side-brand-text{display:flex;flex-direction:column;min-width:0;line-height:1.35}
-.side-nav{flex:1;overflow:auto;padding:10px 10px 16px;display:flex;flex-direction:column;gap:2px}
-.side-group{padding:14px 10px 6px;font-size:11.5px;font-weight:600;color:var(--ink-3);letter-spacing:.02em}
-.side-link{display:flex;align-items:center;gap:12px;height:42px;padding:0 12px;border-radius:var(--r-2);color:var(--ink-2);font-size:var(--fs-sm);font-weight:500;text-decoration:none!important;transition:background var(--t-fast),color var(--t-fast)}
-.side-link:hover{background:var(--tile-2);color:var(--ink)}
-.side-link.on{background:var(--brand-soft);color:var(--ink);font-weight:600}
-.side-link.on .ui-icon{color:var(--brand-text)}
-.side-foot{display:flex;align-items:center;gap:6px;padding:10px;border-top:1px solid var(--line)}
-.side-user{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:6px;border-radius:var(--r-2);color:var(--ink);text-decoration:none!important}
-.side-user:hover{background:var(--tile-2)}
-.side-avatar{width:34px;height:34px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--tile-3);font-weight:700;font-size:13px}
+.side-nav{flex:1;overflow:auto;padding:8px 10px 16px;display:flex;flex-direction:column;gap:1px;scrollbar-width:thin;scrollbar-color:var(--side-tile) transparent}
+.side-group{display:flex;align-items:center;gap:6px;width:100%;margin-top:10px;padding:6px 10px;border-radius:var(--r-1);font-size:11.5px;font-weight:600;color:var(--side-ink-3);letter-spacing:.02em;text-align:start}
+.side-group:hover{color:var(--side-ink-2)}
+.side-chev{transition:transform var(--t-fast) var(--ease)}
+.side-group[aria-expanded="false"] .side-chev{transform:rotate(90deg)}
+[dir="ltr"] .side-group[aria-expanded="false"] .side-chev{transform:rotate(-90deg)}
+.side-items{display:flex;flex-direction:column;gap:1px}
+.side-link{position:relative;display:flex;align-items:center;gap:12px;height:40px;padding:0 12px;border-radius:var(--r-2);color:var(--side-ink-2);font-size:var(--fs-sm);font-weight:500;text-decoration:none!important;transition:background var(--t-fast),color var(--t-fast)}
+.side-link:hover{background:var(--side-hover);color:var(--side-ink)}
+.side-link.on{background:var(--side-on);color:var(--side-on-ink);font-weight:600}
+.side-link.on .ui-icon{color:var(--side-on-icon)}
+.side-link.on::before{content:"";position:absolute;inset-inline-start:-10px;top:9px;bottom:9px;width:3px;border-radius:0 3px 3px 0;background:var(--brand)}
+[dir="rtl"] .side-link.on::before{border-radius:3px 0 0 3px}
+.side-foot{display:flex;align-items:center;gap:6px;padding:10px;border-top:1px solid var(--side-line)}
+.side-user{flex:1;min-width:0;display:flex;align-items:center;gap:10px;padding:6px;border-radius:var(--r-2);color:var(--side-ink);text-decoration:none!important}
+.side-user:hover{background:var(--side-hover)}
+.side-user .t-3{color:var(--side-ink-3)}
+.side-avatar{width:34px;height:34px;flex:none;border-radius:50%;display:grid;place-items:center;background:var(--side-tile);font-weight:700;font-size:13px}
 .side-user-text{display:flex;flex-direction:column;min-width:0;line-height:1.3;font-size:var(--fs-sm)}
+.side .side-icon-btn{color:var(--side-ink-2)}
+.side .side-icon-btn:hover{background:var(--side-hover);color:var(--side-ink)}
 .side-icon-btn{width:40px;height:40px;flex:none;display:grid;place-items:center;border-radius:var(--r-2);color:var(--ink-2)}
 .side-icon-btn:hover{background:var(--tile-2);color:var(--ink)}
 .main{flex:1;min-width:0;display:flex;flex-direction:column}
-.top{position:sticky;top:0;z-index:var(--z-sticky);height:var(--head-h);display:flex;align-items:center;gap:10px;padding:0 var(--gutter);background:color-mix(in srgb,var(--ground) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.top{position:sticky;top:0;z-index:var(--z-sticky);height:var(--head-h);display:flex;align-items:center;gap:10px;padding:0 var(--gutter);background:var(--top-bg);backdrop-filter:blur(10px);border-bottom:1px solid var(--line)}
 .top-search{display:flex;align-items:center;gap:10px;height:38px;min-width:min(340px,100%);padding:0 12px;border:1px solid var(--line);border-radius:var(--r-2);background:var(--tile);color:var(--ink-3);font-size:var(--fs-sm)}
 .top-search:hover{border-color:var(--line-strong)}
 .top-search kbd{margin-inline-start:auto}

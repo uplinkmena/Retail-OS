@@ -1,14 +1,14 @@
 <template>
   <div class="ui-input-wrap" :class="{ 'has-icon': icon, 'has-action': type === 'password' }">
     <UiIcon v-if="icon" :name="icon" :size="16" class="ui-input-icon" />
-    <input :id="id" class="ui-control" :class="{ mono }" :type="type === 'password' && shown ? 'text' : type" :value="modelValue" :placeholder="placeholder" :disabled="disabled" :required="required" :autocomplete="autocomplete" :inputmode="inputmode" :aria-invalid="invalid || undefined" :aria-describedby="describedby" :dir="mono ? 'ltr' : undefined" @input="$emit('update:modelValue', ($event.target as HTMLInputElement).value)" @keydown.enter="$emit('enter')" />
+    <input :id="id" class="ui-control" :class="{ mono }" :type="type === 'password' && shown ? 'text' : type" :value="modelValue" :placeholder="placeholder" :disabled="disabled" :required="required" :autocomplete="autocomplete" :inputmode="inputmode" :aria-invalid="invalid || undefined" :aria-describedby="describedby" :aria-label="ariaLabel" :dir="mono ? 'ltr' : undefined" @input="$emit('update:modelValue', ($event.target as HTMLInputElement).value)" @keydown.enter="$emit('enter')" />
     <button v-if="type === 'password'" type="button" class="ui-input-action" :aria-label="shown ? $t('إخفاء كلمة المرور') : $t('إظهار كلمة المرور')" @click="shown = !shown"><UiIcon :name="shown ? 'eye-off' : 'eye'" :size="16" /></button>
   </div>
 </template>
 <script setup lang="ts">
 import { ref } from 'vue';
 import UiIcon from './UiIcon.vue';
-withDefaults(defineProps<{ modelValue?: string | number | null; type?: string; placeholder?: string; disabled?: boolean; required?: boolean; mono?: boolean; icon?: string; id?: string; autocomplete?: string; inputmode?: any; invalid?: boolean; describedby?: string }>(), { type: 'text' });
+withDefaults(defineProps<{ modelValue?: string | number | null; type?: string; placeholder?: string; disabled?: boolean; required?: boolean; mono?: boolean; icon?: string; id?: string; autocomplete?: string; inputmode?: any; invalid?: boolean; describedby?: string; ariaLabel?: string }>(), { type: 'text' });
 defineEmits(['update:modelValue', 'enter']);
 const shown = ref(false);
 </script>

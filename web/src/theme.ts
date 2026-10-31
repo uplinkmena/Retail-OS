@@ -1,16 +1,18 @@
 import { reactive } from 'vue';
 
-/** Runtime theming: the store's look (one of three), light/dark, and brand colour. See docs/DESIGN.md. */
-export type Look = 'wardiya' | 'raff' | 'souq';
+/** Runtime theming: the store's look, light/dark, and brand colour. See docs/DESIGN.md. */
+export type Look = 'pro' | 'wardiya' | 'raff' | 'souq';
 export type Mode = 'light' | 'dark' | 'auto';
 
 /** Fonts ship with the app (no Google Fonts): a store on a flaky or offline connection still renders Arabic correctly. */
 const FONTS: Record<Look, () => Promise<unknown>[]> = {
+  pro: () => [import('@fontsource/ibm-plex-sans-arabic/400.css'), import('@fontsource/ibm-plex-sans-arabic/500.css'), import('@fontsource/ibm-plex-sans-arabic/600.css'), import('@fontsource/ibm-plex-sans-arabic/700.css'), import('@fontsource/ibm-plex-mono/400.css'), import('@fontsource/ibm-plex-mono/600.css')],
   wardiya: () => [import('@fontsource/noto-kufi-arabic/400.css'), import('@fontsource/noto-kufi-arabic/500.css'), import('@fontsource/noto-kufi-arabic/600.css'), import('@fontsource/noto-kufi-arabic/700.css'), import('@fontsource/jetbrains-mono/400.css'), import('@fontsource/jetbrains-mono/700.css')],
   raff: () => [import('@fontsource/ibm-plex-sans-arabic/400.css'), import('@fontsource/ibm-plex-sans-arabic/500.css'), import('@fontsource/ibm-plex-sans-arabic/600.css'), import('@fontsource/ibm-plex-sans-arabic/700.css'), import('@fontsource/ibm-plex-mono/400.css'), import('@fontsource/ibm-plex-mono/600.css')],
   souq: () => [import('@fontsource/almarai/400.css'), import('@fontsource/almarai/700.css'), import('@fontsource/almarai/800.css'), import('@fontsource/lalezar/400.css')],
 };
 export const LOOK_DEFAULTS: Record<Look, { mode: Mode; brand: string }> = {
+  pro: { mode: 'light', brand: '#F2B233' },
   wardiya: { mode: 'dark', brand: '#F2B233' },
   raff: { mode: 'light', brand: '#0B5FD6' },
   souq: { mode: 'light', brand: '#0F5C45' },

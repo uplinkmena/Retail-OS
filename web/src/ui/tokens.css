@@ -1,5 +1,5 @@
-/* ===== UPLINKO Retail OS · three looks, one component library (docs/DESIGN.md) =====
-   data-look  = wardiya (الوردية: dark, dense, keyboard) | raff (الرف: light, image-first) | souq (السوق: touch, signage)
+/* ===== UPLINKO Retail OS · four looks, one component library (docs/DESIGN.md) =====
+   data-look  = pro (احترافي: corporate, dark sidebar, any business) | wardiya (الوردية: dark, dense, keyboard) | raff (الرف: light, image-first) | souq (السوق: touch, signage)
    data-theme = light | dark (resolved by src/theme.ts; "auto" follows the device)
    --brand    = the store's own colour, set at runtime; every derived brand token is computed here. */
 :root{
@@ -26,6 +26,11 @@
   --shadow-pop:0 12px 32px rgba(0,0,0,.45),0 2px 6px rgba(0,0,0,.3);
   --scrim:rgba(0,0,0,.6);
   color-scheme:dark;
+
+  /* the sidebar and depth: by default the sidebar is a tile and panels are flat; a look may set its own */
+  --side-bg:var(--tile); --side-ink:var(--ink); --side-ink-2:var(--ink-2); --side-ink-3:var(--ink-3); --side-hover:var(--tile-2);
+  --side-on:var(--brand-soft); --side-on-ink:var(--ink); --side-on-icon:var(--brand-text); --side-line:var(--line); --side-tile:var(--tile-3);
+  --shadow-1:none; --top-bg:color-mix(in srgb,var(--ground) 88%,transparent);
 
   /* derived brand tokens (work in every look/theme) */
   --brand-soft:color-mix(in oklab,var(--brand) 16%,var(--tile));
@@ -81,6 +86,37 @@
 }
 :root[data-look="souq"] h1,:root[data-look="souq"] .display{font-weight:400;letter-spacing:0}
 
+/* ---------- احترافي (pro): corporate and calm — a dark sidebar, crisp white work surface, soft depth ---------- */
+:root[data-look="pro"]{ --font:"IBM Plex Sans Arabic",system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif; --display:"IBM Plex Sans Arabic",system-ui,sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  --r-1:6px; --r-2:8px; --r-3:12px; --fs-h1:24px; --lh-h1:34px; --side-w:256px; }
+:root[data-look="pro"][data-theme="light"]{
+  --ground:#F4F6F9; --tile:#FFFFFF; --tile-2:#F3F5F8; --tile-3:#E7EBF0; --ink:#0B1220; --ink-2:#3D4859; --ink-3:#5F6B7E; --on-ink:#FFFFFF;
+  --line:#E3E7ED; --line-strong:#CBD3DD; --ok:#0B7A4A; --ok-soft:#E3F3EA; --warn:#9A5800; --warn-soft:#FCF0DA; --bad:#C2291D; --bad-soft:#FCE6E3;
+  --shadow-pop:0 16px 40px rgba(11,18,32,.16),0 2px 8px rgba(11,18,32,.08); --scrim:rgba(11,18,32,.45); color-scheme:light;
+  --shadow-1:0 1px 2px rgba(11,18,32,.05),0 1px 3px rgba(11,18,32,.04); --top-bg:rgba(255,255,255,.86);
+  --side-bg:#0E1626; --side-ink:#F1F5F9; --side-ink-2:#C2CBD8; --side-ink-3:#8593A8; --side-hover:rgba(255,255,255,.06);
+  --side-on:color-mix(in srgb,var(--brand) 18%,transparent); --side-on-ink:#FFFFFF; --side-on-icon:var(--brand); --side-line:rgba(255,255,255,.08); --side-tile:rgba(255,255,255,.1);
+}
+:root[data-look="pro"][data-theme="dark"]{
+  --ground:#0A0F17; --tile:#111824; --tile-2:#172030; --tile-3:#1F2A3C; --ink:#E9EEF5; --ink-2:#B7C1D0; --ink-3:#8A96A9; --on-ink:#0A0F17;
+  --line:#1E2838; --line-strong:#2F3B4F; --ok:#38C98A; --ok-soft:#0F2A1E; --warn:#F2B544; --warn-soft:#2E230E; --bad:#FF8577; --bad-soft:#36181A;
+  --shadow-pop:0 16px 40px rgba(0,0,0,.55),0 2px 8px rgba(0,0,0,.35); --scrim:rgba(0,0,0,.6); color-scheme:dark;
+  --shadow-1:0 1px 2px rgba(0,0,0,.35); --top-bg:rgba(10,15,23,.86);
+  --side-bg:#0C121C; --side-ink:#EEF2F7; --side-ink-2:#B7C1D0; --side-ink-3:#7F8CA0; --side-hover:rgba(255,255,255,.05);
+  --side-on:color-mix(in srgb,var(--brand) 16%,transparent); --side-on-ink:#FFFFFF; --side-on-icon:var(--brand); --side-line:#1A2332; --side-tile:rgba(255,255,255,.08);
+}
+/* the pro look's finish: panels lift a little, headings breathe, page headers lose the rule */
+:root[data-look="pro"] .page-head{border-bottom:0;padding-bottom:4px;margin-bottom:12px}
+:root[data-look="pro"] .panel > .panel-head{min-height:52px;padding:12px 20px}
+:root[data-look="pro"] .panel > .panel-head h2{font-size:15px;line-height:22px;font-weight:600}
+:root[data-look="pro"] .panel > .panel-body{padding:20px}
+:root[data-look="pro"] .ui-btn{font-weight:600}
+:root[data-look="pro"] .ui-btn.outline,:root[data-look="pro"] .ui-btn.secondary{background:var(--tile);box-shadow:var(--shadow-1)}
+:root[data-look="pro"] .ui-btn.primary{box-shadow:0 1px 2px color-mix(in srgb,var(--brand) 40%,transparent),inset 0 1px 0 rgba(255,255,255,.18)}
+:root[data-look="pro"] .ui-control{background:var(--tile);box-shadow:inset 0 1px 1px rgba(11,18,32,.03)}
+:root[data-look="pro"] .ui-tab.on{font-weight:600}
+:root[data-look="pro"] h1{letter-spacing:-.01em}
+
 @media (max-width:900px){:root{--gutter:16px; --fs-h1:22px; --lh-h1:30px; --fs-num:28px}}
 
 /* ===== base ===== */
@@ -128,7 +164,7 @@ hr.sep{border:0;border-top:1px solid var(--line);margin:var(--s-4) 0}
 .grid.auto-4{grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))}
 .section{display:flex;flex-direction:column;gap:var(--s-3)}
 
-.panel{background:var(--tile);border:1px solid var(--line);border-radius:var(--r-3);overflow:hidden}
+.panel{background:var(--tile);border:1px solid var(--line);border-radius:var(--r-3);overflow:hidden;box-shadow:var(--shadow-1)}
 .panel > .panel-head{display:flex;align-items:center;justify-content:space-between;gap:var(--s-3);padding:12px 18px;border-bottom:1px solid var(--line);min-height:54px;flex-wrap:wrap}
 .panel > .panel-head h2{font-size:16px;line-height:24px}
 .panel > .panel-body{padding:18px}
@@ -175,6 +211,7 @@ a.p-row:hover{background:var(--tile-2)}
 .look-prev b{position:absolute;inset-inline-end:8px;bottom:8px;width:34%;height:16px;border-radius:4px}
 .lp-wardiya{background:#15191E}.lp-wardiya i{background:#232A32;height:22px}.lp-wardiya b{background:#F2B233}
 .lp-raff{background:#F6F4EF}.lp-raff i{background:#E1E8F1;height:40px;border-radius:8px}.lp-raff b{background:#0B5FD6;border-radius:8px}
+.lp-pro{background:#F4F6F9;grid-template-columns:22% repeat(2,1fr)}.lp-pro i{background:#FFFFFF;height:30px;border-radius:6px;box-shadow:0 1px 2px rgba(11,18,32,.08)}.lp-pro i:first-child{background:#0E1626;height:68px;grid-row:span 2}.lp-pro b{background:#F2B233;border-radius:6px}
 .lp-souq{background:#FBF3E4}.lp-souq i{background:#F1E2C4;height:44px;border-radius:12px}.lp-souq b{background:#E9A23B;border-radius:12px;transform:rotate(-3deg)}
 
 /* auth pages (store + platform) */

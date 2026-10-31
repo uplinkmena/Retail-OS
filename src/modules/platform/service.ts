@@ -5,6 +5,7 @@ import { errors } from '../../platform/errors';
 import { Actor, auditIn, platformAuditIn } from '../../platform/audit';
 import { templateByCode, BusinessTemplate } from '../../catalog/templates';
 import { lookByKey, LookKey } from '../../catalog/themes';
+import { LAYOUT_BY_LOOK } from '../pos/service';
 import { ROLE_PRESETS } from '../../catalog/permissions';
 import { withDependencies, MODULE_KEYS } from '../../catalog/modules';
 import { config } from '../../config';
@@ -20,11 +21,13 @@ export type NewStore = {
 };
 
 export function defaultBranding(tpl: BusinessTemplate, look?: LookKey, brand?: string | null) {
-  const l = lookByKey(look || tpl.look);
+  // every new store opens in the professional look; the template's own look still decides the till's layout
+  const l = lookByKey(look || 'pro');
   return { look: l.key, mode: l.mode, brand: brand || l.brand, logo_media_id: null, receipt_header: null, receipt_footer: 'شكرًا لزيارتكم' };
 }
 export function defaultSettings(tpl: BusinessTemplate) {
-  return { business: tpl.settings, units: tpl.units, starter_categories: tpl.categories, tax: { enabled: false, rate: 14, inclusive: tpl.settings.tax_inclusive } };
+  return { business: tpl.settings, units: tpl.units, starter_categories: tpl.categories, tax: { enabled: false, rate: 14, inclusive: tpl.settings.tax_inclusive },
+    pos: { layout: LAYOUT_BY_LOOK[tpl.look] || 'grid' } };
 }
 
 /** Seeds the roles a template asks for; existing roles with the same code are left untouched. Returns the owner role id. */

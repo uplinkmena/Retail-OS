@@ -39,7 +39,7 @@ export function posSettings(settings: any): PosSettings {
   };
 }
 /** The three tills of the design: the store's look picks one unless the register says otherwise. */
-export const LAYOUT_BY_LOOK: Record<string, 'scan' | 'grid' | 'touch'> = { wardiya: 'scan', raff: 'grid', souq: 'touch' };
+export const LAYOUT_BY_LOOK: Record<string, 'scan' | 'grid' | 'touch'> = { pro: 'grid', wardiya: 'scan', raff: 'grid', souq: 'touch' };
 export function posLayout(branding: any, settings: any, register?: { layout?: string } | null): 'scan' | 'grid' | 'touch' {
   if (register?.layout && register.layout !== 'auto') return register.layout as any;
   const s = posSettings(settings);
