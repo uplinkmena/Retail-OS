@@ -1054,6 +1054,17 @@ export const EVENTS: EventDef[] = [
     body: `*{{store}}*
 استلمنا {{items}} — شكرًا لتعاملك معانا 🌷`,
   },
+  // ---------------------------------------------------------------- auto parts (M29)
+  {
+    key: 'part_request_arrived', ar: 'القطعة وصلت', en: 'Your part arrived',
+    desc: 'لما قطعة طلبها العميل توصل المحل.', descEn: 'When a part a customer asked for arrives.',
+    audience: 'customer', since: 29, module: 'auto_parts',
+    vars: [V.store, { key: 'customer', ar: 'اسم العميل', en: 'Customer', sample: 'أحمد محمود' }, { key: 'part', ar: 'القطعة', en: 'Part', sample: 'تيل فرامل قدام' },
+      { key: 'car', ar: 'العربية', en: 'Car', sample: 'هيونداي فيرنا 2015' }, { key: 'code', ar: 'رقم الطلب', en: 'Request', sample: 'R-00042' }],
+    body: `*{{store}}*
+{{customer}}، القطعة اللي طلبتها وصلت ✅ ({{part}} — {{car}})
+تقدر تعدّي تستلمها، رقم الطلب {{code}}.`,
+  },
   // ---------------------------------------------------------------- the bookshop (M28)
   {
     key: 'book_list_ready', ar: 'القايمة جاهزة', en: 'School list ready',

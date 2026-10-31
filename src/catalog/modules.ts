@@ -4,7 +4,7 @@
  * has not shipped yet can still be enabled — the choice is stored and takes effect when it ships —
  * but the UI labels it honestly as "under construction" and nothing pretends it works.
  */
-export const BUILT_MILESTONE = 28;
+export const BUILT_MILESTONE = 29;
 
 export type ModuleDef = { key: string; ar: string; en: string; desc: string; group: string; since: number; core?: boolean; requires?: string[] };
 
@@ -68,6 +68,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'custom_orders', ar: 'الطلبيات الخاصة (تورت ومناسبات)', en: 'Special orders (cakes & events)', desc: 'طلبية بميعاد تسليم وتفاصيل (الكتابة، عدد الأفراد، صورة) وعربون في الدرج، وتذكير واتساب قبلها بيوم.', group: 'food', since: 19, requires: ['online_store'] },
   { key: 'production', ar: 'الإنتاج اليومي والهالك', en: 'Daily production & waste', desc: 'اقتراح كميات الإنتاج من المبيعات والطلبيات، تسجيل الإنتاج بيخصم الخامات ويدخّل الصواني بتكلفتها وصلاحيتها، والهالك آخر اليوم بضغطة.', group: 'food', since: 19, requires: ['inventory', 'recipes'] },
   { key: 'bakery_supply', ar: 'التوريد اليومي للمحلات والكافيهات', en: 'Daily supply to cafés & shops', desc: 'كل محل أو كافيه بكمياته الثابتة لكل يوم في الأسبوع، كشف توريد كل صبح مقسّم على الخطوط، فاتورة آجل على حسابه وقت التسليم، مرتجع البايت تاني يوم، وكشف حساب شهري. والكميات بتدخل خطة الخَبز لوحدها.', group: 'food', since: 25, requires: ['crm', 'pos', 'credit_accounts'] },
+  { key: 'auto_parts', ar: 'قطع الغيار: العربيات والتوافق والبدايل', en: 'Auto parts: cars, fitment & alternatives', desc: 'دوّر على القطعة بالعربية (ماركة وموديل وسنة) أو برقمها الأصلي أو أي رقم بديل، وشوف بدايلها (أصلي وتايواني وصيني) بالسعر والرصيد. عربيات العملاء بلوحاتها وتاريخ كل عربية، سعر الميكانيكي وحسابه، والقطعة المش موجودة تتطلب وتوصل للعميل واتساب.', group: 'sell', since: 29, requires: ['pos', 'inventory', 'crm'] },
   { key: 'bookshop', ar: 'المكتبة: القوايم والتصوير والكتب الخارجية', en: 'Bookshop: school lists, copies & outside books', desc: 'قوايم المدارس بالصف: تتباع بضغطة وتتطلب من التطبيق وتتجهز وحاجتها تتحجز على الرف، وكام شنطة تقدر تجهز. عداد التصوير بالوش واللون والتجليد والورق من المخزون. حجز الكتب الخارجية قبل ما تنزل، ولما توصل بتتوزع على اللي حاجزين بالترتيب.', group: 'sell', since: 28, requires: ['pos', 'inventory', 'crm'] },
   { key: 'vet_clinic', ar: 'العيادة البيطرية', en: 'Vet clinic', desc: 'ملف لكل حيوان بصاحبه، دور اليوم، الكشف بالوزن والحرارة والتشخيص والروشتة، الأدوية والتطعيمات بتتخصم من المخزون، كارنيه تطعيمات بمواعيد وتذكير واتساب، استضافة بالليلة، وتطبيق لصاحب الحيوان.', group: 'sell', since: 27, requires: ['pos', 'inventory', 'crm'] },
   { key: 'perfume_bar', ar: 'تركيب العطور', en: 'Perfume mixing bar', desc: 'تركيبة بضغطة: الريحة والحجم والتركيز، والسعر من جدولك. الزيت والكحول والمثبت والإزازة بيتخصموا من المخزون بالملّي والقطعة، والتكلفة على الفاتورة. تركيبات كل عميل محفوظة «زي آخر مرة»، تعبئة بخصم، وطلب تركيبة من التطبيق.', group: 'sell', since: 26, requires: ['pos', 'inventory', 'crm'] },

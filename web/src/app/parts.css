@@ -1,0 +1,4 @@
+/* The parts shop's shared pieces: the origin word, the request row. The plate lives in CarPlate.vue. */
+.pf-origin{display:inline-flex;align-items:center;height:20px;padding:0 8px;border-radius:999px;background:var(--tile-2);color:var(--ink-2);font-size:11.5px;font-weight:600;white-space:nowrap}
+.pf-origin.original{background:var(--brand-soft);color:var(--brand-text)}
+.pf-origin.oem{background:transparent;box-shadow:inset 0 0 0 1px var(--brand-soft);color:var(--brand-text)}

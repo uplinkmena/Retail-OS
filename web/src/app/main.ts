@@ -67,6 +67,14 @@ const routes = [
   { path: '/holds', component: () => import('./views/BookHolds.vue') },
   { path: '/book-setup', component: () => import('./views/BookSetup.vue') },
   // the vet clinic: the day's queue, the pets, the exam, boarding, the paper
+  // the auto parts shop: the finder at the counter, parts asked for, the customers' cars, numbers and fitment
+  { path: '/parts/today', component: () => import('./views/PartsHome.vue') },
+  { path: '/parts', component: () => import('./views/PartsFinder.vue') },
+  { path: '/parts/requests', component: () => import('./views/PartsRequests.vue') },
+  { path: '/parts/cars', component: () => import('./views/PartsCars.vue') },
+  { path: '/parts/cars/:id', component: () => import('./views/PartsCar.vue') },
+  { path: '/parts/catalog', component: () => import('./views/PartsCatalog.vue') },
+  { path: '/parts/setup', component: () => import('./views/PartsSetup.vue') },
   { path: '/vet/today', component: () => import('./views/VetHome.vue') },
   { path: '/pets', component: () => import('./views/VetPets.vue') },
   { path: '/pets/:id', component: () => import('./views/VetPet.vue') },
@@ -182,6 +190,7 @@ const routes = [
   { path: '/s/:slug/lists', component: () => import('../shop/views/ShopLists.vue'), meta: { shop: true } },
   { path: '/s/:slug/pets', component: () => import('../shop/views/ShopPets.vue'), meta: { shop: true } },
   { path: '/s/:slug/pets/:id', component: () => import('../shop/views/ShopPets.vue'), meta: { shop: true, mine: true } },
+  { path: '/s/:slug/parts', component: () => import('../shop/views/ShopParts.vue'), meta: { shop: true } },
   { path: '/s/:slug/perfumes', component: () => import('../shop/views/ShopPerfumes.vue'), meta: { shop: true } },
   { path: '/s/:slug/child/:id', component: () => import('../shop/views/ShopNurseryChild.vue'), meta: { shop: true, mine: true } },
   { path: '/s/:slug/join', component: () => import('../shop/views/ShopNurseryJoin.vue'), meta: { shop: true } },

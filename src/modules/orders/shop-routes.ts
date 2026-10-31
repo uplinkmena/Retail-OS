@@ -26,6 +26,7 @@ import { perfumeShopRoutes } from '../perfume/routes';
 import { vetShopRoutes } from '../vet/routes';
 import { trialLock } from '../trials/core';
 import { bookshopShopRoutes } from '../bookshop/routes';
+import { autopartsShopRoutes } from '../autoparts/routes';
 import { shopPaymentRoutes } from '../payments/shop-routes';
 import { paymentSettings } from '../payments/service';
 import { modifierRules } from '../restaurant/modifiers';
@@ -69,6 +70,7 @@ function publicStore(t: ShopCtx, branches: any[], zones: any[]) {
     perfume: t.modules.has('perfume_bar'),
     vet: t.modules.has('vet_clinic'),
     books: t.modules.has('bookshop'),
+    parts: t.modules.has('auto_parts'),
     payments: t.modules.has('online_payments') && paymentSettings(t.settings).enabled,
     tax_inclusive: tax.enabled ? tax.inclusive : true,
     branches: branches.map((b) => ({ id: b.id, name: b.name, city: b.city, address: b.address, phone: b.phone, location: b.location, opening_hours: b.opening_hours })),
@@ -236,6 +238,7 @@ export async function shopRoutes(app: FastifyInstance) {
   await app.register(perfumeShopRoutes);
   await app.register(vetShopRoutes);
   await app.register(bookshopShopRoutes);
+  await app.register(autopartsShopRoutes);
   await app.register(shopperAuthRoutes);
 
   /* ---------------- signed in ---------------- */

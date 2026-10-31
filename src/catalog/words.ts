@@ -15,6 +15,7 @@ const people = (ar: [string, string, string], en: [string, string, string]) => (
 
 const BY_TEMPLATE: Record<string, { ar: Partial<Words>; en: Partial<Words> }[]> = {
   NURSERY: [place(['الحضانة', 'حضانة', 'حضانتك', 'للحضانة'], ['the nursery', 'a nursery', 'your nursery', 'to the nursery']), people(['ولي الأمر', 'أولياء الأمور', 'لولي الأمر'], ['the parent', 'parents', 'to the parent'])],
+  AUTO_PARTS: [place(['المحل', 'محل', 'محلك', 'للمحل'], ['the shop', 'a shop', 'your shop', 'to the shop'])],
   BOOKSHOP: [place(['المكتبة', 'مكتبة', 'مكتبتك', 'للمكتبة'], ['the bookshop', 'a bookshop', 'your bookshop', 'to the bookshop'])],
   VET_PETS: [place(['العيادة', 'عيادة', 'عيادتك', 'للعيادة'], ['the clinic', 'a clinic', 'your clinic', 'to the clinic'])],
   BAKERY: [place(['المخبز', 'مخبز', 'مخبزك', 'للمخبز'], ['the bakery', 'a bakery', 'your bakery', 'to the bakery'])],
