@@ -100,6 +100,7 @@ async function createShop() {
   try {
     const r = await api.post('/api/v1/setup/store', { template: f.template, name: f.name.trim(), owner_name: f.owner.trim(), phone: phoneDigits.value, password: f.password });
     await api.post('/api/v1/auth/login', { store: r.store, username: r.username, password: f.password });
+    try { localStorage.setItem('ros.store', r.store); } catch { /* private mode */ }
     await loadMe(); router.replace('/');
   } catch (e) { toast.error(errText(e)); } finally { busy.value = false; }
 }

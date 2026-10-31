@@ -37,7 +37,8 @@ export async function setupRoutes(app: FastifyInstance) {
   app.get('/', async () => {
     if (config.edition !== 'desktop') return { needed: false };
     const needed = await setupNeeded();
-    if (!needed) return { needed: false };
+    // once set up, the login page is told the one shop on this PC so nobody has to type its link
+    if (!needed) return { needed: false, store: (await pone<any>(`SELECT slug FROM tenants WHERE status <> 'deleted' ORDER BY created_at LIMIT 1`))?.slug ?? null };
     const s = await lic.licenseState(null);
     return {
       needed, activated: activated(s), online: await ccConfigured(),

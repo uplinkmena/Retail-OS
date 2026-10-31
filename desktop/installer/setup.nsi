@@ -57,6 +57,10 @@ Section "UPLINKO Retail OS"
     nsExec::ExecToLog '${PS} "$INSTDIR\setup\stop.ps1"'
   SetOutPath "$INSTDIR"
   File /r "${STAGE}/payload/*"
+  ; PostgreSQL's Windows build needs Microsoft's VC++ runtime: silent, and it skips itself when a newer one is there
+  IfFileExists "$INSTDIR\setup\vc_redist.x64.exe" 0 +3
+    DetailPrint "بيتأكد من مكتبات ويندوز المطلوبة…"
+    ExecWait '"$INSTDIR\setup\vc_redist.x64.exe" /install /quiet /norestart' $1
   DetailPrint "بيجهّز قاعدة البيانات والخدمات… (المرة الأولى بتاخد دقيقة أو اتنين)"
   nsExec::ExecToLog '${PS} "$INSTDIR\setup\install.ps1" -InstallDir "$INSTDIR"'
   Pop $0

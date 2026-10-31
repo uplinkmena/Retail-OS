@@ -12,7 +12,7 @@
       </header>
       <UiAlert v-if="route.query.expired" tone="warning">{{ $t('انتهت الجلسة، سجّل الدخول مرة أخرى.') }}</UiAlert>
       <form class="stack" @submit.prevent="submit" novalidate>
-        <UiField :label="$t('كود المكان')" :hint="storeHint" :error="storeError" v-slot="f">
+        <UiField v-if="!single" :label="$t('كود المكان')" :hint="storeHint" :error="storeError" v-slot="f">
           <UiInput :id="f.id" v-model="form.store" icon="store" mono autocomplete="organization" :placeholder="$t('مثال: yasmin-market')" @update:model-value="lookup" :describedby="f.describedby" :invalid="f.invalid" />
         </UiField>
         <UiField :label="$t('اسم المستخدم')" v-slot="f">
@@ -42,6 +42,8 @@ import { t, locale, switchLocale } from '../../i18n';
 const route = useRoute(); const router = useRouter();
 const form = reactive({ store: (route.query.store as string) || localStorage.getItem('ros.store') || '', username: '', password: '' });
 const store = ref<any>(null); const storeError = ref(''); const error = ref(''); const busy = ref(false);
+/** The Windows program has one shop on the PC: its link is filled in and the field is not shown. */
+const single = ref(false);
 const storeHint = computed(() => (store.value ? t('«{0}»', [store.value.name]) : t('الكود اللي وصلك من UPLINKO أو من صاحب المكان')));
 let timer: any;
 function lookup() {
@@ -64,5 +66,8 @@ async function submit() {
   } catch (e) { error.value = errText(e); form.password = ''; }
   finally { busy.value = false; }
 }
-onMounted(() => { if (form.store) lookup(); });
+onMounted(async () => {
+  try { const s = await api.get('/api/v1/setup'); if (s?.store) { form.store = s.store; single.value = true; } } catch { /* a server copy has no single shop */ }
+  if (form.store) lookup();
+});
 </script>

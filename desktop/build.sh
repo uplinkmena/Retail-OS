@@ -29,16 +29,21 @@ say "downloads"
 fetch "https://nodejs.org/dist/v$NODE_VERSION/node-v$NODE_VERSION-win-x64.zip" "node-$NODE_VERSION.zip" "$NODE_SHA256"
 fetch "https://get.enterprisedb.com/postgresql/postgresql-$PG_VERSION-windows-x64-binaries.zip" "pgsql-$PG_VERSION.zip" "$PG_SHA256"
 fetch "https://github.com/winsw/winsw/releases/download/v$WINSW_VERSION/WinSW-x64.exe" "winsw-$WINSW_VERSION.exe" "$WINSW_SHA256"
+# PostgreSQL's Windows build needs Microsoft's VC++ runtime; the installer runs this silently (it skips itself when a newer one is there)
+fetch "$VCREDIST_URL" "vc_redist.x64.exe" "$VCREDIST_SHA256"
 
 say "server + web app, with their Windows modules"
-docker run --rm -v "$ROOT:/src:ro" -v "$STAGE/payload/app:/out" node:22-bookworm bash -euc "
-  mkdir /b && cd /b
+# the Linux modules for building come from the same volumes the checks use (no download) — mounted AT node_modules,
+# because a module resolved through a folder of another name cannot find its neighbours; only the Windows runtime
+# modules are fetched, into a kept npm cache, with patience for a slow line
+docker volume create ros-desktop-npm >/dev/null
+docker run --rm -v "$ROOT:/src:ro" -v "$STAGE/payload/app:/out" -v retail-dev-api-nm:/b/node_modules -v retail-dev-web-nm:/b/web/node_modules -v ros-desktop-npm:/root/.npm node:22-alpine sh -euc "
+  cd /b
   tar -C /src --exclude=node_modules --exclude=dist --exclude=.git -cf - package.json package-lock.json tsconfig.json src migrations web | tar -xf -
-  npm ci --no-audit --no-fund --loglevel=error
   npm run build --silent
-  (cd web && npm ci --no-audit --no-fund --loglevel=error && npx vite build --logLevel error)
+  (cd web && npx vite build --logLevel error)
   mkdir prod && cp package.json package-lock.json prod/
-  (cd prod && npm ci --omit=dev --os=win32 --cpu=x64 --no-audit --no-fund --loglevel=error)
+  (cd prod && npm ci --omit=dev --os=win32 --cpu=x64 --no-audit --no-fund --loglevel=error --fetch-retries=6 --fetch-timeout=300000 --fetch-retry-maxtimeout=120000)
   test -d prod/node_modules/@img/sharp-win32-x64 || { echo 'sharp has no Windows build in node_modules'; exit 1; }
   cp -r dist migrations package.json /out/ && cp -r prod/node_modules /out/node_modules && mkdir -p /out/web && cp -r web/dist /out/web/dist
   chown -R $UIDGID /out"
@@ -49,7 +54,8 @@ tools sh -euc "
   unzip -q desktop/.cache/pgsql-$PG_VERSION.zip 'pgsql/bin/*' 'pgsql/lib/*' 'pgsql/share/*' -d desktop/.stage/pg
   mv desktop/.stage/pg/pgsql/* desktop/.stage/payload/pgsql/ && rm -rf desktop/.stage/pg
   cp desktop/.cache/winsw-$WINSW_VERSION.exe desktop/.stage/payload/winsw/RetailOS.exe
-  cp desktop/service/RetailOS.xml desktop/.stage/payload/winsw/RetailOS.xml"
+  cp desktop/service/RetailOS.xml desktop/.stage/payload/winsw/RetailOS.xml
+  cp desktop/.cache/vc_redist.x64.exe desktop/.stage/payload/setup/vc_redist.x64.exe"
 
 say "setup scripts, launcher, icon"
 tools sh -euc "
@@ -59,6 +65,8 @@ tools sh -euc "
   convert desktop/.stage/icon.png -define icon:auto-resize=256,128,64,48,32,16 desktop/.stage/payload/setup/uplinko.ico"
 
 say "installer"
-tools makensis -V2 -DVERSION="$VERSION" -DSTAGE=/w/desktop/.stage -DOUTFILE="/w/desktop/out/UPLINKO-Retail-OS-Setup-$VERSION.exe" desktop/installer/setup.nsi
+# makensis reads a script as UTF-8 only with a BOM; the Arabic in it needs that
+{ printf '\357\273\277'; cat desktop/installer/setup.nsi; } > "$STAGE/setup.nsi"
+tools makensis -V2 -DVERSION="$VERSION" -DSTAGE=/w/desktop/.stage -DOUTFILE="/w/desktop/out/UPLINKO-Retail-OS-Setup-$VERSION.exe" desktop/.stage/setup.nsi
 ls -la "$OUT/UPLINKO-Retail-OS-Setup-$VERSION.exe"
 du -sh "$STAGE/payload"/* | sort -h
