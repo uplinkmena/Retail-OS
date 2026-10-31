@@ -70,6 +70,15 @@ const routes = [
   // the vet clinic: the day's queue, the pets, the exam, boarding, the paper
   // the auto parts shop: the finder at the counter, parts asked for, the customers' cars, numbers and fitment
   { path: '/devices', component: () => import('./views/Devices.vue') },
+  // the workshop: the day, the board, the measuring screen, one job, wages, setup
+  { path: '/jobs/today', component: () => import('./views/JobsHome.vue') },
+  { path: '/jobs', component: () => import('./views/JobsBoard.vue') },
+  { path: '/jobs/new', component: () => import('./views/JobNew.vue') },
+  { path: '/jobs/wages', component: () => import('./views/JobsWages.vue') },
+  { path: '/jobs/setup', component: () => import('./views/JobsSetup.vue') },
+  { path: '/jobs/:id', component: () => import('./views/JobPage.vue') },
+  { path: '/jobs/:id/edit', component: () => import('./views/JobNew.vue') },
+  { path: '/jobs/:id/quote', component: () => import('./views/JobQuotePrint.vue'), meta: { bare: true } },
   { path: '/parts/today', component: () => import('./views/PartsHome.vue') },
   { path: '/parts', component: () => import('./views/PartsFinder.vue') },
   { path: '/parts/requests', component: () => import('./views/PartsRequests.vue') },
@@ -192,6 +201,7 @@ const routes = [
   { path: '/s/:slug/lists', component: () => import('../shop/views/ShopLists.vue'), meta: { shop: true } },
   { path: '/s/:slug/pets', component: () => import('../shop/views/ShopPets.vue'), meta: { shop: true } },
   { path: '/s/:slug/pets/:id', component: () => import('../shop/views/ShopPets.vue'), meta: { shop: true, mine: true } },
+  { path: '/s/:slug/jobs', component: () => import('../shop/views/ShopJobs.vue'), meta: { shop: true } },
   { path: '/s/:slug/parts', component: () => import('../shop/views/ShopParts.vue'), meta: { shop: true } },
   { path: '/s/:slug/perfumes', component: () => import('../shop/views/ShopPerfumes.vue'), meta: { shop: true } },
   { path: '/s/:slug/child/:id', component: () => import('../shop/views/ShopNurseryChild.vue'), meta: { shop: true, mine: true } },

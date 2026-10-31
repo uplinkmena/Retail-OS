@@ -1,0 +1,16 @@
+/* The workshop's shared pieces: a job row, the stage pill, the money facts, the board column. The sketch lives in MeasureSketch.vue. */
+.jb-row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px 14px;align-items:center;padding:12px 18px;color:inherit;text-decoration:none!important}
+.jb-row:hover{background:var(--tile-2)}
+.jb-main{display:flex;flex-direction:column;gap:2px;min-width:0}
+.jb-sum{color:var(--ink-2);font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jb-late{color:var(--bad);font-weight:600}
+.jb-facts{display:flex;flex-direction:column;gap:10px}
+.jb-facts > div{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:var(--fs-sm);color:var(--ink-2)}
+.jb-facts strong{font-size:var(--fs-h3);color:var(--ink);font-variant-numeric:tabular-nums}
+.jb-facts strong.t-bad{color:var(--bad)}.jb-facts strong.t-ok{color:var(--ok)}
+.jb-stages{display:flex;gap:6px;flex-wrap:wrap}
+.jb-stage{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px;border-radius:999px;border:1px solid var(--line);background:var(--tile);color:var(--ink-3);font-size:12px;white-space:nowrap}
+.jb-stage.done{border-color:transparent;background:var(--ok-soft);color:var(--ok)}
+.jb-stage.on{border-color:var(--brand);background:var(--brand-soft);color:var(--ink);font-weight:600}
+.jb-stage .n{width:16px;height:16px;border-radius:50%;display:grid;place-items:center;background:var(--tile-3);font-size:10px}
+.jb-stage.done .n{background:var(--ok);color:#fff}.jb-stage.on .n{background:var(--brand);color:var(--brand-ink)}

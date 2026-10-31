@@ -7,6 +7,7 @@ import { actorOf, idParam, optText } from '../../platform/http';
 import { branchAllowed, need, needModule, staff, tenant } from '../../platform/auth';
 import { auditIn } from '../../platform/audit';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, mediaUrl, storeImage } from '../../platform/media';
+import { sendPhoto } from '../nursery/media';
 import { hit } from '../../platform/redis';
 import { num } from '../inventory/service';
 import { posCtx } from '../pos/routes';
@@ -101,7 +102,7 @@ export async function workshopRoutes(app: FastifyInstance) {
   });
   app.get('/jobs/home', { preHandler: need('job.view') }, async (req) => withTenant(tenant(req).id, (c) => home(c, wctx(req))));
   app.get('/jobs/wages', { preHandler: need('job.money') }, async (req) => withTenant(tenant(req).id, async (c) => ({ owed: await wagesOwed(c, tenant(req).id),
-    unpaid: (await rows<any>(c, `SELECT w.id, w.user_id, w.name, w.role, w.wage, w.created_at, j.code, j.title, j.customer_label FROM ws_job_workers w JOIN ws_jobs j ON j.id=w.job_id AND j.tenant_id=w.tenant_id WHERE w.tenant_id=$1 AND w.paid_at IS NULL ORDER BY w.name, w.created_at`, [tenant(req).id])).map((w) => ({ ...w, wage: num(w.wage) })) })));
+    unpaid: (await rows<any>(c, `SELECT w.id, w.job_id, w.user_id, w.name, w.role, w.wage, w.created_at, j.code, j.title, j.customer_label FROM ws_job_workers w JOIN ws_jobs j ON j.id=w.job_id AND j.tenant_id=w.tenant_id WHERE w.tenant_id=$1 AND w.paid_at IS NULL ORDER BY w.name, w.created_at`, [tenant(req).id])).map((w) => ({ ...w, wage: num(w.wage) })) })));
   app.post('/jobs/wages/pay', { preHandler: [need('job.money'), need('cash.move')] }, async (req) => {
     const t = tenant(req); const b = z.object({ worker_ids: z.array(uuid).min(1).max(200), shift_id: uuid.nullish() }).parse(req.body);
     return withTenant(t.id, (c) => payWages(c, wctx(req), b));
@@ -178,6 +179,12 @@ export async function workshopRoutes(app: FastifyInstance) {
         [t.id, img.sha256, img.mime, img.bytes, img.width, img.height, img.storageKey, JSON.stringify(img.variants), s.id]);
       return { media_id: m!.id, url: mediaUrl(m!.id, 'md') };
     });
+  });
+  app.get('/jobs/media/:id/:file', { preHandler: need('job.view') }, async (req, reply) => {
+    const t = tenant(req); const p = z.object({ id: uuid, file: z.enum(['sm.webp', 'md.webp']) }).parse(req.params);
+    const m = await withTenant(t.id, (c) => row<any>(c, `SELECT storage_key FROM media_assets WHERE tenant_id=$1 AND id=$2 AND kind='job' AND status='active'`, [t.id, p.id]));
+    if (!m) throw errors.notFound('Photo');
+    return sendPhoto(reply, m.storage_key, p.file.replace('.webp', ''));
   });
   /** «ابعت عرض السعر» / «فكّره بالباقي» — by hand, from the job page. */
   app.post('/jobs/:id/tell', { preHandler: need('job.manage') }, async (req) => {

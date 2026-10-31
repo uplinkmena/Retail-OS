@@ -339,7 +339,8 @@ export async function jobView(c: PoolClient, tenantId: string, id: string): Prom
 
 /** The board: every open job with a one-line summary of what it is, where it stands and when it is due. */
 export async function listJobs(c: PoolClient, tenantId: string, f: { tab: 'open' | 'done' | 'cancelled'; q?: string; trade?: string | null; limit?: number }): Promise<any[]> {
-  const where = f.tab === 'open' ? `j.status IN ('enquiry','visit','quoted','approved','in_progress','ready')` : `j.status=$4`;
+  // $4 is always bound: Postgres refuses a bind whose numbering skips a parameter
+  const where = `(($4 = 'open' AND j.status IN ('enquiry','visit','quoted','approved','in_progress','ready')) OR ($4 <> 'open' AND j.status = $4))`;
   const q = (f.q || '').trim();
   return (await rows<any>(c, `SELECT j.*, u.name AS lead_name,
         (SELECT string_agg(l.name || CASE WHEN l.qty <> 1 THEN ' ×' || l.qty::int ELSE '' END, '، ' ORDER BY l.sort) FROM ws_job_lines l WHERE l.tenant_id=j.tenant_id AND l.job_id=j.id) AS summary,
@@ -348,7 +349,7 @@ export async function listJobs(c: PoolClient, tenantId: string, f: { tab: 'open'
      WHERE j.tenant_id=$1 AND ${where} AND ($2 = '' OR j.customer_label ILIKE $3 OR j.code ILIKE $3 OR j.title ILIKE $3 OR j.address ILIKE $3 OR regexp_replace(coalesce(j.phone,''),'\\D','','g') LIKE '%' || regexp_replace($2,'\\D','','g') || '%')
        AND ($5::text IS NULL OR j.trade=$5)
      ORDER BY ${f.tab === 'open' ? 'j.due_on NULLS LAST, j.created_at' : 'j.updated_at DESC'} LIMIT $6`,
-    [tenantId, q, `%${q.replace(/[%_\\]/g, (m) => '\\' + m)}%`, f.tab === 'open' ? 'done' : f.tab, f.trade || null, f.limit ?? 300])).map(jobOut);
+    [tenantId, q, `%${q.replace(/[%_\\]/g, (m) => '\\' + m)}%`, f.tab, f.trade || null, f.limit ?? 300])).map(jobOut);
 }
 
 const dayTime = (s: string | Date, tz: string) => new Date(s).toLocaleString('ar-EG', { timeZone: tz, weekday: 'long', day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
@@ -365,7 +366,7 @@ export async function home(c: PoolClient, ctx: WsCtx): Promise<any> {
     rows<any>(c, `SELECT trade, status, stage, count(*)::int AS n, coalesce(sum(total - paid + refunded),0) AS out FROM ws_jobs WHERE tenant_id=$1 AND status IN ('enquiry','visit','quoted','approved','in_progress','ready') GROUP BY trade, status, stage`, [t]),
     row<any>(c, `SELECT coalesce(sum(wage),0) AS owed FROM ws_job_workers WHERE tenant_id=$1 AND paid_at IS NULL`, [t]),
   ]);
-  return { today, visits, late: late.map((x) => ({ ...x, days: Number(x.days) })), ready: ready.map(jobOut), awaiting: awaiting.map(jobOut), installs,
+  return { today, trades: ctx.settings.trades, deposit_pct: ctx.settings.deposit_pct, stages: ctx.settings.stages, visits, late: late.map((x) => ({ ...x, days: Number(x.days) })), ready: ready.map(jobOut), awaiting: awaiting.map(jobOut), installs,
     counts: counts.map((x) => ({ ...x, out: num(x.out) })), outstanding: m2(counts.filter((x) => ['in_progress', 'ready'].includes(x.status)).reduce((n, x) => n + num(x.out), 0)), wages_owed: num(owed?.owed) };
 }
 
