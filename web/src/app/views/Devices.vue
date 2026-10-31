@@ -1,0 +1,194 @@
+<template>
+  <div class="stack lg">
+    <PageHeader :title="$t('الطابعة والدرج والإيصال')" :description="$t('الطابعة والدرج بيتظبطوا على كل جهاز كاشير لوحده. شكل الإيصال واحد للمحل كله.')" />
+    <UiSkeleton v-if="!s" :lines="10" />
+    <div v-else class="dv-grid">
+      <div class="stack lg" style="min-width:0">
+        <!-- this computer -->
+        <section class="panel">
+          <div class="panel-head"><h2><UiIcon name="laptop" :size="18" /> {{ $t('الجهاز ده') }}</h2><span class="caption t-3">{{ $t('بيتحفظ على الجهاز ده بس') }}</span></div>
+          <div class="panel-body stack">
+            <div class="dv-label">{{ $t('الطابعة متوصلة إزاي؟') }}</div>
+            <div class="dv-picks" role="radiogroup" :aria-label="$t('طريقة الطباعة')">
+              <button v-for="m in MODES" :key="m.value" type="button" role="radio" class="dv-pick" :class="{ on: devices.printer === m.value }" :aria-checked="devices.printer === m.value" :disabled="m.off" @click="devices.printer = m.value">
+                <UiIcon :name="m.icon" :size="20" /><strong class="sm">{{ m.label }}</strong><span class="caption t-3">{{ m.hint }}</span>
+              </button>
+            </div>
+            <UiAlert v-if="!support.usb && !support.serial" tone="info">{{ $t('الطباعة المباشرة والدرج محتاجين Chrome أو Edge على الكمبيوتر. من المتصفح ده هتطبع من شاشة الطباعة العادية.') }}</UiAlert>
+
+            <div v-if="devices.printer === 'usb'" class="dv-conn">
+              <span class="grow stack" style="gap:0"><strong class="sm">{{ devices.usb ? devices.usb.name : $t('مفيش طابعة متوصلة لسه') }}</strong>
+                <span class="caption t-3">{{ $t('لو ويندوز مش سايبها للمتصفح، شغّل البرنامج المساعد (Zadig) مرة واحدة على الطابعة، أو استخدم منفذ COM.') }}</span></span>
+              <UiButton variant="outline" icon="link" @click="pair('usb')">{{ devices.usb ? $t('غيّر الطابعة') : $t('وصّل الطابعة') }}</UiButton>
+            </div>
+            <div v-if="devices.printer === 'serial'" class="dv-conn">
+              <UiField :label="$t('السرعة (Baud)')" v-slot="x" style="max-width:160px"><UiSelect :id="x.id" v-model="devices.baud" :options="[9600, 19200, 38400, 115200].map((b) => ({ value: b, label: String(b) }))" /></UiField>
+              <span class="grow caption t-3">{{ $t('أغلب الطابعات الحرارية 9600. البلوتوث بيظهر كمنفذ COM بعد ما تعمله pair من ويندوز.') }}</span>
+              <UiButton variant="outline" icon="link" @click="pair('serial')">{{ $t('اختار المنفذ') }}</UiButton>
+            </div>
+
+            <div class="form-grid">
+              <UiField :label="$t('عرض الورق')" v-slot="x"><UiSelect :id="x.id" v-model="devices.width" :options="[{ value: 80, label: $t('رول ٨٠ مم') }, { value: 58, label: $t('رول ٥٨ مم') }]" /></UiField>
+            </div>
+            <UiSwitch v-model="devices.auto_print" :label="$t('اطبع الإيصال لوحده بعد كل فاتورة')" />
+            <UiSwitch v-if="direct()" v-model="devices.cut" :label="$t('اقطع الورق بعد الإيصال')" />
+
+            <hr class="sep" />
+            <div class="dv-label">{{ $t('درج الفلوس') }}</div>
+            <UiSwitch :model-value="devices.drawer === 'printer'" :label="$t('الدرج متوصل بالطابعة (السلك التليفون)')" :hint="$t('الطابعة هي اللي بتفتح الدرج')" @update:model-value="(v: boolean) => (devices.drawer = v ? 'printer' : 'none')" />
+            <template v-if="devices.drawer === 'printer'">
+              <UiSwitch v-model="devices.open_on_cash" :label="$t('يفتح لوحده لما الدفع يكون كاش')" />
+              <UiField :label="$t('منفذ الدرج في الطابعة')" :hint="$t('لو مافتحش جرّب التاني')" v-slot="x" style="max-width:220px"><UiSelect :id="x.id" v-model="devices.drawer_pin" :options="[{ value: 2, label: $t('المنفذ 2 (الأشهر)') }, { value: 5, label: $t('المنفذ 5') }]" /></UiField>
+              <UiAlert v-if="!direct()" tone="warning">{{ $t('من شاشة الطباعة العادية المتصفح مايقدرش يفتح الدرج. يا إما تختار «طابعة حرارية USB» أو «منفذ COM» فوق، يا إما تفعّل «Open cash drawer» من خصائص درايفر الطابعة في ويندوز.') }}</UiAlert>
+            </template>
+            <div class="row" style="gap:8px">
+              <UiButton icon="printer" :loading="busy === 'test'" @click="testPrint">{{ $t('اطبع إيصال تجربة') }}</UiButton>
+              <UiButton v-if="devices.drawer === 'printer'" icon="wallet" :disabled="!direct()" :loading="busy === 'kick'" @click="testDrawer">{{ $t('افتح الدرج تجربة') }}</UiButton>
+            </div>
+          </div>
+        </section>
+
+        <!-- the store's receipt -->
+        <section class="panel">
+          <div class="panel-head"><h2><UiIcon name="receipt" :size="18" /> {{ $t('شكل الإيصال') }}</h2><span class="caption t-3">{{ $t('للمحل كله') }}</span></div>
+          <fieldset class="panel-body stack dv-fs" :disabled="!can('settings.manage')">
+            <div class="form-grid">
+              <UiField :label="$t('الورق الأساسي')" v-slot="x"><UiSelect :id="x.id" v-model="r.paper" :options="[{ value: '80', label: $t('رول ٨٠ مم') }, { value: '58', label: $t('رول ٥٨ مم') }, { value: 'a4', label: $t('A4 (فاتورة كبيرة)') }]" /></UiField>
+              <UiField :label="$t('حجم الخط')" v-slot="x"><UiSelect :id="x.id" v-model="r.font" :options="[{ value: 'normal', label: $t('عادي') }, { value: 'large', label: $t('كبير (أوضح)') }]" /></UiField>
+              <UiField :label="$t('عدد النسخ')" v-slot="x"><UiSelect :id="x.id" v-model="r.copies" :options="[1, 2, 3].map((n) => ({ value: n, label: n === 1 ? $t('نسخة واحدة') : $t('{0} نسخ', [n]) }))" /></UiField>
+            </div>
+            <div class="dv-label">{{ $t('يظهر في الإيصال') }}</div>
+            <div class="dv-toggles">
+              <UiSwitch v-model="r.show_logo" :label="$t('اللوجو')" />
+              <UiSwitch v-model="r.show_address" :label="$t('العنوان')" />
+              <UiSwitch v-model="r.show_phone" :label="$t('التليفون')" />
+              <UiSwitch v-model="r.show_tax_no" :label="$t('رقم التسجيل الضريبي')" :hint="s.tax_number ? '' : $t('اكتبه في بيانات المحل')" />
+              <UiSwitch v-model="r.show_cr" :label="$t('السجل التجاري')" />
+              <UiSwitch v-model="r.show_cashier" :label="$t('اسم الكاشير')" />
+              <UiSwitch v-model="r.show_customer" :label="$t('اسم العميل')" />
+              <UiSwitch v-model="r.show_barcode" :label="$t('باركود الفاتورة')" :hint="$t('للمرتجع بسرعة')" />
+            </div>
+            <UiField :label="$t('سطر فوق')" :hint="$t('تحت اسم المحل — عرض، مواعيد، فرع')" v-slot="x"><UiTextarea :id="x.id" v-model="r.header" :rows="2" :placeholder="$t('مفتوحين يوميًا من 9 الصبح لـ 12 بالليل')" /></UiField>
+            <UiField :label="$t('سطر تحت')" v-slot="x"><UiTextarea :id="x.id" v-model="r.footer" :rows="2" :placeholder="$t('تابعونا على فيسبوك: ...')" /></UiField>
+            <UiField :label="$t('سياسة الاستبدال والاسترجاع')" v-slot="x"><UiTextarea :id="x.id" v-model="r.policy" :rows="2" :placeholder="$t('الاستبدال خلال 14 يوم بالإيصال والمنتج بحالته')" /></UiField>
+            <UiField :label="$t('كلمة الشكر')" v-slot="x"><UiInput :id="x.id" v-model="r.thanks" /></UiField>
+            <div class="dv-label">{{ $t('كود QR في آخر الإيصال') }}</div>
+            <div class="vci-chips" role="radiogroup" :aria-label="$t('كود QR')">
+              <button v-for="q in QR" :key="q.value" type="button" role="radio" class="bk-chip" :class="{ on: r.qr === q.value }" :aria-checked="r.qr === q.value" @click="r.qr = q.value">{{ q.label }}</button>
+            </div>
+            <div v-if="r.qr !== 'none'" class="form-grid">
+              <UiField v-if="r.qr === 'custom'" :label="$t('الرابط')" :hint="$t('صفحة فيسبوك، تقييم جوجل، واتساب…')" v-slot="x"><UiInput :id="x.id" v-model="r.qr_url" dir="ltr" placeholder="https://" /></UiField>
+              <UiField :label="$t('مكتوب تحته')" v-slot="x"><UiInput :id="x.id" v-model="r.qr_label" /></UiField>
+            </div>
+            <div v-if="can('settings.manage')" class="row" style="gap:8px">
+              <span class="grow"></span>
+              <UiButton variant="primary" icon="check" :loading="busy === 'save'" :disabled="!dirty" @click="save">{{ $t('احفظ شكل الإيصال') }}</UiButton>
+            </div>
+          </fieldset>
+        </section>
+      </div>
+
+      <!-- the preview -->
+      <aside class="dv-prev">
+        <div class="dv-prev-head"><strong class="sm">{{ $t('معاينة') }}</strong>
+          <div class="vci-chips" role="radiogroup" :aria-label="$t('مقاس المعاينة')">
+            <button v-for="w in ['80', '58', 'a4']" :key="w" type="button" role="radio" class="bk-chip" :class="{ on: prevPaper === w }" :aria-checked="prevPaper === w" @click="prevPaper = w as any">{{ w === 'a4' ? 'A4' : $t('{0} مم', [w]) }}</button>
+          </div>
+        </div>
+        <div class="dv-paper rc-print-target"><ReceiptPaper :d="sample" :rs="r" :paper="prevPaper" /></div>
+      </aside>
+    </div>
+  </div>
+</template>
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
+import PageHeader from '../../shell/PageHeader.vue';
+import { UiAlert, UiButton, UiField, UiIcon, UiInput, UiSelect, UiSkeleton, UiSwitch, UiTextarea, toast } from '../../ui';
+import { api, errText } from '../../api';
+import { can, me } from '../session';
+import { t } from '../../i18n';
+import { devices, direct, kickDrawer, pairSerial, pairUsb, paperPx, printCanvas, support } from '../devices';
+import { drawReceipt } from '../printing';
+import ReceiptPaper from '../components/ReceiptPaper.vue';
+import '../bookings.css';
+import '../books.css';
+
+/** This computer's printer and drawer, and the store's receipt — designed beside a live receipt. */
+const s = ref<any>(null); const busy = ref('');
+const r = reactive<any>({}); let saved = '';
+const dirty = computed(() => JSON.stringify(r) !== saved);
+const MODES = computed(() => [
+  { value: 'browser', icon: 'printer', label: t('من شاشة الطباعة'), hint: t('أي طابعة على ويندوز — A4 أو حرارية'), off: false },
+  { value: 'usb', icon: 'link', label: t('طابعة حرارية USB'), hint: t('طباعة على طول من غير أسئلة، قطع الورق، وفتح الدرج'), off: !support.usb },
+  { value: 'serial', icon: 'link', label: t('منفذ COM أو بلوتوث'), hint: t('للطابعات اللي بتظهر كمنفذ COM'), off: !support.serial },
+] as any[]);
+const QR = [{ value: 'shop', label: t('رابط المحل (العميل يطلب من موبايله)') }, { value: 'custom', label: t('رابط تختاره') }, { value: 'none', label: t('من غير') }];
+const prevPaper = ref<'58' | '80' | 'a4'>('80');
+
+/* the sample sale the preview and the test print show */
+const qr = ref<any>(null);
+const sample = computed(() => {
+  const st = s.value || {};
+  return {
+    store: { name: st.name || me.value?.tenant.name, legal_name: st.legal_name, phone: st.phone, address: st.address, tax_number: st.tax_number || '123-456-789', commercial_register: st.commercial_register || '45678',
+      logo_url: st.branding?.logo_url || null, currency: st.currency || 'EGP', tax: st.settings?.tax || { inclusive: true } },
+    branch: me.value?.branches?.[0] ? { name: me.value.branches[0].name, address: null, phone: null } : null,
+    sale: { code: 'INV-000123', kind: 'sale', completed_at: new Date().toISOString(), sold_by_name: me.value?.user.name, customer_label: t('محمد علي'), subtotal: 485, discount_total: 15, tax_total: 0, total: 470, change_given: 30, credit_total: 0, note: null },
+    lines: [{ name: t('قميص قطن أبيض — L'), qty: 1, unit_price: 250, total: 250, discount_amount: 0 }, { name: t('شراب رياضي'), qty: 3, unit_price: 45, total: 135, discount_amount: 0 }, { name: t('حزام جلد'), qty: 1, unit_price: 115, total: 100, discount_amount: 15 }],
+    payments: [{ method: 'cash', amount: 500 }], promotions: [], original: null, footer: null, qr: r.qr === 'none' ? null : qr.value,
+  };
+});
+let qt: any = null;
+watch(() => [r.qr, r.qr_url], () => { clearTimeout(qt); qt = setTimeout(loadQr, 400); });
+async function loadQr() {
+  if (!r.qr || r.qr === 'none' || (r.qr === 'custom' && !/^https?:\/\/\S+\.\S+/.test(r.qr_url || ''))) { qr.value = null; return; }
+  try { qr.value = await api.get(`/api/v1/settings/receipt/qr?kind=${r.qr}${r.qr === 'custom' ? `&url=${encodeURIComponent(r.qr_url)}` : ''}`); } catch { qr.value = null; }
+}
+
+async function pair(kind: 'usb' | 'serial') { try { if (kind === 'usb') await pairUsb(); else await pairSerial(); toast.success(t('الطابعة اتوصلت')); } catch (e: any) { if (e?.name !== 'NotFoundError') toast.error(errText(e)); } }
+async function testPrint() {
+  if (!direct()) { document.body.classList.add('rcp-print'); window.print(); setTimeout(() => document.body.classList.remove('rcp-print'), 500); return; }
+  busy.value = 'test';
+  try { await printCanvas(await drawReceipt(sample.value, r, paperPx(devices.width)), 1, false); toast.success(t('اتبعت للطابعة')); }
+  catch (e) { toast.error(errText(e)); } finally { busy.value = ''; }
+}
+async function testDrawer() { busy.value = 'kick'; try { await kickDrawer(); } catch (e) { toast.error(errText(e)); } finally { busy.value = ''; } }
+async function save() {
+  busy.value = 'save';
+  const nz = (x: any) => (typeof x === 'string' ? x.trim() || null : x);
+  try { s.value = await api.put('/api/v1/settings/receipt', { ...r, header: nz(r.header), footer: nz(r.footer), policy: nz(r.policy), qr_url: nz(r.qr_url), qr_label: nz(r.qr_label), thanks: (r.thanks || '').trim(), copies: Number(r.copies) });
+    Object.assign(r, s.value.receipt); saved = JSON.stringify(r); toast.success(t('شكل الإيصال اتحفظ')); }
+  catch (e) { toast.error(errText(e)); } finally { busy.value = ''; }
+}
+onMounted(async () => {
+  try { s.value = await api.get('/api/v1/settings'); Object.assign(r, s.value.receipt); saved = JSON.stringify(r); prevPaper.value = r.paper === 'a4' ? 'a4' : (String(devices.width) as any); loadQr(); }
+  catch (e) { toast.error(errText(e)); }
+});
+onBeforeUnmount(() => clearTimeout(qt));
+</script>
+<style>
+.dv-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,400px);gap:24px;align-items:start}
+.dv-prev{position:sticky;top:calc(var(--head-h, 60px) + 16px);display:flex;flex-direction:column;gap:10px;max-height:calc(100vh - var(--head-h, 60px) - 32px)}
+.dv-prev-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dv-paper{overflow:auto;padding:4px 12px 16px;border-radius:var(--r-3);background:var(--tile-2);border:1px solid var(--line)}
+.dv-paper .rc{margin:12px auto}
+.dv-paper .rc.a4{width:100%;font-size:11px}
+.dv-label{font-weight:600;font-size:var(--fs-sm);color:var(--ink-2)}
+.dv-picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.dv-pick{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:14px;border:1.5px solid var(--line);border-radius:var(--r-2);background:var(--tile);text-align:start;color:var(--ink-2)}
+.dv-pick:hover:not(:disabled){border-color:var(--line-strong)}
+.dv-pick.on{border-color:var(--brand);background:var(--brand-soft);color:var(--ink)}
+.dv-pick:disabled{opacity:.5}
+.dv-conn{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border-radius:var(--r-2);background:var(--tile-2)}
+.dv-toggles{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 18px}
+.dv-fs{border:0;margin:0;min-width:0}
+.vci-chips{display:flex;flex-wrap:wrap;gap:8px}
+.panel-head h2{display:inline-flex;align-items:center;gap:8px}
+@media (max-width:1100px){.dv-grid{grid-template-columns:1fr}.dv-prev{position:static;max-height:none}}
+@media print{
+  body.rcp-print *{visibility:hidden}
+  body.rcp-print .rc-print-target,body.rcp-print .rc-print-target *{visibility:visible}
+  body.rcp-print .rc-print-target{position:absolute;inset:0 0 auto 0;background:#fff;border:0;padding:0}
+  body.rcp-print .rc{box-shadow:none;margin:0 auto}
+}
+</style>

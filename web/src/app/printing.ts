@@ -1,0 +1,108 @@
+import { api, errText } from '../api';
+import { toast, fmtDec, fmtNum, fmtDate, currencyLabel } from '../ui';
+import { t } from '../i18n';
+import { toSvg } from '../lib/barcode';
+import { devices, direct, drawerReady, kickDrawer, paperPx, printCanvas } from './devices';
+
+/**
+ * Printing a sale. On a direct thermal printer the receipt is drawn here — the browser shapes the Arabic — and sent
+ * as dots, with the drawer kicked for cash; otherwise it opens the receipt page and the print dialog.
+ */
+
+const METHODS = (): Record<string, string> => ({ cash: t('كاش'), card: t('كارت'), wallet: t('محفظة'), transfer: t('تحويل'), credit: t('آجل') });
+const loadImg = (src: string) => new Promise<HTMLImageElement | null>((ok) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => ok(null); setTimeout(() => ok(null), 3000); i.src = src; });
+
+/** The receipt as a picture the width of the paper (384 dots for 58 mm, 576 for 80 mm). */
+export async function drawReceipt(d: any, rs: any, W: number): Promise<HTMLCanvasElement> {
+  const scratch = document.createElement('canvas'); scratch.width = W; scratch.height = 6000;
+  const c = scratch.getContext('2d')!;
+  const font = getComputedStyle(document.body).fontFamily || 'sans-serif';
+  const base = (W >= 576 ? 22 : 17) + (rs.font === 'large' ? 4 : 0);
+  const pad = 8; let y = 6;
+  c.fillStyle = '#fff'; c.fillRect(0, 0, W, scratch.height); c.fillStyle = '#000'; c.direction = 'rtl'; c.textBaseline = 'top';
+  const setF = (size: number, bold = false) => { c.font = `${bold ? 700 : 400} ${size}px ${font}`; };
+  const wrap = (text: string, max: number): string[] => {
+    const out: string[] = []; let line = '';
+    for (const w of String(text).split(/\s+/)) { const tryL = line ? `${line} ${w}` : w; if (c.measureText(tryL).width > max && line) { out.push(line); line = w; } else line = tryL; }
+    if (line) out.push(line); return out;
+  };
+  const center = (text: string, size: number, bold = false) => { setF(size, bold); c.textAlign = 'center'; for (const l of wrap(text, W - pad * 2)) { c.fillText(l, W / 2, y); y += size * 1.35; } };
+  const pair = (r: string, l: string, size = base, bold = false) => { setF(size, bold); c.textAlign = 'right'; c.fillText(r, W - pad, y); c.textAlign = 'left'; c.direction = 'ltr'; c.fillText(l, pad, y); c.direction = 'rtl'; y += size * 1.4; };
+  const rule = (dash = true) => { c.save(); c.strokeStyle = '#000'; c.lineWidth = dash ? 1 : 2; if (dash) c.setLineDash([5, 4]); c.beginPath(); c.moveTo(pad, y + 4); c.lineTo(W - pad, y + 4); c.stroke(); c.restore(); y += 12; };
+
+  if (rs.show_logo && d.store.logo_url) {
+    const img = await loadImg(d.store.logo_url);
+    if (img) { const h = Math.min(90, img.height * (W * 0.5 / img.width)); const w = img.width * (h / img.height); c.drawImage(img, (W - w) / 2, y, w, h); y += h + 6; }
+  }
+  center(d.store.name, base + 8, true);
+  if (rs.show_address && (d.branch?.address || d.store.address)) center([d.branch?.name, d.branch?.address || d.store.address].filter(Boolean).join(' · '), base - 3);
+  if (rs.show_phone && (d.branch?.phone || d.store.phone)) center(String(d.branch?.phone || d.store.phone), base - 3);
+  if (rs.show_tax_no && d.store.tax_number) center(`${t('رقم التسجيل الضريبي')} ${d.store.tax_number}`, base - 3);
+  if (rs.show_cr && d.store.commercial_register) center(`${t('سجل تجاري')} ${d.store.commercial_register}`, base - 3);
+  if (rs.header) for (const l of String(rs.header).split('\n')) center(l, base - 2);
+  if (d.sale.kind === 'return') center(t('إيصال مرتجع'), base + 2, true);
+  rule();
+  pair(t('رقم'), d.sale.code, base - 2);
+  pair(t('التاريخ'), fmtDate(d.sale.completed_at || d.sale.created_at, true), base - 2);
+  if (rs.show_cashier) pair(t('الكاشير'), d.sale.sold_by_name || '—', base - 2);
+  if (rs.show_customer && d.sale.customer_label) pair(t('العميل'), d.sale.customer_label, base - 2);
+  if (d.sale.note) { setF(base - 2); c.textAlign = 'right'; for (const l of wrap(d.sale.note, W - pad * 2)) { c.fillText(l, W - pad, y); y += (base - 2) * 1.35; } }
+  rule();
+  for (const l of d.lines) {
+    setF(base, true); c.textAlign = 'right';
+    for (const s of wrap(l.name, W - pad * 2)) { c.fillText(s, W - pad, y); y += base * 1.3; }
+    pair(`${fmtNum(l.qty, 3)} × ${fmtDec(l.unit_price)}`, fmtDec(l.total), base - 2);
+    if (Number(l.discount_amount) > 0) pair(t('خصم'), `−${fmtDec(l.discount_amount)}`, base - 4);
+  }
+  rule();
+  pair(t('المجموع'), fmtDec(Number(d.sale.subtotal) + Number(d.sale.discount_total)));
+  if (Number(d.sale.discount_total) > 0) pair(t('الخصم'), `−${fmtDec(d.sale.discount_total)}`);
+  if (Number(d.sale.tax_total) > 0) pair(t('الضريبة'), fmtDec(d.sale.tax_total));
+  rule(false);
+  pair(d.sale.kind === 'return' ? t('المرتجع') : t('الإجمالي'), `${fmtDec(d.sale.total)} ${currencyLabel(d.store.currency)}`, base + 6, true);
+  rule(false);
+  for (const p of d.payments || []) pair(METHODS()[p.method] || p.method, fmtDec(p.amount));
+  if (Number(d.sale.change_given) > 0) pair(t('الباقي'), fmtDec(d.sale.change_given));
+  if (Number(d.sale.credit_total) > 0) pair(t('على الحساب'), fmtDec(d.sale.credit_total), base, true);
+  y += 6;
+  if (rs.show_barcode) {
+    const svg = toSvg(String(d.sale.code).replace(/[^0-9A-Za-z]/g, '') || '0', { module: 2, height: 60, text: false });
+    const img = await loadImg('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg));
+    if (img) { const w = Math.min(W - pad * 2, img.width); const h = img.height * (w / img.width); c.drawImage(img, (W - w) / 2, y, w, h); y += h + 8; }
+  }
+  const foot = rs.footer || d.footer; if (foot) for (const l of String(foot).split('\n')) center(l, base - 2);
+  if (rs.policy) for (const l of String(rs.policy).split('\n')) center(l, base - 4);
+  if (d.qr?.rows?.length) {
+    const n = d.qr.rows.length; const m = Math.floor((W * 0.42) / n); const x0 = Math.floor((W - n * m) / 2); y += 6;
+    d.qr.rows.forEach((r: string, yy: number) => { for (let xx = 0; xx < n; xx++) if (r[xx] === '1') c.fillRect(x0 + xx * m, y + yy * m, m, m); });
+    y += n * m + 6;
+    if (rs.qr_label) center(rs.qr_label, base - 3);
+  }
+  if (rs.thanks) center(rs.thanks, base, true);
+  y += 10;
+  const out = document.createElement('canvas'); out.width = W; out.height = Math.ceil(y);
+  out.getContext('2d')!.drawImage(scratch, 0, 0);
+  return out;
+}
+
+/** Print a finished sale on this computer's printer; cash opens the drawer when the till is set to. */
+export async function printSale(id: string, opts: { cash?: boolean } = {}) {
+  if (direct()) {
+    try {
+      const d = await api.get(`/api/v1/pos/sales/${id}/receipt`);
+      await printCanvas(await drawReceipt(d, d.receipt, paperPx(devices.width)), d.receipt.copies || 1, !!opts.cash && devices.open_on_cash);
+      return;
+    } catch (e) { toast.error(t('الطابعة ماطبعتش: {0}', [errText(e)])); }
+  }
+  window.open(`/receipt/${id}?print=1`, 'ros-receipt', 'width=420,height=720');
+}
+/** After a sale: print if the till prints by itself; otherwise still open the drawer for cash. */
+export async function afterSale(id: string, cash: boolean, autoPrint: boolean) {
+  if (autoPrint) return printSale(id, { cash });
+  if (cash && devices.open_on_cash && drawerReady()) { try { await kickDrawer(); } catch (e) { toast.error(errText(e)); } }
+}
+/** The drawer opened with nothing sold: kicked here, written down there. */
+export async function openDrawer(registerId: string | null, reason: string | null) {
+  await kickDrawer();
+  try { await api.post('/api/v1/pos/drawer/open', { register_id: registerId, reason }); } catch { /* opened; the log is best effort */ }
+}

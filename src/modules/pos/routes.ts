@@ -19,6 +19,8 @@ import { loyaltySettings, pointsValue, tierByKey } from '../loyalty/service';
 import { addMovement, closeShift, openShift, shiftTotals } from './shifts';
 import { OfflineAction, applyAction, markSynced, offlineLog, snapshot } from './offline';
 import { ticketForSale } from '../restaurant/kitchen';
+import { receiptSettings, qrRows } from './receipt';
+import { publicUrl } from '../../platform/public-url';
 
 /** The till itself: what the cashier's screen calls while serving someone. */
 
@@ -414,6 +416,13 @@ export async function posRoutes(app: FastifyInstance) {
     return { id: out.id, code: out.code, total: num(out.total) };
   });
 
+  /* ---------- the drawer opened with no sale: allowed to those who move cash, and always written down ---------- */
+  app.post('/pos/drawer/open', { preHandler: need('cash.move') }, async (req) => {
+    const t = tenant(req); const b = z.object({ register_id: z.string().uuid().nullish(), reason: optText(120) }).parse(req.body || {});
+    await withTenant(t.id, (c) => auditIn(c, { tenantId: t.id, actor: actorOf(req), action: 'pos.drawer_opened', target: { type: 'register', id: b.register_id ?? null, label: b.reason || '' }, after: { reason: b.reason } }));
+    return { ok: true };
+  });
+
   /* ---------- the receipt ---------- */
   app.get('/pos/sales/:id/receipt', { preHandler: need('pos.sell') }, async (req) => {
     const t = tenant(req); const { id } = idParam.parse(req.params);
@@ -421,11 +430,15 @@ export async function posRoutes(app: FastifyInstance) {
       const v = await saleView(c, t.id, id, { cost: false });
       const branch = await row<any>(c, `SELECT name, address, phone FROM branches WHERE tenant_id=$1 AND id=$2`, [t.id, v.sale.branch_id]);
       const original = v.sale.original_sale_id ? await row<any>(c, `SELECT code, completed_at FROM sales WHERE tenant_id=$1 AND id=$2`, [t.id, v.sale.original_sale_id]) : null;
-      const store = await row<any>(c, `SELECT name, phone FROM tenants WHERE id=$1`, [t.id]);
+      const store = await row<any>(c, `SELECT name, legal_name, phone, address, tax_number, commercial_register, slug, branding, settings FROM tenants WHERE id=$1`, [t.id]);
+      const receipt = receiptSettings(store?.settings, store?.branding);
+      const qrText = receipt.qr === 'shop' && store?.slug ? `${await publicUrl()}/s/${store.slug}` : receipt.qr === 'custom' ? receipt.qr_url : null;
       return {
-        ...v, branch, original,
-        store: { name: store?.name || t.name, phone: store?.phone || null, logo_url: t.branding?.logo_url || null, currency: t.currency, tax: taxConfig(t.settings) },
-        footer: posSettings(t.settings).receipt_footer,
+        ...v, branch, original, receipt,
+        store: { name: store?.name || t.name, legal_name: store?.legal_name || null, phone: store?.phone || null, address: store?.address || null, tax_number: store?.tax_number || null,
+          commercial_register: store?.commercial_register || null, logo_url: t.branding?.logo_url || mediaUrl(store?.branding?.logo_media_id, 'md') || null, currency: t.currency, tax: taxConfig(t.settings) },
+        footer: receipt.footer || posSettings(t.settings).receipt_footer,
+        qr: qrText ? { text: qrText, rows: qrRows(qrText) } : null,
       };
     });
   });

@@ -68,6 +68,7 @@ const routes = [
   { path: '/book-setup', component: () => import('./views/BookSetup.vue') },
   // the vet clinic: the day's queue, the pets, the exam, boarding, the paper
   // the auto parts shop: the finder at the counter, parts asked for, the customers' cars, numbers and fitment
+  { path: '/devices', component: () => import('./views/Devices.vue') },
   { path: '/parts/today', component: () => import('./views/PartsHome.vue') },
   { path: '/parts', component: () => import('./views/PartsFinder.vue') },
   { path: '/parts/requests', component: () => import('./views/PartsRequests.vue') },

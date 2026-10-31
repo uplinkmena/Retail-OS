@@ -40,10 +40,10 @@
         </div>
       </section>
       <section class="panel">
-        <div class="panel-head"><h2>{{ $t('الإيصال') }}</h2></div>
-        <div class="panel-body form-grid">
-          <UiField :label="$t('سطر أعلى الإيصال')" :hint="$t('مثال: رقم السجل التجاري أو الشعار')" v-slot="x"><UiInput :id="x.id" v-model="br.receipt_header" /></UiField>
-          <UiField :label="$t('سطر أسفل الإيصال')" v-slot="x"><UiInput :id="x.id" v-model="br.receipt_footer" /></UiField>
+        <div class="panel-head"><h2>{{ $t('الإيصال والطابعة والدرج') }}</h2></div>
+        <div class="panel-body row between">
+          <span class="sm t-2">{{ $t('شكل الإيصال بمعاينة، وتوصيل الطابعة الحرارية ودرج الفلوس.') }}</span>
+          <UiButton variant="outline" icon="printer" to="/devices">{{ $t('افتح الإعداد') }}</UiButton>
         </div>
       </section>
       <div class="row" v-if="can('settings.manage')"><UiButton variant="primary" :loading="busy" @click="saveBranding">{{ $t('حفظ الهوية') }}</UiButton><UiButton variant="ghost" @click="resetPreview">{{ $t('تراجع') }}</UiButton></div>

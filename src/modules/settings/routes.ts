@@ -8,6 +8,8 @@ import { errors } from '../../platform/errors';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, mediaUrl, storeImage } from '../../platform/media';
 import { LOOK_KEYS, LOOKS } from '../../catalog/themes';
 import { templateByCode } from '../../catalog/templates';
+import { receiptIn, receiptSettings, qrRows } from '../pos/receipt';
+import { publicUrl } from '../../platform/public-url';
 
 const PROFILE_COLS = 'name, legal_name, tax_number, commercial_register, phone, email, website, city, address, currency, timezone, locale, country';
 
@@ -16,7 +18,7 @@ async function load(tenantId: string) {
 }
 function view(t: any) {
   const tpl = templateByCode(t.business_template);
-  return { ...t, template_name: tpl?.ar ?? t.business_template, branding: { ...t.branding, logo_url: mediaUrl(t.branding?.logo_media_id, 'md') }, looks: LOOKS };
+  return { ...t, template_name: tpl?.ar ?? t.business_template, branding: { ...t.branding, logo_url: mediaUrl(t.branding?.logo_media_id, 'md') }, looks: LOOKS, receipt: receiptSettings(t.settings, t.branding) };
 }
 
 /** Updates a JSON column key-by-key inside one store transaction, auditing the before/after. */
@@ -53,6 +55,20 @@ export async function settingsRoutes(app: FastifyInstance) {
   app.put('/settings/branding', { preHandler: need('settings.manage') }, async (req) => {
     const b = z.object({ look: z.enum(LOOK_KEYS as [string, ...string[]]), mode: z.enum(['light', 'dark', 'auto']), brand: hexColor, receipt_header: optText(300), receipt_footer: optText(300) }).parse(req.body);
     await patchStore(req, 'store.branding_updated', (cur) => ({ sql: 'branding=$2', params: [JSON.stringify({ ...cur.branding, ...b })] }), (x) => x.branding);
+    return view(await load(tenant(req).id));
+  });
+
+  /** The receipt's QR for the designer's preview: the store's app link, or the store's own link. */
+  app.get('/settings/receipt/qr', { preHandler: need('settings.view') }, async (req) => {
+    const q = z.object({ kind: z.enum(['shop', 'custom']), url: z.string().trim().url().max(300).optional() }).parse(req.query || {});
+    const text = q.kind === 'shop' ? `${await publicUrl()}/s/${(await load(tenant(req).id)).slug}` : q.url;
+    if (!text) throw errors.validation('url required', 'اكتب الرابط');
+    return { text, rows: qrRows(text) };
+  });
+
+  app.put('/settings/receipt', { preHandler: need('settings.manage') }, async (req) => {
+    const b = receiptIn.parse(req.body);
+    await patchStore(req, 'store.receipt_updated', (cur) => ({ sql: 'settings=$2', params: [JSON.stringify({ ...cur.settings, receipt: b })] }), (x) => x.settings?.receipt ?? null);
     return view(await load(tenant(req).id));
   });
 

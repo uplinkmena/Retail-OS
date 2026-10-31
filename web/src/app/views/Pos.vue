@@ -44,6 +44,7 @@
         </button>
         <span v-if="shift" class="pos-chip"><UiIcon name="clock" :size="14" />{{ $t('الوردية') }} <span class="num">{{ elapsed }}</span></span>
         <button v-if="can('pos.return')" type="button" class="pos-chip" @click="openReturn"><UiIcon name="refresh" :size="14" />{{ $t('مرتجع') }}</button>
+        <button v-if="drawerReady() && can('cash.move')" type="button" class="pos-chip" @click="noSaleDrawer"><UiIcon name="wallet" :size="14" />{{ $t('افتح الدرج') }}</button>
         <button v-if="hasModule('customer_display')" type="button" class="pos-chip hide-sm" @click="openDisplay"><UiIcon name="laptop" :size="14" />{{ $t('شاشة العميل') }}</button>
         <button v-if="till.enabled" type="button" class="pos-chip" :class="offline ? 'bad' : till.queued ? 'warn' : ''" @click="offlineOpen = true">
           <UiIcon :name="offline ? 'wifi_off' : till.syncing ? 'refresh' : 'wifi'" :size="14" />
@@ -263,6 +264,8 @@
 </template>
 
 <script setup lang="ts">
+import { devices, drawerReady } from '../devices';
+import { afterSale, openDrawer, printSale } from '../printing';
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { UiAlert, UiButton, UiDrawer, UiIcon, UiInput, UiField, UiSelect, UiModal, UiEmpty, UiSkeleton, UiStat, fmtMoney, fmtNum, fmtDate, fmtRel, toast, confirm, prompt } from '../../ui';
@@ -463,11 +466,12 @@ async function complete() {
   if (offline.value) return completeOffline();
   busy.value = true;
   try {
+    const paidCash = cart.state.payments.some((p: any) => p.method === 'cash');
     const r = await api.post('/api/v1/pos/sales', cart.payload(registerId.value));
     done.value = r;
     cart.clear();
     await load();
-    if (autoPrint.value) printReceipt(r.id);
+    afterSale(r.id, paidCash, autoPrint.value);
   } catch (e: any) {
     if (needsManager(e)) return;
     // the line may have dropped between the last check and this basket: keep the sale rather than lose it
@@ -711,9 +715,10 @@ async function doReturn() {
 }
 
 /* ---------- receipt, display, clearing ---------- */
-const autoPrint = ref(localStorage.getItem('ros.pos.autoprint') === '1');
-function rememberAutoPrint() { localStorage.setItem('ros.pos.autoprint', autoPrint.value ? '1' : '0'); }
-function printReceipt(id: string) { window.open(`/receipt/${id}?print=1`, 'ros-receipt', 'width=420,height=720'); }
+const autoPrint = ref(devices.auto_print);
+function rememberAutoPrint() { devices.auto_print = autoPrint.value; }
+function printReceipt(id: string) { printSale(id); }
+async function noSaleDrawer() { try { await openDrawer(registerId.value || null, t('من غير بيع')); toast.success(t('الدرج اتفتح واتسجّل')); } catch (e) { toast.error(errText(e)); } }
 function openDisplay() { window.open('/pos/display', 'ros-display', 'width=900,height=600'); }
 async function askClear() {
   if (!cart.state.lines.length) return;

@@ -226,6 +226,7 @@ const allGroups = computed(() => [
     { to: '/branches', label: t('الفروع والمخازن'), icon: 'store', perm: 'branch.view' },
     { to: '/modules', label: t('خصائص النظام'), icon: 'modules', perm: 'settings.view' },
     { to: '/settings', label: t('الإعدادات والهوية'), icon: 'settings', perm: 'settings.view' },
+    { to: '/devices', label: t('الطابعة والإيصال'), icon: 'printer', perm: 'settings.view' },
     { to: '/audit', label: t('سجل التدقيق'), icon: 'activity', perm: 'audit.view' },
   ].filter((i) => !i.perm || can(i.perm)) },
 ]);
