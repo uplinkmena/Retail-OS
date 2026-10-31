@@ -157,6 +157,10 @@ async function writeLines(c: PoolClient, ctx: WsCtx, jobId: string, lines: LineI
     const it = l.item_type_id ? await row<any>(c, `SELECT * FROM ws_item_types WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, l.item_type_id]) : null;
     if (l.item_type_id && !it) throw errors.notFound('Item type');
     const p = priceLine(it, l);
+    // a piece that comes in one ready size (a roll-up 85 × 200, a business card 9 × 5) carries it, so the quote and the proof sheet can draw it
+    const ready = p.pricing === 'piece' && it?.meta?.size ? { w: Number(it.meta.size.w) || null, h: Number(it.meta.size.h) || null } : null;
+    // a print run can be a hundred thousand flyers; an absurd quantity × price must not reach the money columns
+    if (p.total > 1e11) throw errors.validation('That amount is too large', 'المبلغ كبير قوي — راجع الكمية والسعر');
     const name = (l.name || it?.name || '').trim();
     if (!name) throw errors.validation('A line needs a name', 'اكتب اسم البند');
     total += p.total;
@@ -169,7 +173,7 @@ async function writeLines(c: PoolClient, ctx: WsCtx, jobId: string, lines: LineI
     }
     await c.query(`INSERT INTO ws_job_lines (tenant_id, job_id, item_type_id, name, width_cm, height_cm, depth_cm, qty, pricing, measure, unit_price, options, pct, extras, total, divisions, fixed_part, notes, sort, spec)
       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
-      [ctx.tenantId, jobId, it?.id ?? null, name, l.width_cm ?? null, l.height_cm ?? null, l.depth_cm ?? null, num(l.qty || 1), p.pricing, p.measure, p.unit_price, JSON.stringify(l.options || {}), p.pct, p.extras, p.total,
+      [ctx.tenantId, jobId, it?.id ?? null, name, l.width_cm ?? ready?.w ?? null, l.height_cm ?? ready?.h ?? null, l.depth_cm ?? null, num(l.qty || 1), p.pricing, p.measure, p.unit_price, JSON.stringify(l.options || {}), p.pct, p.extras, p.total,
         Math.min(6, Math.max(1, Number(l.divisions) || 1)), !!l.fixed_part, l.notes ?? null, i, JSON.stringify(spec)]);
   }
   return m2(total);
@@ -441,7 +445,9 @@ export async function listJobs(c: PoolClient, tenantId: string, f: { tab: 'open'
   const q = (f.q || '').trim();
   return (await rows<any>(c, `SELECT j.*, u.name AS lead_name,
         (SELECT string_agg(l.name || CASE WHEN l.qty <> 1 THEN ' ×' || l.qty::int ELSE '' END, '، ' ORDER BY l.sort) FROM ws_job_lines l WHERE l.tenant_id=j.tenant_id AND l.job_id=j.id) AS summary,
-        (SELECT count(*)::int FROM ws_job_lines l WHERE l.tenant_id=j.tenant_id AND l.job_id=j.id) AS line_count
+        (SELECT count(*)::int FROM ws_job_lines l WHERE l.tenant_id=j.tenant_id AND l.job_id=j.id) AS line_count,
+        (SELECT sum(l.qty) FROM ws_job_lines l WHERE l.tenant_id=j.tenant_id AND l.job_id=j.id) AS pieces,
+        (SELECT q.status FROM pr_proofs q WHERE q.tenant_id=j.tenant_id AND q.job_id=j.id AND q.status <> 'replaced' ORDER BY q.version DESC LIMIT 1) AS proof_status
       FROM ws_jobs j LEFT JOIN users u ON u.id=j.lead_user_id AND u.tenant_id=j.tenant_id
      WHERE j.tenant_id=$1 AND ${where} AND ($2 = '' OR j.customer_label ILIKE $3 OR j.code ILIKE $3 OR j.title ILIKE $3 OR j.address ILIKE $3 OR regexp_replace(coalesce(j.phone,''),'\\D','','g') LIKE '%' || regexp_replace($2,'\\D','','g') || '%')
        AND ($5::text IS NULL OR j.trade=$5)

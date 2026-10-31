@@ -3,5 +3,5 @@
 .blx li{border-top:1px solid var(--line)}
 .blx li:first-child{border-top:0}
 .bl-notes{display:flex;align-items:center;gap:8px;margin:0;padding:10px 14px;border-radius:var(--r-2);background:var(--tile-2);color:var(--ink-2);font-size:var(--fs-sm)}
-.vv-x{width:32px;height:32px;border:0;border-radius:50%;background:transparent;color:var(--ink-3);display:inline-grid;place-items:center;cursor:pointer;margin-top:4px}
+.vv-x{flex:none;width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:var(--ink-3);display:inline-grid;place-items:center;cursor:pointer;margin-top:4px}
 .vv-x:hover{background:var(--tile-2);color:var(--bad)}

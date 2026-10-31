@@ -1,8 +1,8 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('أجور الصنايعية')" :description="$t('كل أجرة مكتوبة على شغلانتها. علّم اللي هتدفعه ويطلع من الدرج كمصروف.')" />
+    <PageHeader :title="words.wages" :description="$t('كل أجرة مكتوبة على {0}. علّم اللي هتدفعه ويطلع من الدرج كمصروف.', [kind === 'workshop' ? $t('شغلانتها') : kind === 'tailor' ? $t('طلبيتها') : $t('طلبها')])" />
     <UiSkeleton v-if="!d" :lines="6" />
-    <UiEmpty v-else-if="!d.unpaid.length" icon="users" :title="$t('مفيش أجور مستحقة')" :text="$t('لما تكتب صنايعي وأجرته على شغلانة، بيظهر هنا لحد ما يتدفع.')" />
+    <UiEmpty v-else-if="!d.unpaid.length" icon="users" :title="$t('مفيش أجور مستحقة')" :text="kind === 'tailor' ? $t('لما تكتب خياط وأجرته على طلبية، بيظهر هنا لحد ما يتدفع.') : kind === 'press' ? $t('لما تكتب حد من الفريق وأجرته على طلب، بيظهر هنا لحد ما يتدفع.') : $t('لما تكتب صنايعي وأجرته على شغلانة، بيظهر هنا لحد ما يتدفع.')" />
     <div v-else class="vh-grid">
       <section class="panel">
         <div class="panel-head"><h2>{{ $t('المستحق') }}</h2><span class="caption t-3">{{ $t('{0} أجرة', [d.unpaid.length]) }}</span></div>
@@ -11,7 +11,7 @@
             <label class="jw-head"><input type="checkbox" :checked="g.ids.every((id: string) => picked.has(id))" :aria-label="$t('اختار كل أجور {0}', [g.name])" @change="toggleAll(g, ($event.target as HTMLInputElement).checked)" /><strong class="sm grow">{{ g.name }}</strong><span class="num sm">{{ fmtMoney(g.total, cur) }}</span></label>
             <label v-for="w in g.rows" :key="w.id" class="jw-row">
               <input type="checkbox" :checked="picked.has(w.id)" :aria-label="$t('أجرة {0} على {1}', [w.name, w.code])" @change="toggle(w.id, ($event.target as HTMLInputElement).checked)" />
-              <RouterLink :to="`/jobs/${w.job_id || ''}`" class="grow stack" style="gap:0;text-decoration:none;color:inherit" @click.stop><span class="sm">{{ w.customer_label }}<span v-if="w.title" class="t-3"> — {{ w.title }}</span></span><span class="caption t-3">{{ [w.code, w.role, dayText(dayIn(w.created_at, tz))].filter(Boolean).join(' · ') }}</span></RouterLink>
+              <RouterLink :to="`${base}/${w.job_id || ''}`" class="grow stack" style="gap:0;text-decoration:none;color:inherit" @click.stop><span class="sm">{{ w.customer_label }}<span v-if="w.title" class="t-3"> — {{ w.title }}</span></span><span class="caption t-3">{{ [w.code, w.role, dayText(dayIn(w.created_at, tz))].filter(Boolean).join(' · ') }}</span></RouterLink>
               <span class="num sm">{{ fmtMoney(w.wage, cur) }}</span>
             </label>
           </div>
@@ -24,7 +24,7 @@
             <div><span>{{ $t('كل المستحق') }}</span><span class="num sm">{{ fmtMoney(d.unpaid.reduce((n: number, w: any) => n + w.wage, 0), cur) }}</span></div>
           </div>
           <div class="panel-foot" style="flex-direction:column;align-items:stretch;gap:8px">
-            <p class="caption t-3" style="margin:0">{{ $t('بيطلع كاش من ورديتك المفتوحة كمصروف باسم الصنايعي.') }}</p>
+            <p class="caption t-3" style="margin:0">{{ $t('بيطلع كاش من ورديتك المفتوحة كمصروف باسم اللي اتدفعله.') }}</p>
             <UiButton v-if="can('job.money') && can('cash.move')" variant="primary" icon="wallet" block :disabled="!picked.size" :loading="busy" @click="pay">{{ $t('ادفع {0}', [fmtMoney(pickedTotal, cur)]) }}</UiButton>
           </div>
         </section>
@@ -40,11 +40,12 @@ import { api, errText } from '../../api';
 import { can, me } from '../session';
 import { t } from '../../i18n';
 import { dayText } from '../bookings';
-import { dayIn } from '../jobs';
+import { dayIn, useVertical } from '../jobs';
 import '../day.css';
 import '../jobs.css';
 
 /** What each craftsman is owed, job by job; paid from the drawer, marked paid once. */
+const { kind, base, w: words } = useVertical();
 const cur = computed(() => me.value?.tenant.currency || 'EGP');
 const tz = computed(() => me.value?.tenant.timezone || 'Africa/Cairo');
 const d = ref<any>(null); const busy = ref(false); const picked = ref(new Set<string>());

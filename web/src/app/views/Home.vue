@@ -7,6 +7,8 @@
   <BookHome v-else-if="hasModule('bookshop') && can('book.view')" />
   <VetHome v-else-if="hasModule('vet_clinic') && can('vet.view')" />
   <PartsHome v-else-if="hasModule('auto_parts') && can('parts.view')" />
+  <TailorHome v-else-if="hasModule('tailoring') && can('job.view')" />
+  <PressHome v-else-if="hasModule('print_shop') && can('job.view')" />
   <JobsHome v-else-if="hasModule('workshop') && can('job.view')" />
   <PerfumeHome v-else-if="me?.tenant.template === 'PERFUMES' && hasModule('perfume_bar') && can('perfume.view')" />
   <Overview v-else />
@@ -24,6 +26,8 @@ const BookHome = defineAsyncComponent(() => import('./BookHome.vue'));
 const VetHome = defineAsyncComponent(() => import('./VetHome.vue'));
 const PartsHome = defineAsyncComponent(() => import('./PartsHome.vue'));
 const JobsHome = defineAsyncComponent(() => import('./JobsHome.vue'));
+const TailorHome = defineAsyncComponent(() => import('./TailorHome.vue'));
+const PressHome = defineAsyncComponent(() => import('./PressHome.vue'));
 const PerfumeHome = defineAsyncComponent(() => import('./PerfumeHome.vue'));
 const Overview = defineAsyncComponent(() => import('./Overview.vue'));
 </script>

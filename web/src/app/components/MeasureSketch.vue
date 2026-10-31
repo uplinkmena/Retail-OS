@@ -14,6 +14,11 @@
         <path :d="`M${ox} ${oy} l${dz} ${-dz} h${rw} l${-dz} ${dz} z`" class="msk-side" />
       </template>
       <rect :x="ox" :y="oy" :width="rw" :height="rh" class="msk-frame" />
+      <!-- a banner or a sign: the sheet, its safe area, and the crop marks at its corners -->
+      <template v-if="kind === 'banner'">
+        <rect :x="ox + f" :y="oy + f" :width="rw - 2 * f" :height="rh - 2 * f" class="msk-safe" />
+        <path :d="`M${ox - 7} ${oy} h5 M${ox} ${oy - 7} v5 M${ox + rw + 2} ${oy} h5 M${ox + rw} ${oy - 7} v5 M${ox - 7} ${oy + rh} h5 M${ox} ${oy + rh + 2} v5 M${ox + rw + 2} ${oy + rh} h5 M${ox + rw} ${oy + rh + 2} v5`" class="msk-crop" />
+      </template>
       <!-- the opening: its leaves, the one that does not move hatched -->
       <template v-if="kind === 'opening'">
         <rect :x="ox + f" :y="oy + f" :width="rw - 2 * f" :height="rh - 2 * f" class="msk-inner" />
@@ -48,7 +53,7 @@ import { t } from '../../i18n';
  * the height beside it with their arrows, the leaves and the fixed part, and the area in the middle. It redraws as
  * the numbers are typed. The workshop's one bold thing; everything around it stays quiet.
  */
-const p = withDefaults(defineProps<{ kind?: 'opening' | 'box' | 'none'; pricing?: string; width?: any; height?: any; depth?: any; divisions?: number; fixedPart?: boolean; measure?: any; size?: 'sm' | 'md' | 'lg' }>(),
+const p = withDefaults(defineProps<{ kind?: 'opening' | 'box' | 'banner' | 'none'; pricing?: string; width?: any; height?: any; depth?: any; divisions?: number; fixedPart?: boolean; measure?: any; size?: 'sm' | 'md' | 'lg' }>(),
   { kind: 'opening', pricing: 'm2', divisions: 1, fixedPart: false, size: 'md' });
 let seq = 0;
 const uid = ++seq + Math.floor(Math.random() * 1e6);
@@ -82,6 +87,8 @@ function arrow(i: number) {
 .msk.lg{width:100%;max-width:300px;height:auto;aspect-ratio:300/220}
 .msk-frame{fill:var(--tile-2);stroke:currentColor;stroke-width:2}
 .msk-inner{fill:color-mix(in srgb,var(--brand) 10%,var(--tile));stroke:currentColor;stroke-width:1}
+.msk-safe{fill:none;stroke:var(--ink-3);stroke-width:1;stroke-dasharray:3 3}
+.msk-crop{fill:none;stroke:currentColor;stroke-width:1.2}
 .msk-mullion{stroke:currentColor;stroke-width:1.5}
 .msk-side{fill:var(--tile-3);stroke:currentColor;stroke-width:1;stroke-linejoin:round}
 .msk-hatch{stroke:var(--ink-3);stroke-width:1}

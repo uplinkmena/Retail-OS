@@ -1,12 +1,14 @@
+import { computed } from 'vue';
 import { t } from '../i18n';
+import { hasModule } from './session';
 
 /** The workshop's shared words: the trades, where a job stands, how a thing is priced, and dates in the workshop's own clock. */
-export const TRADE = (): Record<string, string> => ({ aluminium: t('ألوميتال'), metal: t('حدادة'), carpentry: t('نجارة'), general: t('ورشة عامة') });
+export const TRADE = (): Record<string, string> => ({ aluminium: t('ألوميتال'), metal: t('حدادة'), carpentry: t('نجارة'), general: t('ورشة عامة'), tailor: t('تفصيل'), print: t('مطبعة') });
 export const STATUS = (): Record<string, string> => ({ enquiry: t('طلب جديد'), visit: t('معاينة'), quoted: t('عرض سعر'), approved: t('مستنية العربون'), in_progress: t('في التنفيذ'), ready: t('جاهزة'), done: t('اتسلّمت'), cancelled: t('اتلغت') });
 export const STATUS_TONE: Record<string, any> = { enquiry: 'info', visit: 'info', quoted: 'warning', approved: 'warning', in_progress: 'primary', ready: 'success', done: 'neutral', cancelled: 'neutral' };
 export const PRICING = (): Record<string, string> => ({ m2: t('بالمتر المربع'), metre: t('بالمتر الطولي'), piece: t('بالقطعة'), hour: t('بالساعة') });
 export const UNIT = (): Record<string, string> => ({ m2: t('م²'), metre: t('م'), piece: t('قطعة'), hour: t('ساعة') });
-export const SKETCH = (): Record<string, string> => ({ opening: t('فتحة (شباك / باب)'), box: t('صندوق (دولاب / وحدة)'), none: t('من غير رسمة') });
+export const SKETCH = (): Record<string, string> => ({ opening: t('فتحة (شباك / باب)'), box: t('صندوق (دولاب / وحدة)'), banner: t('لافتة / بنر'), none: t('من غير رسمة') });
 export const PAY_METHODS = () => [{ value: 'cash', label: t('كاش') }, { value: 'card', label: t('فيزا') }, { value: 'wallet', label: t('محفظة') }, { value: 'transfer', label: t('تحويل / إنستاباي') }];
 
 /** «150 × 120 سم = 1.80 م²» — the measurement the way the craftsman says it. */
@@ -50,3 +52,37 @@ export function fromLocalInput(local: string, tz: string): string | null {
 }
 /** The store's calendar day of a moment («2026-11-18»). */
 export const dayIn = (s: string | null | undefined, tz: string) => (s ? new Date(s).toLocaleDateString('en-CA', { timeZone: tz }) : '');
+
+/* ---- the three products on this engine: a workshop, a tailor, a print shop — each in its own words, under its own address */
+export type Vertical = 'workshop' | 'tailor' | 'press';
+export function useVertical() {
+  const kind = computed<Vertical>(() => (hasModule('tailoring') ? 'tailor' : hasModule('print_shop') ? 'press' : 'workshop'));
+  const base = computed(() => (kind.value === 'tailor' ? '/tailor' : kind.value === 'press' ? '/press' : '/jobs'));
+  const w = computed(() => WORDS[kind.value]());
+  return { kind, base, w };
+}
+const WORDS: Record<Vertical, () => Record<string, string>> = {
+  workshop: () => ({ job: t('الشغلانة'), jobs: t('الشغلانات'), newJob: t('شغلانة جديدة'), home: t('الورشة النهارده'), quote: t('عرض السعر'), makeQuote: t('اعمل عرض السعر'), editQuote: t('عدّل عرض السعر'), lines: t('البنود'), addLine: t('ضيف بند'),
+    team: t('الصنايعية وأجورهم'), wages: t('أجور الصنايعية'), appt: t('ميعاد التركيب'), apptShort: t('التركيب'), setup: t('إعداد الورشة'), boardHint: t('كل شغلانة في عمودها: من الطلب للمعاينة لعرض السعر للتنفيذ للتسليم.') }),
+  tailor: () => ({ job: t('الطلبية'), jobs: t('طلبات التفصيل'), newJob: t('طلبية تفصيل جديدة'), home: t('التفصيل النهارده'), quote: t('حساب الطلبية'), makeQuote: t('احسب الطلبية'), editQuote: t('عدّل الطلبية'), lines: t('القطع'), addLine: t('ضيف قطعة'),
+    team: t('الخياطين وأجورهم'), wages: t('أجور الخياطين'), appt: t('ميعاد البروفة'), apptShort: t('البروفة'), setup: t('إعداد الترزي'), boardHint: t('كل طلبية في مرحلتها: من الاستلام للقص للخياطة للبروفة للتسليم.') }),
+  press: () => ({ job: t('الطلب'), jobs: t('الطلبات'), newJob: t('طلب جديد'), home: t('المطبعة النهارده'), quote: t('عرض السعر'), makeQuote: t('اعمل عرض السعر'), editQuote: t('عدّل عرض السعر'), lines: t('البنود'), addLine: t('ضيف بند'),
+    team: t('الفريق وأجورهم'), wages: t('أجور الفريق'), appt: t('ميعاد التركيب'), apptShort: t('التركيب'), setup: t('إعداد المطبعة'), boardHint: t('كل طلب في مرحلته: من التصميم للبروفة للطباعة للتشطيب للتسليم.') }),
+};
+
+/* ---- the tailor's measurements, in the order the card numbers them */
+export const MEASURES = (): { key: string; ar: string }[] => [
+  { key: 'neck', ar: t('الرقبة') }, { key: 'shoulder', ar: t('الكتف') }, { key: 'chest', ar: t('الصدر') }, { key: 'waist', ar: t('الوسط') }, { key: 'hips', ar: t('الحوض') }, { key: 'sleeve', ar: t('طول الكم') },
+  { key: 'length', ar: t('الطول') }, { key: 'rise', ar: t('الدور') }, { key: 'thigh', ar: t('الفخذ') }, { key: 'trouser_length', ar: t('طول البنطلون') }, { key: 'bottom', ar: t('الأسفل') },
+];
+export const GENDER = (): Record<string, string> => ({ male: t('رجالي'), female: t('حريمي'), child: t('طفل') });
+/** «الصدر 104 · الوسط 92» — the sizes of a piece in a line of words, for lists and the job page. */
+export function sizesText(m: Record<string, any> | null | undefined, keys?: string[]): string {
+  return MEASURES().filter((x) => m && m[x.key] != null && (!keys || keys.includes(x.key))).map((x) => `${x.ar} ${m![x.key]}`).join(' · ');
+}
+export const PROOF_STATUS = (): Record<string, string> => ({ draft: t('لسه ماتبعتتش'), sent: t('مستنية موافقة العميل'), approved: t('اتوافق عليها'), changes: t('عايز تعديل'), replaced: t('اتبدّلت بنسخة أحدث') });
+export const PROOF_TONE: Record<string, any> = { draft: 'neutral', sent: 'warning', approved: 'success', changes: 'danger', replaced: 'neutral' };
+export const proofImage = (id: string | null | undefined, size: 'sm' | 'md' = 'md') => (id ? `/api/v1/jobs/media/${id}/${size}.webp` : null);
+
+/** «قماش من المحل: كتان — 3 م» — where the cloth came from, for a tailor's line. */
+export const fabricText = (l: any): string => { const f = l.spec?.fabric; if (!f || (!f.name && !f.metres)) return ''; const m = f.metres ? t('{0} م', [f.metres]) : ''; return `${f.source === 'shop' ? t('قماش من المحل') : t('قماش العميل')}: ${[f.name, m].filter(Boolean).join(' — ')}`; };

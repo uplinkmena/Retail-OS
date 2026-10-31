@@ -28,7 +28,7 @@ const method = z.enum(['cash', 'card', 'wallet', 'transfer']);
 const stamp = z.string().datetime({ offset: true });
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 const cm = z.coerce.number().min(0).max(5000).nullish();
-const lineIn = z.object({ item_type_id: uuid.nullish(), name: optText(120), width_cm: cm, height_cm: cm, depth_cm: cm, qty: z.coerce.number().positive().max(1000).default(1), pricing: pricing.nullish(),
+const lineIn = z.object({ item_type_id: uuid.nullish(), name: optText(120), width_cm: cm, height_cm: cm, depth_cm: cm, qty: z.coerce.number().positive().max(1000000).default(1), pricing: pricing.nullish(),
   unit_price: z.coerce.number().min(0).max(1e7).nullish(), options: z.record(z.string().max(60)).default({}), divisions: z.coerce.number().int().min(1).max(6).default(1), fixed_part: z.boolean().default(false), notes: optText(300), spec: z.record(z.any()).default({}) });
 const jobIn = z.object({ customer_id: uuid.nullish(), customer_label: z.string().trim().min(2).max(80), phone: z.string().trim().max(30).nullish(), address: optText(300), title: optText(120), trade,
   request_text: optText(1000), visit_at: stamp.nullish(), due_on: day.nullish(), install_at: stamp.nullish(), fitting_at: stamp.nullish(), lines: z.array(lineIn).max(60).nullish(), notes: optText(1000), lead_user_id: uuid.nullish() });

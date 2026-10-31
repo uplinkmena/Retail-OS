@@ -8,7 +8,8 @@
     <div v-if="shop?.books || shop?.parts || shop?.workshop || shop?.vet || shop?.perfume || shop?.appointments || shop?.recurring || shop?.sports || shop?.events || shop?.rental" class="row wrap">
       <UiButton v-if="shop?.books" variant="primary" icon="book" :to="`/s/${slug}/lists`">{{ $t('قوايم المدارس') }}</UiButton>
       <UiButton v-if="shop?.books" variant="outline" icon="bookmark" :to="`/s/${slug}/lists?tab=books`">{{ $t('احجز كتاب خارجي') }}</UiButton>
-      <UiButton v-if="shop?.workshop" variant="primary" icon="tool" :to="`/s/${slug}/jobs`">{{ $t('اطلب معاينة') }}</UiButton>
+      <UiButton v-if="shop?.workshop" variant="primary" :icon="shop?.tailor ? 'scissors' : shop?.press ? 'printer' : 'tool'" :to="`/s/${slug}/jobs`">{{ shop?.tailor ? $t('اطلب تفصيل') : shop?.press ? $t('اطلب عرض سعر') : $t('اطلب معاينة') }}</UiButton>
+      <UiButton v-if="shop?.tailor" variant="outline" icon="ruler" :to="`/s/${slug}/jobs?tab=sizes`">{{ $t('مقاساتي') }}</UiButton>
       <UiButton v-if="shop?.parts" variant="primary" icon="car" :to="`/s/${slug}/parts`">{{ $t('قطع لعربيتك') }}</UiButton>
       <UiButton v-if="shop?.vet" variant="primary" icon="paw" :to="`/s/${slug}/pets`">{{ $t('حيواناتي') }}</UiButton>
       <UiButton v-if="shop?.perfume" variant="primary" icon="sparkle" :to="`/s/${slug}/perfumes`">{{ $t('ركّب برفانك') }}</UiButton>

@@ -68,7 +68,7 @@ const branchLabel = computed(() => { const b = me.value?.branches || []; if (me.
 
 const nursery = computed(() => hasModule('nursery'));
 /** which business owns the first screen: a nursery, then a hall, then a rental shop; anything else opens on the store */
-const homeKind = computed(() => (nursery.value ? 'nursery' : hasModule('events_hall') ? 'events' : hasModule('rental') ? 'rental' : hasModule('laundry') ? 'laundry' : me.value?.tenant.template === 'BAKERY' ? 'bakery' : me.value?.tenant.template === 'PERFUMES' && hasModule('perfume_bar') ? 'perfume' : hasModule('vet_clinic') ? 'vet' : hasModule('bookshop') ? 'books' : hasModule('auto_parts') ? 'parts' : hasModule('workshop') ? 'workshop' : ''));
+const homeKind = computed(() => (nursery.value ? 'nursery' : hasModule('events_hall') ? 'events' : hasModule('rental') ? 'rental' : hasModule('laundry') ? 'laundry' : me.value?.tenant.template === 'BAKERY' ? 'bakery' : me.value?.tenant.template === 'PERFUMES' && hasModule('perfume_bar') ? 'perfume' : hasModule('vet_clinic') ? 'vet' : hasModule('bookshop') ? 'books' : hasModule('auto_parts') ? 'parts' : hasModule('tailoring') ? 'tailor' : hasModule('print_shop') ? 'press' : hasModule('workshop') ? 'workshop' : ''));
 /** A business that is not a shop sees only its own work: a laundry has no products, labels, till or online orders. */
 const HIDE: Record<string, string[]> = { laundry: ['/products', '/catalog', '/labels', '/pos', '/orders', '/delivery'], bakery: ['/production', '/custom-orders'], vet: ['/today', '/appointments', '/queue'] };
 const allGroups = computed(() => [
@@ -100,13 +100,28 @@ const allGroups = computed(() => [
     { to: '/holds', label: t('الكتب الخارجية'), icon: 'bookmark', perm: 'book.view', mod: 'bookshop', own: true },
     { to: '/book-setup', label: t('إعداد المكتبة'), icon: 'sliders', perm: 'book.view', mod: 'bookshop', own: true },
   ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
-  // a workshop: the day, the board, measuring, wages, setup
+  // a workshop: the day, the board, measuring, wages, setup — a tailor and a print shop get the same engine under their own name and words
   { label: t('الورشة'), items: [
     { to: homeKind.value === 'workshop' ? '/' : '/jobs/today', label: t('الرئيسية'), icon: 'home', perm: 'job.view', mod: 'workshop', own: true },
     { to: '/jobs', label: t('الشغلانات'), icon: 'layers', perm: 'job.view', mod: 'workshop', own: true },
     { to: '/jobs/new', label: t('شغلانة جديدة'), icon: 'plus', perm: 'job.manage', mod: 'workshop', own: true },
     { to: '/jobs/wages', label: t('أجور الصنايعية'), icon: 'users', perm: 'job.money', mod: 'workshop', own: true },
     { to: '/jobs/setup', label: t('إعداد الورشة'), icon: 'sliders', perm: 'job.view', mod: 'workshop', own: true },
+  ].filter((i) => !hasModule('tailoring') && !hasModule('print_shop') && (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
+  { label: t('الترزي'), items: [
+    { to: homeKind.value === 'tailor' ? '/' : '/tailor/today', label: t('الرئيسية'), icon: 'home', perm: 'job.view', mod: 'tailoring', own: true },
+    { to: '/tailor', label: t('طلبات التفصيل'), icon: 'layers', perm: 'job.view', mod: 'tailoring', own: true },
+    { to: '/tailor/new', label: t('طلبية تفصيل جديدة'), icon: 'plus', perm: 'job.manage', mod: 'tailoring', own: true },
+    { to: '/tailor/measures', label: t('ملف المقاسات'), icon: 'ruler', perm: 'job.view', mod: 'tailoring', own: true },
+    { to: '/tailor/wages', label: t('أجور الخياطين'), icon: 'users', perm: 'job.money', mod: 'tailoring', own: true },
+    { to: '/tailor/setup', label: t('إعداد الترزي'), icon: 'sliders', perm: 'job.view', mod: 'tailoring', own: true },
+  ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
+  { label: t('المطبعة'), items: [
+    { to: homeKind.value === 'press' ? '/' : '/press/today', label: t('الرئيسية'), icon: 'home', perm: 'job.view', mod: 'print_shop', own: true },
+    { to: '/press', label: t('الطلبات'), icon: 'layers', perm: 'job.view', mod: 'print_shop', own: true },
+    { to: '/press/new', label: t('طلب جديد'), icon: 'plus', perm: 'job.manage', mod: 'print_shop', own: true },
+    { to: '/press/wages', label: t('أجور الفريق'), icon: 'users', perm: 'job.money', mod: 'print_shop', own: true },
+    { to: '/press/setup', label: t('إعداد المطبعة'), icon: 'sliders', perm: 'job.view', mod: 'print_shop', own: true },
   ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
   // an auto parts shop: the counter's finder, the parts asked for, the customers' cars, the numbers and fitment
   { label: t('قطع الغيار'), items: [

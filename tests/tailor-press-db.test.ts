@@ -117,6 +117,8 @@ test('the deposit starts the work; the fitting has a date and shows on the day, 
   const day = await w(TA, (c) => ws!.home(c, ctx(TA)));
   assert.ok(day.fittings.some((x: any) => x.id === JOB1), 'a fitting today or tomorrow is on the day');
   assert.ok(day.load.some((x: any) => x.day === DUE && x.pieces === 2 && x.jobs === 1), 'the two pieces are due on their day');
+  const tboard = await w(TA, (c) => ws!.listJobs(c, TA.T, { tab: 'open', q: '' } as any));
+  assert.equal(Number(tboard.find((x: any) => x.id === JOB1)?.pieces), 2, 'the board card counts pieces');
 });
 
 test('«اعمل زيها»: the same lines at today\'s prices, a typed price kept', { skip }, async () => {
@@ -165,6 +167,8 @@ test('nothing is printed on a proof nobody approved: sent, sent back, sent again
   assert.equal((await tq(PA, `SELECT stage FROM ws_jobs WHERE id=$1`, [PJOB.id]))[0].stage, 'تصميم', 'sent back, the job goes back to design');
   const wait = await w(PA, (c) => pr!.waiting(c, PA.T));
   assert.equal(wait.changes.length, 1); assert.equal(wait.sent.length, 0);
+  const board = await w(PA, (c) => ws!.listJobs(c, PA.T, { tab: 'open', q: '' } as any));
+  assert.equal(board.find((x: any) => x.id === PJOB.id)?.proof_status, 'changes', 'the board says where the proof stands');
 
   // the second version replaces the first (the record stays), goes out, and is approved
   const p2 = await w(PA, (c) => pr!.addProof(c, ctx(PA), PJOB.id, { media_id: randomUUID(), note: 'بعد التعديل' }));

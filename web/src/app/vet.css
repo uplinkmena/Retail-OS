@@ -5,7 +5,7 @@
 .vq-who strong{font-size:var(--fs-body)}
 .vq-sub{font-size:12px;color:var(--ink-3)}
 .vq-alert{display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:600;color:var(--bad)}
-.vv-back{display:inline-flex;align-items:center;gap:4px;align-self:flex-start;font-size:var(--fs-sm);color:var(--ink-2);text-decoration:none}
+.vv-back{display:inline-flex;align-items:center;gap:4px;align-self:flex-start;min-height:36px;padding-inline-end:8px;font-size:var(--fs-sm);color:var(--ink-2);text-decoration:none}
 .vv-back:hover{color:var(--ink)}
 .vv-alert{display:flex;align-items:center;gap:10px;padding:12px 16px;border-radius:var(--r-2);background:var(--bad-soft);color:var(--bad);font-size:var(--fs-body)}
 .vv-ph{direction:ltr;align-self:flex-start;font-variant-numeric:tabular-nums;color:var(--brand-text, var(--brand));font-size:var(--fs-sm)}

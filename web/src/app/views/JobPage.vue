@@ -1,19 +1,20 @@
 <template>
   <div class="stack lg">
-    <RouterLink to="/jobs" class="vv-back"><UiIcon name="chevron-right" :size="16" />{{ $t('الشغلانات') }}</RouterLink>
+    <RouterLink :to="base" class="vv-back"><UiIcon name="chevron-right" :size="16" />{{ w.jobs }}</RouterLink>
     <UiSkeleton v-if="!v" :lines="10" />
     <template v-else>
       <PageHeader :title="`${j.customer_label}${j.title ? ' — ' + j.title : ''}`" :description="[j.code, TRADE()[j.trade], j.address].filter(Boolean).join(' · ')">
         <template #actions>
           <UiBadge :tone="STATUS_TONE[j.status]" dot>{{ stageText(j, v.stages_of_trade) }}</UiBadge>
-          <UiButton v-if="can('job.manage') && agreeing" variant="outline" icon="edit" :to="`/jobs/${j.id}/edit`">{{ v.lines.length ? $t('عدّل عرض السعر') : $t('اعمل عرض السعر') }}</UiButton>
+          <UiButton v-if="can('job.manage') && agreeing" variant="outline" icon="edit" :to="`${base}/${j.id}/edit`">{{ v.lines.length ? w.editQuote : w.makeQuote }}</UiButton>
           <UiButton v-if="j.status === 'quoted' && can('job.manage')" variant="outline" icon="whatsapp" :loading="busy === 'tell'" @click="tell('job_quote')">{{ $t('ابعت عرض السعر') }}</UiButton>
           <UiButton v-if="j.status === 'quoted' && can('job.manage')" variant="outline" icon="check" :loading="busy === 'approve'" @click="approve">{{ $t('العميل وافق') }}</UiButton>
           <UiButton v-if="['quoted', 'approved', 'in_progress', 'ready'].includes(j.status) && can('job.money') && j.left > 0" variant="primary" icon="wallet" @click="openPay">{{ j.paid - j.refunded < j.deposit_required ? $t('استلم العربون') : $t('استلم دفعة') }}</UiButton>
           <UiButton v-if="j.status === 'approved' && can('job.manage')" variant="primary" icon="play" :loading="busy === 'start'" @click="start">{{ $t('ابدأ الشغل') }}</UiButton>
           <UiButton v-if="['in_progress', 'ready'].includes(j.status) && can('job.money') && can('pos.sell')" variant="primary" icon="truck" @click="hoOpen = true">{{ j.status === 'ready' ? $t('اتسلّمت — حصّل الباقي') : $t('سلّمها دلوقتي') }}</UiButton>
           <a v-if="j.status === 'done' && j.sale_id" class="ui-btn outline" :href="`/receipt/${j.sale_id}`" target="_blank"><UiIcon name="receipt" :size="16" />{{ $t('الفاتورة') }}</a>
-          <a v-if="v.lines.length" class="ui-btn ghost" :href="`/jobs/${j.id}/quote`" target="_blank"><UiIcon name="printer" :size="16" />{{ $t('اطبع عرض السعر') }}</a>
+          <a v-if="v.lines.length" class="ui-btn ghost" :href="`${base}/${j.id}/quote`" target="_blank"><UiIcon name="printer" :size="16" />{{ kind === 'tailor' ? $t('اطبع الطلبية') : $t('اطبع عرض السعر') }}</a>
+          <UiButton v-if="['done', 'cancelled'].includes(j.status) && v.lines.length && can('job.manage')" variant="outline" icon="refresh" :loading="busy === 'repeat'" @click="repeat">{{ $t('اعمل زيها') }}</UiButton>
         </template>
       </PageHeader>
 
@@ -25,30 +26,37 @@
         </div>
         <div v-if="j.status === 'in_progress' && can('job.work')" class="row" style="gap:8px">
           <UiButton v-if="stageIdx > 0" size="sm" variant="ghost" :loading="busy === 'back'" @click="move('back')">{{ $t('رجّع مرحلة') }}</UiButton>
-          <UiButton size="sm" variant="primary" icon="check" @click="openMove">{{ stageIdx + 1 < v.stages_of_trade.length ? $t('خلصت {0} →', [j.stage]) : $t('خلصت — جاهزة') }}</UiButton>
+          <UiButton size="sm" variant="primary" icon="check" :disabled="gated" @click="openMove">{{ stageIdx + 1 < v.stages_of_trade.length ? $t('خلصت {0} →', [j.stage]) : $t('خلصت — جاهزة') }}</UiButton>
         </div>
+        <p v-if="gated" class="jp-gate" role="status"><UiIcon name="lock" :size="14" />{{ proofSent ? $t('مستنيين موافقة العميل على البروفة — الطباعة ماتبدأش من غيرها.') : $t('ابعت البروفة للعميل — الطباعة ماتبدأش قبل ما يوافق.') }}</p>
       </div>
 
       <div class="vh-grid">
         <div class="stack">
           <section class="panel">
-            <div class="panel-head"><h2>{{ $t('البنود') }}</h2><span v-if="j.quote_version > 1" class="caption t-3">{{ $t('عرض السعر نسخة {0}', [j.quote_version]) }}</span></div>
+            <div class="panel-head"><h2>{{ w.lines }}</h2><span v-if="j.quote_version > 1" class="caption t-3">{{ $t('عرض السعر نسخة {0}', [j.quote_version]) }}</span></div>
             <div class="panel-body flush">
               <p v-if="!v.lines.length" class="nf-none">{{ j.request_text ? $t('طلب العميل: {0}', [j.request_text]) : $t('لسه مفيش بنود — اعمل عرض السعر بعد المعاينة.') }}</p>
               <ul v-else class="blx">
-                <li v-for="l in v.lines" :key="l.id" class="jp-line">
-                  <MeasureSketch :kind="sketchOf(l)" :pricing="l.pricing" :width="l.width_cm" :height="l.height_cm" :divisions="l.divisions" :fixed-part="l.fixed_part" :measure="l.measure" size="sm" />
+                <li v-for="l in v.lines" :key="l.id" class="jp-line" :class="{ nosk: kind === 'tailor' ? !itemKeys(l).length : sketchOf(l) === 'none', tl: kind === 'tailor' }">
+                  <MeasureCard v-if="kind === 'tailor' && itemKeys(l).length" :keys="itemKeys(l)" :values="l.spec?.measures" size="md" />
+                  <MeasureSketch v-else-if="kind !== 'tailor' && sketchOf(l) !== 'none'" :kind="sketchOf(l)" :pricing="l.pricing" :width="l.width_cm" :height="l.height_cm" :divisions="l.divisions" :fixed-part="l.fixed_part" :measure="l.measure" size="sm" />
                   <span class="jb-main">
                     <strong class="sm">{{ l.name }}<span v-if="l.qty !== 1" class="t-3"> × {{ fmtNum(l.qty) }}</span></strong>
-                    <span class="caption t-2">{{ measureText(l) }}<template v-if="optionText(l)"> · {{ optionText(l) }}</template></span>
+                    <span v-if="l.spec?.person" class="caption t-2">{{ $t('المقاس لـ{0}', [l.spec.person]) }}</span>
+                    <span v-if="kind === 'tailor' && sizesText(l.spec?.measures, itemKeys(l))" class="caption t-2 jp-sizes">{{ sizesText(l.spec?.measures, itemKeys(l)) }}</span>
+                    <span class="caption t-2">{{ kind === 'tailor' ? '' : measureText(l) }}<template v-if="kind !== 'tailor' && optionText(l)"> · </template>{{ optionText(l) }}</span>
+                    <span v-if="fabricText(l)" class="caption t-2">{{ fabricText(l) }}</span>
                     <span v-if="l.notes" class="caption t-3">{{ l.notes }}</span>
                   </span>
-                  <span class="stack" style="gap:0;align-items:flex-end"><strong class="num sm">{{ fmtMoney(l.total, cur) }}</strong><span class="caption t-3">{{ fmtNum(l.unit_price) }} / {{ UNIT()[l.pricing] }}<template v-if="l.pct"> +{{ l.pct }}%</template></span></span>
+                  <span class="stack" style="gap:0;align-items:flex-end"><strong class="num sm">{{ fmtMoney(l.total, cur) }}</strong><span class="caption t-3">{{ fmtNum(l.unit_price, 2) }} / {{ UNIT()[l.pricing] }}<bdi v-if="l.pct" class="ltr"> +{{ l.pct }}%</bdi></span></span>
                 </li>
               </ul>
               <p v-if="v.lines.length && j.request_text" class="caption t-3" style="margin:0;padding:10px 18px 14px">{{ $t('طلب العميل: {0}', [j.request_text]) }}</p>
             </div>
           </section>
+
+          <ProofsPanel v-if="kind === 'press'" :job-id="j.id" :proofs="v.proofs || []" :dims="proofDims" :open="open" :can-work="can('job.work')" :can-manage="can('job.manage')" @changed="load" />
 
           <section class="panel">
             <div class="panel-head"><h2>{{ $t('الحكاية') }}</h2>
@@ -72,7 +80,7 @@
           </section>
 
           <section class="panel">
-            <div class="panel-head"><h2>{{ $t('الصنايعية وأجورهم') }}</h2><span class="caption t-3">{{ v.workers.length ? $t('{0} على الشغلانة دي', [fmtMoney(v.workers.reduce((n: number, w: any) => n + w.wage, 0), cur)]) : '' }}</span></div>
+            <div class="panel-head"><h2>{{ w.team }}</h2><span class="caption t-3">{{ v.workers.length ? $t('{0} على الشغلانة دي', [fmtMoney(v.workers.reduce((n: number, w: any) => n + w.wage, 0), cur)]) : '' }}</span></div>
             <div class="panel-body stack">
               <p v-if="!v.workers.length" class="caption t-3" style="margin:0">{{ $t('اكتب مين اشتغل فيها وأجرته — بتتجمع في كشف الأجور.') }}</p>
               <ul v-else class="blx">
@@ -112,14 +120,16 @@
           <section class="panel">
             <div class="panel-head"><h2>{{ $t('المواعيد') }}</h2></div>
             <div class="panel-body jb-facts">
-              <div><span>{{ $t('المعاينة') }}</span><span class="sm">{{ j.visit_at ? stampIn(j.visit_at, tz) : '—' }}</span></div>
+              <div v-if="kind === 'workshop'"><span>{{ $t('المعاينة') }}</span><span class="sm">{{ j.visit_at ? stampIn(j.visit_at, tz) : '—' }}</span></div>
               <div><span>{{ $t('التسليم') }}</span><span class="sm" :class="{ 't-bad': late }">{{ j.due_on ? dayText(j.due_on) : '—' }}<template v-if="late"> · {{ $t('متأخرة') }}</template></span></div>
-              <div><span>{{ $t('التركيب') }}</span><span class="sm">{{ j.install_at ? stampIn(j.install_at, tz) : '—' }}</span></div>
+              <div v-if="kind === 'tailor'"><span>{{ $t('البروفة') }}</span><span class="sm">{{ j.fitting_at ? stampIn(j.fitting_at, tz) : '—' }}</span></div>
+              <div v-else><span>{{ $t('ميعاد التركيب') }}</span><span class="sm">{{ j.install_at ? stampIn(j.install_at, tz) : '—' }}</span></div>
               <div v-if="j.handed_at"><span>{{ $t('اتسلّمت') }}</span><span class="sm">{{ stampIn(j.handed_at, tz) }}</span></div>
             </div>
             <div v-if="can('job.manage') && open" class="panel-foot">
               <UiButton v-if="['enquiry', 'visit'].includes(j.status)" size="sm" variant="outline" icon="calendar" @click="openWhen('visit')">{{ j.visit_at ? $t('غيّر المعاينة') : $t('حدد المعاينة') }}</UiButton>
-              <UiButton v-if="['approved', 'in_progress', 'ready'].includes(j.status)" size="sm" variant="outline" icon="calendar" @click="openWhen('install')">{{ j.install_at ? $t('غيّر ميعاد التركيب') : $t('ميعاد التركيب') }}</UiButton>
+              <UiButton v-if="kind === 'tailor' && ['quoted', 'approved', 'in_progress', 'ready'].includes(j.status)" size="sm" variant="outline" icon="calendar" @click="openWhen('fitting')">{{ j.fitting_at ? $t('غيّر ميعاد البروفة') : $t('ميعاد البروفة') }}</UiButton>
+              <UiButton v-else-if="kind !== 'tailor' && ['approved', 'in_progress', 'ready'].includes(j.status)" size="sm" variant="outline" icon="calendar" @click="openWhen('install')">{{ j.install_at ? $t('غيّر ميعاد التركيب') : $t('ميعاد التركيب') }}</UiButton>
             </div>
           </section>
 
@@ -152,9 +162,9 @@
     </UiModal>
 
     <!-- a date -->
-    <UiModal :open="!!when" :title="when === 'visit' ? $t('ميعاد المعاينة') : $t('ميعاد التركيب')" size="sm" @close="when = ''">
+    <UiModal :open="!!when" :title="when === 'visit' ? $t('ميعاد المعاينة') : when === 'fitting' ? $t('ميعاد البروفة') : $t('ميعاد التركيب')" size="sm" @close="when = ''">
       <UiField :label="$t('الميعاد')" v-slot="x"><UiInput :id="x.id" v-model="whenLocal" type="datetime-local" dir="ltr" /></UiField>
-      <p v-if="when === 'install'" class="caption t-3" style="margin:10px 0 0">{{ $t('العميل هيجيله واتساب بالميعاد.') }}</p>
+      <p v-if="when !== 'visit'" class="caption t-3" style="margin:10px 0 0">{{ $t('العميل هيجيله واتساب بالميعاد.') }}</p>
       <template #footer><UiButton variant="primary" icon="check" :disabled="!whenLocal" :loading="busy === 'when'" @click="saveWhen">{{ $t('حفظ') }}</UiButton></template>
     </UiModal>
 
@@ -206,16 +216,18 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
-import { useRoute } from 'vue-router';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
 import PageHeader from '../../shell/PageHeader.vue';
 import { UiAlert, UiBadge, UiButton, UiField, UiIcon, UiInput, UiModal, UiSelect, UiSkeleton, UiTextarea, confirm, fmtMoney, fmtNum, toast } from '../../ui';
 import { api, errText } from '../../api';
 import { can, me } from '../session';
 import { t } from '../../i18n';
 import { dayText, stampIn, methodText } from '../bookings';
-import { TRADE, STATUS, STATUS_TONE, UNIT, PAY_METHODS, measureText, stageText, toLocalInput, fromLocalInput } from '../jobs';
+import { TRADE, STATUS, STATUS_TONE, UNIT, PAY_METHODS, measureText, stageText, toLocalInput, fromLocalInput, useVertical, fabricText, sizesText } from '../jobs';
 import MeasureSketch from '../components/MeasureSketch.vue';
+import MeasureCard from '../components/MeasureCard.vue';
+import ProofsPanel from '../components/ProofsPanel.vue';
 import '../nursery.css';
 import '../day.css';
 import '../books.css';
@@ -223,22 +235,36 @@ import '../vet.css';
 import '../jobs.css';
 
 /** One job: its lines with their sketches, its story, its money, its dates, its craftsmen — and every move it can make from where it stands. */
-const route = useRoute();
+const route = useRoute(); const router = useRouter();
+const { kind, base, w } = useVertical();
 const cur = computed(() => me.value?.tenant.currency || 'EGP');
 const tz = computed(() => me.value?.tenant.timezone || 'Africa/Cairo');
 const v = ref<any>(null); const busy = ref(''); const staff = ref<any[]>([]); const registers = ref<any[]>([]);
 const j = computed(() => v.value?.job);
 const open = computed(() => !!j.value && !['done', 'cancelled'].includes(j.value.status));
 const agreeing = computed(() => !!j.value && ['enquiry', 'visit', 'quoted', 'approved'].includes(j.value.status));
+/** The print trade's gate, said out loud: printing waits for the newest proof to be approved. */
+const newestProof = computed(() => (v.value?.proofs || []).find((x: any) => x.status !== 'replaced'));
+const gated = computed(() => kind.value === 'press' && j.value?.status === 'in_progress' && j.value?.stage === 'بروفة' && newestProof.value?.status !== 'approved');
+const proofSent = computed(() => newestProof.value?.status === 'sent');
 const stageIdx = computed(() => (j.value?.stage ? (v.value.stages_of_trade || []).indexOf(j.value.stage) : -1));
 const today = computed(() => new Date().toLocaleDateString('en-CA', { timeZone: tz.value }));
 const late = computed(() => !!j.value?.due_on && j.value.due_on < today.value && ['approved', 'in_progress'].includes(j.value.status));
 const photo = (id: string, size: 'sm' | 'md') => `/api/v1/jobs/media/${id}/${size}.webp`;
-const sketchOf = (l: any) => (l.pricing === 'm2' ? (l.name.includes('دولاب') || l.name.includes('وحدة') ? 'box' : 'opening') : l.pricing === 'piece' && (l.width_cm || l.height_cm) ? 'box' : 'none');
+const sketchOf = (l: any) => l.sketch || (l.pricing === 'm2' ? (l.name.includes('دولاب') || l.name.includes('وحدة') ? 'box' : 'opening') : l.pricing === 'piece' && (l.width_cm || l.height_cm) ? 'box' : 'none');
+const itemKeys = (l: any): string[] => l.item_meta?.measures || [];
+/** the size the proof is drawn at: the first line that has one */
+const proofDims = computed(() => { const l = (v.value?.lines || []).find((x: any) => x.width_cm && x.height_cm); return l ? { w: l.width_cm, h: l.height_cm } : null; });
 const optionText = (l: any) => Object.values(l.options || {}).filter(Boolean).join('، ');
-const storyLabel = (s: string) => ({ enquiry: t('طلب جديد'), visit: t('اتحددت معاينة'), quoted: t('عرض سعر'), approved: t('العميل وافق'), ready: t('جاهزة'), done: t('اتسلّمت'), cancelled: t('اتلغت'), install_set: t('ميعاد التركيب') } as any)[s] || STATUS()[s] || s;
+const storyLabel = (s: string) => ({ enquiry: t('طلب جديد'), visit: t('اتحددت معاينة'), quoted: t('عرض سعر'), approved: t('العميل وافق'), ready: t('جاهزة'), done: t('اتسلّمت'), cancelled: t('اتلغت'), install_set: t('ميعاد التركيب'), fitting_set: t('ميعاد البروفة'), proof_added: t('بروفة جديدة'), proof_sent: t('اتبعتت البروفة للعميل'), proof_approved: t('البروفة اتوافق عليها'), proof_changes: t('العميل عايز تعديل في البروفة') } as any)[s] || STATUS()[s] || s;
 async function load() { try { v.value = await api.get(`/api/v1/jobs/${route.params.id}`); } catch (e) { toast.error(errText(e)); } }
 async function act(key: string, fn: () => Promise<any>, ok?: string) { busy.value = key; try { const r = await fn(); if (ok) toast.success(ok); if (r?.job?.job) v.value = { ...v.value, ...r.job }; else if (r?.job) v.value = { ...v.value, ...r }; await load(); } catch (e) { toast.error(errText(e)); } finally { busy.value = ''; } }
+async function repeat() {
+  busy.value = 'repeat';
+  try { const r = await api.post(`/api/v1/jobs/${j.value.id}/repeat`, {}); toast.success(t('اتعملت نسخة جديدة — {0}', [r.job.code])); await router.push(`${base.value}/${r.job.id}`); }
+  catch (e) { toast.error(errText(e)); } finally { busy.value = ''; }
+}
+watch(() => route.params.id, (id) => { if (id) { v.value = null; load(); } });
 const approve = () => act('approve', () => api.post(`/api/v1/jobs/${j.value.id}/approve`, {}), t('اتسجل إن العميل وافق'));
 const start = () => act('start', () => api.post(`/api/v1/jobs/${j.value.id}/start`, {}), t('الشغل بدأ'));
 const tell = (event: string) => act('tell', async () => { const r = await api.post(`/api/v1/jobs/${j.value.id}/tell`, { event }); toast[r.sent ? 'success' : 'error'](r.sent ? t('اتبعت على واتساب') : t('ماتبعتش — الواتساب مش متوصل أو مفيش موبايل')); });
@@ -249,9 +275,9 @@ function openPay() { const need = Math.max(0, j.value.deposit_required - (j.valu
 const doPay = () => act('pay', async () => { const r = await api.post(`/api/v1/jobs/${j.value.id}/pay`, { amount: Number(pay.amount), method: pay.method, reference: pay.reference.trim() || null }); payOpen.value = false; return r; }, t('اتسجلت'));
 
 /* dates */
-const when = ref<'' | 'visit' | 'install'>(''); const whenLocal = ref('');
-function openWhen(k: 'visit' | 'install') { when.value = k; whenLocal.value = toLocalInput(k === 'visit' ? j.value.visit_at : j.value.install_at, tz.value); }
-const saveWhen = () => act('when', async () => { const iso = fromLocalInput(whenLocal.value, tz.value); const r = when.value === 'visit' ? await api.put(`/api/v1/jobs/${j.value.id}`, { visit_at: iso }) : await api.post(`/api/v1/jobs/${j.value.id}/install`, { install_at: iso }); when.value = ''; return r; }, t('الميعاد اتحفظ'));
+const when = ref<'' | 'visit' | 'install' | 'fitting'>(''); const whenLocal = ref('');
+function openWhen(k: 'visit' | 'install' | 'fitting') { when.value = k; whenLocal.value = toLocalInput(k === 'visit' ? j.value.visit_at : k === 'fitting' ? j.value.fitting_at : j.value.install_at, tz.value); }
+const saveWhen = () => act('when', async () => { const iso = fromLocalInput(whenLocal.value, tz.value); const id = j.value.id; const r = when.value === 'visit' ? await api.put(`/api/v1/jobs/${id}`, { visit_at: iso }) : when.value === 'fitting' ? await api.post(`/api/v1/jobs/${id}/fitting`, { fitting_at: iso }) : await api.post(`/api/v1/jobs/${id}/install`, { install_at: iso }); when.value = ''; return r; }, t('الميعاد اتحفظ'));
 
 /* stages, notes, photos */
 const moveOpen = ref(false); const mv = reactive({ note: '', photo_media_id: '' });
@@ -291,8 +317,13 @@ onMounted(async () => {
 });
 </script>
 <style>
+.jp-gate{flex:1 1 100%;display:flex;align-items:center;gap:8px;margin:0;padding:8px 12px;border-radius:var(--r-2);background:var(--warn-soft);color:var(--warn);font-size:var(--fs-sm);font-weight:600}
 .jp-stages{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;border:1px solid var(--line);border-radius:var(--r-3);background:var(--tile);box-shadow:var(--shadow-1)}
 .jp-line{display:grid;grid-template-columns:120px minmax(0,1fr) auto;gap:14px;align-items:center;padding:12px 18px}
+.jp-line.nosk{grid-template-columns:minmax(0,1fr) auto}
+.jp-line .mc{max-width:150px}
+.jp-line.tl{grid-template-columns:210px minmax(0,1fr) auto;align-items:start}.jp-line.tl .mc{max-width:210px}.jp-line.tl.nosk{grid-template-columns:minmax(0,1fr) auto}
+.jp-sizes{line-height:1.7}
 .jp-story{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:14px}
 .jp-story li{display:flex;gap:12px;align-items:flex-start}
 .jp-dot{width:10px;height:10px;margin-top:6px;border-radius:50%;background:var(--line-strong);flex:none}
@@ -300,5 +331,5 @@ onMounted(async () => {
 .jp-ph{display:inline-block;margin-top:6px}
 .jp-ph img{width:96px;height:96px;object-fit:cover;border-radius:var(--r-2);border:1px solid var(--line)}
 .jp-wk{display:grid;grid-template-columns:minmax(120px,1fr) minmax(120px,1fr) 110px 100px auto;gap:8px;align-items:center}
-@media (max-width:760px){.jp-line{grid-template-columns:minmax(0,1fr) auto}.jp-line .msk{display:none}.jp-wk{grid-template-columns:1fr 1fr}}
+@media (max-width:760px){.jp-line,.jp-line.tl{grid-template-columns:minmax(0,1fr) auto}.jp-line .msk,.jp-line .mc{display:none}.jp-wk{grid-template-columns:1fr 1fr}}
 </style>

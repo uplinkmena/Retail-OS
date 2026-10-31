@@ -53,7 +53,9 @@ const menu = computed(() => [
   ...(shop.value?.books
     ? [{ label: t('طلبات المدرسة'), icon: 'book', action: () => router.push(`/s/${slug.value}/lists?tab=mine`) }] : []),
   ...(shop.value?.workshop
-    ? [{ label: t('شغلاناتي'), icon: 'tool', action: () => router.push(`/s/${slug.value}/jobs?tab=mine`) }] : []),
+    ? [{ label: shop.value?.tailor ? t('طلبياتي') : shop.value?.press ? t('طلباتي') : t('شغلاناتي'), icon: shop.value?.tailor ? 'scissors' : shop.value?.press ? 'printer' : 'tool', action: () => router.push(`/s/${slug.value}/jobs?tab=mine`) }] : []),
+  ...(shop.value?.tailor
+    ? [{ label: t('مقاساتي'), icon: 'ruler', action: () => router.push(`/s/${slug.value}/jobs?tab=sizes`) }] : []),
   ...(shop.value?.parts
     ? [{ label: t('طلبات القطع'), icon: 'car', action: () => router.push(`/s/${slug.value}/parts?tab=mine`) }] : []),
   ...(shop.value?.vet
