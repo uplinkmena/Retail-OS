@@ -4,7 +4,7 @@
  * has not shipped yet can still be enabled — the choice is stored and takes effect when it ships —
  * but the UI labels it honestly as "under construction" and nothing pretends it works.
  */
-export const BUILT_MILESTONE = 32;
+export const BUILT_MILESTONE = 34;
 
 export type ModuleDef = { key: string; ar: string; en: string; desc: string; group: string; since: number; core?: boolean; requires?: string[] };
 
@@ -85,6 +85,9 @@ export const MODULES: ModuleDef[] = [
   { key: 'rental', ar: 'التأجير', en: 'Rental', desc: 'فساتين وبدل ومعدات: كل قطعة بكودها ومقاسها، الحجز مايتكررش على نفس الأيام، تسليم بتأمين، ورجوع بيحسب التأخير والتلف.', group: 'bookings', since: 23, requires: ['crm', 'pos'] },
   // the workshop: a job made to order (M32)
   { key: 'workshop', ar: 'الورشة والشغل بالطلب', en: 'Workshop & made-to-order jobs', desc: 'معاينة ومقاس وعرض سعر بالمتر أو القطعة، عربون محجوز، مراحل تنفيذ لكل حرفة بصور، تركيب أو تسليم بفاتورة واحدة، وأجور الصنايعية بالشغلانة. لورش الألوميتال والحدادة والنجارة وأي ورشة.', group: 'services', since: 32, requires: ['crm', 'pos'] },
+  // the tailor and the print shop: two products on the workshop's job engine (M33, M34)
+  { key: 'tailoring', ar: 'الترزي والتفصيل', en: 'Tailoring', desc: 'ملف مقاسات لكل عميل وأشخاصه بتاريخ كل مرة، كارت المقاس، طلبية بعدة قطع وقماش من العميل أو من المحل، بروفة بميعاد، مراحل التفصيل، وأجور الخياطين بالقطعة.', group: 'services', since: 33, requires: ['workshop'] },
+  { key: 'print_shop', ar: 'المطبعة والدعاية', en: 'Print shop & signage', desc: 'عرض سعر بالمقاس وشرائح الكمية، بروفة بتتبعت للعميل ويوافق عليها من تطبيقه، وماتطبعش من غير موافقة، مراحل الطباعة والتشطيب، وتركيب اللافتات.', group: 'services', since: 34, requires: ['workshop'] },
   // the laundry
   { key: 'laundry', ar: 'المغسلة والدراي كلين', en: 'Laundry & dry cleaning', desc: 'استلام القطع بتيكت لكل قطعة وعيوبها، شغل بالمراحل (غسيل، كوي، جاهز) بالمسح، تسليم بفاتورة واحدة، مستعجل، استلام وتوصيل من البيت، اشتراكات بالقطعة، وتذكير على واتساب.', group: 'services', since: 24, requires: ['crm', 'pos'] },
   // services

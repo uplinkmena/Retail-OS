@@ -73,6 +73,8 @@ function publicStore(t: ShopCtx, branches: any[], zones: any[]) {
     books: t.modules.has('bookshop'),
     parts: t.modules.has('auto_parts'),
     workshop: t.modules.has('workshop'),
+    tailor: t.modules.has('tailoring'),
+    press: t.modules.has('print_shop'),
     payments: t.modules.has('online_payments') && paymentSettings(t.settings).enabled,
     tax_inclusive: tax.enabled ? tax.inclusive : true,
     branches: branches.map((b) => ({ id: b.id, name: b.name, city: b.city, address: b.address, phone: b.phone, location: b.location, opening_hours: b.opening_hours })),

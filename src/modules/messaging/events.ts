@@ -1206,6 +1206,26 @@ export const EVENTS: EventDef[] = [
     body: `*{{store}}*
 {{customer}}، فكّرناك إن الباقي على {{title}} (رقم {{code}}): {{left}} 🌷`,
   },
+  // ---------------------------------------------------------------- the tailor (M33) and the print shop (M34)
+  {
+    key: 'job_fitting', ar: 'ميعاد البروفة', en: 'Fitting appointment',
+    desc: 'لما تحدد ميعاد البروفة للعميل.', descEn: 'When the fitting appointment is set.',
+    audience: 'customer', since: 33, module: 'tailoring',
+    vars: [V.store, { key: 'customer', ar: 'اسم العميل', en: 'Customer', sample: 'أحمد محمود' }, { key: 'code', ar: 'رقم الطلبية', en: 'Order', sample: 'J-00042' }, { key: 'title', ar: 'الطلبية', en: 'Order title', sample: 'بدلة رجالي' }, { key: 'when', ar: 'الميعاد', en: 'When', sample: 'الخميس 12 نوفمبر، 6:00 م' }],
+    body: `*{{store}}*
+{{customer}}، ميعاد بروفة {{title}}: {{when}} ✂️
+لو الميعاد مش مناسب كلّمنا.`,
+  },
+  {
+    key: 'press_proof', ar: 'البروفة جاهزة للمراجعة', en: 'Proof ready',
+    desc: 'لما تبعت البروفة للعميل: رابط يفتحه من تطبيقه يشوف التصميم ويوافق أو يطلب تعديل.', descEn: 'When a proof is sent: a link to see the design in the customer app and approve it or ask for changes.',
+    audience: 'customer', since: 34, module: 'print_shop', manual: true,
+    vars: [V.store, { key: 'customer', ar: 'اسم العميل', en: 'Customer', sample: 'أحمد محمود' }, { key: 'code', ar: 'رقم الطلب', en: 'Order', sample: 'J-00042' }, { key: 'title', ar: 'الطلب', en: 'Order title', sample: 'لافتة المحل' }, { key: 'link', ar: 'الرابط', en: 'Link', sample: 'https://…' }],
+    body: `*{{store}}*
+{{customer}}، بروفة {{title}} (رقم {{code}}) جاهزة للمراجعة 👀
+افتح الرابط وقول لنا «موافق» أو إيه اللي عايز يتعدّل:
+{{link}}`,
+  },
 ];
 
 export const EVENT_KEYS = EVENTS.map((e) => e.key);
