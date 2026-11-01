@@ -47,8 +47,8 @@
         <button v-if="drawerReady() && can('cash.move')" type="button" class="pos-chip" @click="noSaleDrawer"><UiIcon name="wallet" :size="14" />{{ $t('افتح الدرج') }}</button>
         <button v-if="hasModule('customer_display')" type="button" class="pos-chip hide-sm" @click="openDisplay"><UiIcon name="laptop" :size="14" />{{ $t('شاشة العميل') }}</button>
         <button v-if="till.enabled" type="button" class="pos-chip" :class="offline ? 'bad' : till.queued ? 'warn' : ''" @click="offlineOpen = true">
-          <UiIcon :name="offline ? 'wifi_off' : till.syncing ? 'refresh' : 'wifi'" :size="14" />
-          <span class="hide-sm">{{ offline ? $t('من غير نت') : till.queued ? $t('بيرفع') : $t('متصل') }}</span>
+          <UiIcon :name="offline ? (desk ? 'alert' : 'wifi_off') : till.syncing ? 'refresh' : (desk ? 'check' : 'wifi')" :size="14" />
+          <span class="hide-sm">{{ offline ? (desk ? $t('النظام مش بيرد') : $t('من غير نت')) : till.queued ? $t('بيرفع') : (desk ? $t('شغال') : $t('متصل')) }}</span>
           <span v-if="till.queued" class="num">{{ till.queued }}</span>
         </button>
       </header>
@@ -154,9 +154,15 @@
 
     <!-- ===== parked baskets ===== -->
     <!-- the line, in the cashier's own words -->
-    <UiDrawer :open="offlineOpen" :title="$t('الشغل من غير نت')" width="520px" @close="offlineOpen = false">
+    <UiDrawer :open="offlineOpen" :title="desk ? $t('لو النظام وقف لحظة') : $t('الشغل من غير نت')" width="520px" @close="offlineOpen = false">
       <div class="stack lg">
-        <UiAlert :tone="offline ? 'warning' : 'success'" :title="offline ? $t('مفيش اتصال بالسيرفر') : $t('متصل')">
+        <!-- on the Windows program the system is on this PC: «offline» there means it is restarting, and the internet has nothing to do with it -->
+        <UiAlert v-if="desk" :tone="offline ? 'warning' : 'success'" :title="offline ? $t('النظام مش بيرد دلوقتي') : $t('النظام شغال')">
+          {{ offline
+            ? $t('الكاشير شغال من النسخة المحفوظة على الجهاز. البيع كاش أو كارت بس، من غير عروض ولا نقط ولا آجل، وكل فاتورة بتتحفظ وتتسجّل لوحدها أول ما النظام يرجع.')
+            : $t('كل فاتورة بتتسجّل على طول. النت مش لازم للبيع.') }}
+        </UiAlert>
+        <UiAlert v-else :tone="offline ? 'warning' : 'success'" :title="offline ? $t('مفيش اتصال بالسيرفر') : $t('متصل')">
           {{ offline
             ? $t('الكاشير شغال من النسخة المحفوظة على الجهاز. البيع كاش أو كارت بس — من غير عروض ولا نقط ولا آجل — وكل فاتورة بتتحفظ وتترفع لوحدها أول ما النت يرجع.')
             : $t('كل حاجة بتروح للسيرفر على طول.') }}
@@ -288,6 +294,8 @@ const lastAdded = ref<{ name: string; code?: string } | null>(null);
 const openFloat = ref(0);
 const done = ref<any>(null);
 const now = ref(Date.now());
+// the Windows program: its system is on this PC, so the till never talks about the internet (see the chip and the drawer)
+const desk = computed(() => me.value?.edition === 'desktop');
 const offlineOpen = ref(false); const pulling = ref(false); const pulled = ref(0); const pending = ref<any[]>([]);
 const ACTION_AR: Record<string, string> = { sale: t('فاتورة'), shift_close: t('تقفيل وردية'), cash_move: t('حركة خزنة') };
 
@@ -317,7 +325,11 @@ async function load() {
     if (!registerId.value && boot.value.shift) pickRegister(boot.value.shift.register_id);
     if (!registerId.value && boot.value.registers.length === 1) pickRegister(boot.value.registers[0].id);
     await refreshOfflineState();
-    if (till.enabled && !till.items) toast.info(t('نقطة البيع دي شغالة من غير نت — نزّل نسخة من الكتالوج الأول'));
+    if (till.enabled && !till.items) {
+      // on the Windows program the copy comes from this PC in a second: taken quietly, no talk of the internet to the cashier
+      if (desk.value && registerId.value) pullSnapshot(registerId.value).then(() => refreshOfflineState()).catch(() => undefined);
+      else toast.info(t('نقطة البيع دي شغالة من غير نت — نزّل نسخة من الكتالوج الأول'));
+    }
     if (boot.value.layout !== 'scan' && !categories.value.length) {
       try { categories.value = (await api.get('/api/v1/catalog/meta')).categories.filter((c: any) => c.status === 'active'); } catch { /* the grid still works without them */ }
       if (!results.value.length) onSearch('');
@@ -359,7 +371,7 @@ function printLocal(a: any) {
     <style>body{font:13px/1.6 system-ui;padding:12px;max-width:302px}h1{font-size:15px;margin:0 0 4px}table{width:100%;border-collapse:collapse}td{padding:2px 0}.n{text-align:end}.tot{border-top:1px dashed #999;font-weight:700}.w{margin-top:10px;font-size:11px;color:#666}</style>
     </head><body><h1>${a.local.store || ''}</h1><div>${a.local.code || ''} · ${new Date(a.at).toLocaleString('ar-EG')}</div>
     <table>${rows}<tr class="tot"><td>${t('الإجمالي')}</td><td></td><td class="n">${Number(a.local.total || 0).toFixed(2)}</td></tr></table>
-    <p class="w">${t('الفاتورة دي اتعملت والنت فاصل، ولسه مترفعتش للسيرفر.')}</p></body></html>`);
+    <p class="w">${desk.value ? t('الفاتورة دي اتحفظت على الجهاز، ورقمها هيتسجّل بعد شوية.') : t('الفاتورة دي اتعملت والنت فاصل، ولسه مترفعتش للسيرفر.')}</p></body></html>`);
   w.document.close();
   w.focus();
   w.print();
@@ -413,7 +425,7 @@ async function onSearch(q: string, categoryId?: string | null) {
 }
 async function addItem(item: any, qty = 1) {
   if (item.serial_kind && item.serial_kind !== 'none' && offline.value) {
-    return toast.error(t('الأصناف اللي بسيريال محتاجة اتصال — الرقم نفسه بيتحجز على السيرفر'));
+    return toast.error(desk.value ? t('الأصناف اللي بسيريال محتاجة النظام يكون شغال. استنى ثواني وجرّب تاني.') : t('الأصناف اللي بسيريال محتاجة اتصال — الرقم نفسه بيتحجز على السيرفر'));
   }
   if (item.serial_kind && item.serial_kind !== 'none') return askSerials(item, qty);
   // a dish that asks a question (a size, an extra) is asked before it reaches the basket
@@ -486,24 +498,24 @@ async function complete() {
  * customer walks out with says so.
  */
 async function completeOffline() {
-  if (!canSellOffline.value) return toast.error(t('مفيش نسخة محفوظة على الجهاز — استنى النت يرجع'));
+  if (!canSellOffline.value) return toast.error(desk.value ? t('استنى ثواني لحد ما النظام يرجع') : t('مفيش نسخة محفوظة على الجهاز — استنى النت يرجع'));
   const bad = cart.state.payments.find((p: any) => p.method === 'credit');
   if (bad || cart.state.offer.coupon_code || cart.state.offer.redeem_points) {
-    return toast.error(t('من غير نت: كاش أو كارت بس، ومن غير كوبون ولا نقط'));
+    return toast.error(desk.value ? t('لحد ما النظام يرجع: كاش أو كارت بس، ومن غير كوبون ولا نقط') : t('من غير نت: كاش أو كارت بس، ومن غير كوبون ولا نقط'));
   }
   const payload = cart.payload(registerId.value);
   const totals = cart.totals.value;
   const local = {
-    store: me.value?.tenant.name || '', code: t('من غير نت'), total: totals.total,
+    store: me.value?.tenant.name || '', code: desk.value ? t('محفوظة على الجهاز') : t('من غير نت'), total: totals.total,
     lines: totals.lines.map((b: any) => ({ name: b.line.name, qty: b.line.qty, total: b.total })),
   };
   busy.value = true;
   try {
     const a = await queueAction('sale', { ...payload, shift_id: shift.value?.id || null }, local);
     pending.value = await queued();
-    done.value = { id: null, code: t('من غير نت'), total: totals.total, offline: true, client_id: a.client_id };
+    done.value = { id: null, code: desk.value ? t('محفوظة على الجهاز') : t('من غير نت'), total: totals.total, offline: true, client_id: a.client_id };
     cart.clear();
-    toast.success(t('اتسجلت على الجهاز — هتترفع أول ما النت يرجع'));
+    toast.success(desk.value ? t('اتحفظت على الجهاز، وهتتسجّل أول ما النظام يرجع') : t('اتسجلت على الجهاز — هتترفع أول ما النت يرجع'));
     if (autoPrint.value) printLocal(a);
   } catch (e) { toast.error(errText(e)); } finally { busy.value = false; }
 }

@@ -190,7 +190,8 @@ const allGroups = computed(() => [
     { to: '/kiosks', label: t('الأكشاك'), icon: 'barcode', perm: 'branch.view', mod: 'kiosk' },
     { to: '/restaurant', label: homeKind.value === 'bakery' ? t('الوصفات') : t('إعداد المطعم'), icon: 'sliders', perm: 'restaurant.manage', mod: 'modifiers|restaurant|kitchen|recipes' },
     { to: '/shifts', label: t('الورديات والخزنة'), icon: 'wallet', perm: 'cash.shift', mod: 'cash_register' },
-    { to: '/offline', label: t('الشغل من غير نت'), icon: 'wifi_off', perm: 'pos.reprint', mod: 'offline_pos' },
+    // on the Windows program the system is on this PC: losing the internet never stops the till, so no page about it
+    ...(me.value?.edition === 'desktop' ? [] : [{ to: '/offline', label: t('الشغل من غير نت'), icon: 'wifi_off', perm: 'pos.reprint', mod: 'offline_pos' }]),
     { to: '/customers', label: nursery.value ? t('أولياء الأمور') : t('العملاء'), icon: nursery.value ? 'user' : 'users', perm: 'customer.view', mod: 'crm' },
     { to: '/loyalty', label: t('النقط والمستويات'), icon: 'star', perm: 'loyalty.manage', mod: 'loyalty' },
     { to: '/coupons', label: t('الكوبونات'), icon: 'tag', perm: 'promotion.manage', mod: 'promotions' },

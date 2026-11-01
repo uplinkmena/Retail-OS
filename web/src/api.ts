@@ -3,6 +3,11 @@ import { zodText } from './lib/zodText';
 export class HttpError extends Error {
   constructor(public status: number, public code: string, message: string, public messageAr?: string, public body?: any) { super(message); }
 }
+/**
+ * The Windows program shows the system that runs on this very PC (127.0.0.1). There, «no answer» means the program is restarting
+ * (an update, a start), never that the internet is down — so nothing it says may point at the network.
+ */
+export const ON_THIS_PC = typeof location !== 'undefined' && /^(127\.0\.0\.1|\[::1\])$/.test(location.hostname);
 type Handlers = { unauthorized?: (url: string) => void; passwordChange?: () => void; adminLocked?: () => Promise<boolean> };
 const handlers: Handlers = {};
 export function setAuthHandlers(h: Handlers) { Object.assign(handlers, h); }
@@ -15,7 +20,9 @@ async function call<T = any>(method: string, url: string, body?: any, raw?: { da
     else if (body !== undefined) headers['Content-Type'] = 'application/json';
     r = await fetch(url, { method, headers, body: raw ? raw.data : body !== undefined ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
   } catch {
-    throw new HttpError(0, 'network', tr('تعذّر الاتصال بالخادم'), tr('تعذّر الاتصال بالخادم. تحقق من الشبكة ثم أعد المحاولة.'));
+    throw ON_THIS_PC
+      ? new HttpError(0, 'network', tr('النظام مش بيرد دلوقتي'), tr('النظام مش بيرد دلوقتي. استنى ثواني وجرّب تاني.'))
+      : new HttpError(0, 'network', tr('تعذّر الاتصال بالخادم'), tr('تعذّر الاتصال بالخادم. تحقق من الشبكة ثم أعد المحاولة.'));
   }
   const text = await r.text();
   let data: any = null;
