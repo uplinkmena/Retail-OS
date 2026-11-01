@@ -1,0 +1,2 @@
+# What the owner reads before installing. One line per point, plain Arabic.
+«نسيت كلمة السر؟» في شاشة الدخول: اكتب كود التفعيل اللي البرنامج اتفعّل بيه، واختار كلمة سر جديدة لحساب المالك.
