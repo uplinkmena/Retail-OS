@@ -9,6 +9,8 @@ services:
     restart: unless-stopped
     volumes:
       - /opt/docker/uplink-retail-os/deploy/cloudflare/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      # الملفات اللي بتتنزّل من /dl/ — ملف التسطيب وملفات التحديث الموقّعة (بيحطها desktop/build.sh أو باليد)
+      - /opt/docker/uplinko-downloads:/dl:ro
     networks:
       - proxy
 
