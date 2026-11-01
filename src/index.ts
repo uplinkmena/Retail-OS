@@ -53,6 +53,8 @@ import { platformRoutes } from './modules/platform/routes';
 import { setupRoutes } from './modules/platform/setup-routes';
 import { supportReportRoutes } from './modules/platform/support-report';
 import { adminGuard, adminLockRoutes } from './modules/auth/admin-lock';
+import { updatesRoutes } from './modules/platform/updates-routes';
+import { noteActivity, updateTick } from './platform/updates';
 import { bootstrapPlatform, syncOwnerRoles } from './modules/platform/service';
 import { loadPublicUrl } from './platform/public-url';
 import { backupHealth, backupTick } from './platform/backup';
@@ -103,6 +105,9 @@ import { vetTick } from './modules/vet/ticks';
 import { chatTick } from './modules/chat/service';
 import { assistantRoutes } from './modules/assistant/routes';
 
+// on the Windows program the page may ask the updater, on this PC only, how far an update has got (src/updater/apply.ts)
+const UPDATER_PORT = config.edition === 'desktop' ? ' http://127.0.0.1:7421' : '';
+
 async function main() {
   const app = Fastify({ logger: { level: config.logLevel }, trustProxy: true, bodyLimit: 512 * 1024, genReqId: (req) => (req.headers['x-request-id'] as string) || randomUUID() });
   await app.register(cookie);
@@ -115,7 +120,7 @@ async function main() {
     reply.header('Referrer-Policy', 'same-origin');
     reply.header('Permissions-Policy', 'geolocation=(self), camera=(self), microphone=()');
     if (config.secureCookies) reply.header('Strict-Transport-Security', 'max-age=31536000');
-    if (!req.url.startsWith('/api/') && !req.url.startsWith('/media/')) reply.header('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+    if (!req.url.startsWith('/api/') && !req.url.startsWith('/media/')) reply.header('Content-Security-Policy', `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; connect-src 'self'${UPDATER_PORT}; frame-ancestors 'none'; base-uri 'self'; form-action 'self'`);
     if (req.url.startsWith('/api/')) reply.header('Cache-Control', 'no-store');
     return payload;
   });
@@ -136,6 +141,9 @@ async function main() {
     if (status >= 500) req.log.error(err);
     return reply.code(status).send({ error: status === 500 ? 'internal_error' : 'error', message: status === 500 ? 'Internal server error' : err.message, message_ar: status === 500 ? 'خطأ داخلي في الخادم' : undefined, request_id: rid });
   });
+
+  // the night-time update waits for a shop where nobody has changed anything for a while
+  app.addHook('onRequest', async (req) => { if (req.method !== 'GET' && req.method !== 'HEAD' && req.url.startsWith('/api/')) noteActivity(); });
 
   app.get('/health', async (_req, reply) => {
     let db = false, cache = false, media = false;
@@ -197,6 +205,8 @@ async function main() {
         await admin.register(branchRoutes);
         await admin.register(userRoutes);
         await admin.register(roleRoutes);
+        // the Windows program's own updates: owner only, behind the same password
+        await admin.register(updatesRoutes);
       });
       await store.register(async (admin) => {
         admin.addHook('preHandler', adminGuard(app, { reads: true }));
@@ -283,7 +293,7 @@ async function main() {
   // the only sender in the system, plus the jobs that run on a clock (receipts, the daily report, stock sweeps)
   startDispatcher(app.log, [pollReceiptsTick, dailyReportTick, stockSweepTick, backInStockTick,
     appointmentReminderTick, warrantyTick, membershipTick, installmentTick, recurringBasketTick, backupTick,
-    smartAlertTick, automationTick, autoPurchaseTick, licenseTick, supportTick, heartbeatTick, apiSweepTick, webhookTick, etaTick, chatTick, customReminderTick, sportsTick, nurseryTick, eventsTick, rentalTick, laundryTick, vetTick, bookshopTick, trialsTick].map((f) => async () => { await f(); }));
+    smartAlertTick, automationTick, autoPurchaseTick, licenseTick, supportTick, heartbeatTick, apiSweepTick, webhookTick, etaTick, chatTick, customReminderTick, sportsTick, nurseryTick, eventsTick, rentalTick, laundryTick, vetTick, bookshopTick, trialsTick, updateTick].map((f) => async () => { await f(); }));
 
   await app.listen({ port: config.port, host: process.env.HOST || '0.0.0.0' });
   const stop = async () => { app.log.info('shutting down'); stopDispatcher(); await app.close(); await pool.end(); redis.disconnect(); process.exit(0); };

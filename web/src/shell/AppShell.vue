@@ -37,6 +37,7 @@
         <router-link v-if="posCta" to="/pos" class="ui-btn primary top-cta"><UiIcon name="cash" :size="16" /><span>{{ $t('الكاشير') }}</span></router-link>
         <a v-if="me?.trial && !me.trial.locked" class="top-chip trial-chip" :class="{ soon: (me.trial.days_left ?? 99) <= 3 }" :href="me.trial.subscribe_url || undefined" target="_blank" rel="noopener"
           :title="$t('اشترك قبل ما التجربة تخلص')"><UiIcon name="clock" :size="14" />{{ (me.trial.days_left ?? 0) <= 0 ? $t('التجربة بتخلص النهارده') : $t('تجربة مجانية — باقي {0} يوم', [me.trial.days_left]) }}</a>
+        <router-link v-if="me?.update?.ready" to="/settings/updates" class="top-chip upd-chip" :title="$t('نسخة جديدة من البرنامج جاهزة تتركّب')"><UiIcon name="download" :size="14" />{{ $t('تحديث جاهز') }}</router-link>
         <span v-if="branchLabel" class="top-chip" :title="$t('الفروع المتاحة لك')"><UiIcon name="pin" :size="14" />{{ branchLabel }}</span>
         <NotificationBell />
         <button class="side-icon-btn lang-btn" type="button" :aria-label="locale === 'ar' ? 'English' : 'العربية'" :title="locale === 'ar' ? 'English' : 'العربية'" @click="toggleLang">{{ locale === 'ar' ? 'EN' : 'ع' }}</button>
@@ -398,5 +399,6 @@ onUnmounted(() => document.removeEventListener('keydown', onKey));
 }
 @media (max-width:600px){.top-cta span{display:none}.top-cta{padding:0;width:44px}}
 .trial-chip{text-decoration:none;color:var(--ink-2)}
+.upd-chip{text-decoration:none;background:var(--ok-soft);color:var(--ok);font-weight:600}
 .trial-chip.soon{background:var(--warn-soft);color:var(--warn);font-weight:600}
 </style>

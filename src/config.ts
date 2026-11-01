@@ -22,6 +22,14 @@ export const config = {
   /** 'desktop' = the Windows program on the shop's own PC: backups on by default, to its own disk and flash drive. */
   edition: (env.EDITION === 'desktop' ? 'desktop' : 'server') as 'desktop' | 'server',
   backupDir: env.BACKUP_DIR || '/data/backups',
+  /**
+   * The Windows program asks UPLINKO Control here, once a day, whether a newer version is meant for it. Empty = never asks (the
+   * server edition is updated by a person running deploy/update.sh). Every file is checked against the keys the program carries,
+   * so this address decides what is offered, never what gets installed.
+   */
+  updateUrl: (env.UPDATE_URL ?? (env.EDITION === 'desktop' ? 'https://control.uplinko-tech.com' : '')).trim().replace(/\/+$/, ''),
+  /** Where updates wait on the PC: beside the backups, inside the folder only SYSTEM and administrators can open. */
+  updatesDir: env.UPDATES_DIR || '',
   /** Shared with UPLINKO Control to sign trial provisioning; the deploy reads it from a root-only file. Never logged. */
   trialProvisionSecret: env.TRIAL_PROVISION_SECRET || '',
   /** A spare database a test restore may use when the app's own role may not create one of its own. */

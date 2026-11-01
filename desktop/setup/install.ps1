@@ -84,6 +84,21 @@ if ($first) {
 }
 Remove-Item Env:PGPASSWORD
 
+# the updater (app\dist\updater) runs from a folder of its own, never from inside the app folder it replaces; this installer is
+# itself a full update, so whatever an earlier automatic update left half-way is cleared: the files just written are the truth
+$UpdDir = Join-Path $InstallDir 'updater'
+New-Item -ItemType Directory -Force -Path $UpdDir | Out-Null
+Copy-Item -Path (Join-Path $InstallDir 'app\dist\updater\*.js') -Destination $UpdDir -Force
+foreach ($f in @('pending.json', 'journal.json', 'apply.lock')) { Remove-Item (Join-Path $Data "updates\$f") -Force -ErrorAction SilentlyContinue }
+Remove-Item (Join-Path $InstallDir 'app.new') -Recurse -Force -ErrorAction SilentlyContinue
+# one scheduled task, as SYSTEM: at every start of the PC (a waiting update goes in before anyone sells), and whenever the program asks
+$node = Join-Path $InstallDir 'node\node.exe'
+$action = New-ScheduledTaskAction -Execute $node -Argument ('"' + (Join-Path $UpdDir 'apply.js') + '"') -WorkingDirectory $InstallDir
+$trigger = New-ScheduledTaskTrigger -AtStartup
+$principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 45)
+Register-ScheduledTask -TaskPath '\UPLINKO\' -TaskName 'RetailOS Update' -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Force | Out-Null
+
 if (-not (Get-Service $AppSvc -ErrorAction SilentlyContinue)) { & $WinSW install; if ($LASTEXITCODE -ne 0) { throw 'could not register the app service' } }
 Start-Service $AppSvc
 $ok = $false

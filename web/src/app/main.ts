@@ -251,6 +251,19 @@ const routes = [
   { path: '/:pathMatch(.*)*', redirect: '/' },
 ];
 const router = createRouter({ history: createWebHistory('/'), routes, scrollBehavior: () => ({ top: 0 }) });
+// a page left open across an update asks for screens the new version no longer has under the same name: open the screen afresh
+router.onError((err, to) => {
+  if (/Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module/i.test(String(err?.message || err))) {
+    // once a minute at most for the same screen: a screen that is really broken must not reload forever
+    const key = 'ros.chunk-reload';
+    try {
+      const [path, at] = String(sessionStorage.getItem(key) || '').split('@');
+      if (path === to.fullPath && Date.now() - Number(at) < 60000) return;
+      sessionStorage.setItem(key, `${to.fullPath}@${Date.now()}`);
+    } catch { /* reload anyway */ }
+    location.assign(to.fullPath);
+  }
+});
 
 let setupNeeded: boolean | null = null;
 router.beforeEach(async (to, from) => {

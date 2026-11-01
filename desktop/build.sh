@@ -51,6 +51,8 @@ docker run --rm -v "$ROOT:/src:ro" -v "$STAGE/payload/app:/out" -v retail-dev-ap
   find prod/node_modules -type f \( -name '*.md' -o -name '*.markdown' -o -name '*.map' -o -name '*.ts' -o -name '.npmignore' -o -name '.eslintrc*' -o -name '.travis.yml' \) -delete
   find prod/node_modules -depth -name '*[! -~]*' -exec rm -rf {} + 2>/dev/null || true
   cp -r dist migrations package.json /out/ && cp -r prod/node_modules /out/node_modules && mkdir -p /out/web && cp -r web/dist /out/web/dist
+  # which node_modules this is: an update that leaves them out may only land on a copy with the very same set
+  sha256sum package-lock.json | cut -d' ' -f1 > /out/.modules-sha
   chown -R $UIDGID /out"
 
 say "node.exe, PostgreSQL, WinSW"
@@ -106,3 +108,26 @@ say "installer"
 tools makensis -V2 $HAVE_SHELL -DVERSION="$VERSION" -DSTAGE=/w/desktop/.stage -DOUTFILE="/w/desktop/out/UPLINKO-Retail-OS-Setup-$VERSION.exe" desktop/.stage/setup.nsi
 ls -la "$OUT/UPLINKO-Retail-OS-Setup-$VERSION.exe"
 du -sh "$STAGE/payload"/* | sort -h
+
+say "update file (for shops already running the program)"
+# The same signed file goes to UPLINKO Control (the online update) and to a shop with no line (flash drive or WhatsApp).
+# It is signed here, on web01, where the key lives: read once by a throwaway container with no network, never kept in an image.
+UPDATE_KEY=${UPDATE_KEY:-/root/.uplinko-update-key/update-signing.pem}
+MIN_FROM=${UPDATE_MIN_FROM:-0.36.0}
+newer() { [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | tail -1)" = "$1" ] && [ "$1" != "$2" ]; }
+if ! newer "$VERSION" "$MIN_FROM"; then
+  echo "   $VERSION is the first version with the updater: shops get it from the installer, there is nothing older to update"
+elif [ ! -r "$UPDATE_KEY" ]; then
+  echo "   !! no signing key at $UPDATE_KEY: no update file was made (the installer above is still good)"
+else
+  NOTES=desktop/release-notes/$VERSION.txt
+  [ -s "$NOTES" ] || { echo "   !! $NOTES is missing: write what is new (plain Arabic, one line each) before releasing"; exit 1; }
+  WIN=""
+  if [ "${UPDATE_WITH_WINDOW:-0}" = 1 ] && [ -s desktop/.cache/UPLINKO.exe ]; then WIN="--launcher desktop/.cache/UPLINKO.exe"; fi
+  # shellcheck disable=SC2086
+  docker run --rm --network none -u "$UIDGID" -v "$ROOT:/w" -v "$(dirname "$UPDATE_KEY"):/key:ro" -w /w node:22-alpine \
+    node desktop/.stage/payload/app/dist/updater/pack-cli.js pack --app desktop/.stage/payload/app \
+      --out "desktop/out/UPLINKO-Retail-OS-$VERSION.uplinko" --version "$VERSION" --min-from "$MIN_FROM" --node "$NODE_VERSION" \
+      --modules-sha "$(cat desktop/.stage/payload/app/.modules-sha)" --notes "$NOTES" \
+      --key "/key/$(basename "$UPDATE_KEY")" --kid "$(cat "$(dirname "$UPDATE_KEY")/kid")" $WIN
+fi

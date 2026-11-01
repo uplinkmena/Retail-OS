@@ -14,6 +14,7 @@ import { issueStaffSession, staff, tenant } from '../../platform/auth';
 import { mediaUrl } from '../../platform/media';
 import { templateByCode } from '../../catalog/templates';
 import { adminLockState, clearAdminCookie } from './admin-lock';
+import { updateBadge } from '../../platform/updates';
 
 const MAX_FAILS = 5;
 const LOCK_MINUTES = 15;
@@ -70,6 +71,8 @@ export async function meRoutes(app: FastifyInstance) {
       version: VERSION,
       edition: config.edition,
       admin_lock: adminLockState(app, req),
+      // the Windows program tells its owner when a new version is waiting (the chip at the top, «التحديثات» in settings)
+      update: config.edition === 'desktop' && s.isOwner ? await updateBadge().catch(() => null) : null,
       user: { id: s.id, username: s.username, name: s.name, is_owner: s.isOwner, all_branches: s.allBranches, branch_ids: s.branchIds, roles: s.roles, must_change_password: s.mustChangePassword, preferences: s.preferences },
       permissions: Array.from(s.permissions).sort(),
       tenant: { id: t.id, code: t.code, slug: t.slug, name: t.name, template: t.template, template_name: tpl?.ar ?? t.template, words: wordsFor(t.template), currency: t.currency, timezone: t.timezone, locale: t.locale, branding: { ...t.branding, logo_url: mediaUrl(t.branding?.logo_media_id, 'md') } },
