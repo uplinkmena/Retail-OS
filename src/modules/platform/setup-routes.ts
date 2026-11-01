@@ -7,6 +7,7 @@ import { platformAudit } from '../../platform/audit';
 import * as lic from '../../platform/license';
 import { ccConfigured } from '../../platform/control-center';
 import { newChallenge } from '../../platform/offline-activation';
+import { activateOnline } from '../../platform/online-activation';
 import { TEMPLATES } from '../../catalog/templates';
 import { config } from '../../config';
 import { createStore } from './service';
@@ -41,15 +42,26 @@ export async function setupRoutes(app: FastifyInstance) {
     if (!needed) return { needed: false, store: (await pone<any>(`SELECT slug FROM tenants WHERE status <> 'deleted' ORDER BY created_at LIMIT 1`))?.slug ?? null };
     const s = await lic.licenseState(null);
     return {
-      needed, activated: activated(s), online: await ccConfigured(),
+      // with a line: through the system credential when one is set (a server), or through Control's public door (the Windows program)
+      needed, activated: activated(s), online: (await ccConfigured()) || !!config.controlUrl,
       license: { status: s.status, mode: s.mode, customer: (s as any).customer ?? null, expires_at: s.expires_at ?? null, days_left: s.days_left ?? null },
       types: TEMPLATES.filter((t) => t.code !== 'CUSTOM').map((t) => ({ code: t.code, ar: t.ar, en: t.en, icon: t.icon })),
     };
   });
 
-  /** With a line: the serial goes to UPLINKO Control, which binds it to this PC. */
+  /**
+   * With a line: the serial goes to UPLINKO Control, which binds it to this PC. The Windows program asks Control's public door for
+   * the grant of this machine (src/platform/online-activation.ts) and needs no line afterwards; a copy that holds a system credential
+   * activates through it as before.
+   */
   app.post('/activate', { preHandler: guard }, async (req) => {
     const b = z.object({ key: z.string().trim().min(8).max(200) }).parse(req.body);
+    if (!(await ccConfigured()) && config.controlUrl) {
+      const r = await activateOnline(b.key);
+      await platformAudit({ actor, action: 'license.activated', after: { license_id: r.state.license_id, status: r.state.status, how: 'online', license_code: r.license_code } });
+      if (!activated(r.state)) throw errors.state('The licence is not in force', r.state.reason_ar || 'الترخيص ده مش شغال دلوقتي. كلّم UPLINKO.');
+      return { activated: true, status: r.state.status, customer: r.customer };
+    }
     const state = await lic.activate(b.key, { actor: null, label: 'desktop' });
     await platformAudit({ actor, action: 'license.activated', after: { license_id: state.license_id, status: state.status } });
     return { activated: activated(state), status: state.status };

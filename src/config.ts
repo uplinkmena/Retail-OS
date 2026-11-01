@@ -27,7 +27,12 @@ export const config = {
    * server edition is updated by a person running deploy/update.sh). Every file is checked against the keys the program carries,
    * so this address decides what is offered, never what gets installed.
    */
-  updateUrl: (env.UPDATE_URL ?? (env.EDITION === 'desktop' ? 'https://control.uplinko-tech.com' : '')).trim().replace(/\/+$/, ''),
+  updateUrl: (env.UPDATE_URL ?? env.CONTROL_URL ?? (env.EDITION === 'desktop' ? 'https://control.uplinko-tech.com' : '')).trim().replace(/\/+$/, ''),
+  /**
+   * UPLINKO Control's public address, for the Windows program's one-time activation with a serial (src/platform/online-activation.ts).
+   * Empty = no online activation (the server edition activates through its system credential instead).
+   */
+  controlUrl: (env.CONTROL_URL ?? (env.EDITION === 'desktop' ? 'https://control.uplinko-tech.com' : '')).trim().replace(/\/+$/, ''),
   /** Where updates wait on the PC: beside the backups, inside the folder only SYSTEM and administrators can open. */
   updatesDir: env.UPDATES_DIR || '',
   /** Shared with UPLINKO Control to sign trial provisioning; the deploy reads it from a root-only file. Never logged. */

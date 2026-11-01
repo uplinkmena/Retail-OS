@@ -6951,4 +6951,6 @@ export const en: Record<string, string> = {
 "مش زي بعض": "Not the same",
 "غيّر كلمة السر": "Change the password",
 "اتغيّرت. ادخل بكلمة السر الجديدة.": "Changed. Sign in with the new password.",
+"اللي طلع في مركز التحكم لما اتعمل الترخيص، أو وصلك من UPLINKO": "The one Control showed when the licence was made, or the one UPLINKO sent you",
+"الجهاز محتاج نت دلوقتي بس. بعد التفعيل البرنامج بيشتغل من غير نت عادي.": "The PC needs the internet only now. After activation the program works without it.",
 };

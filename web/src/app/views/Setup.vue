@@ -19,9 +19,10 @@
           <button type="button" role="tab" class="bk-chip" :class="{ on: how === 'offline' }" :aria-selected="how === 'offline'" @click="startOffline">{{ $t('من غير نت') }}</button>
         </div>
         <template v-if="how === 'online'">
-          <UiField :label="$t('السيريال')" :hint="$t('اللي وصلك من UPLINKO مع البرنامج')" v-slot="x"><UiInput :id="x.id" v-model="serial" mono placeholder="XXXX-XXXX-XXXX-XXXX" @enter="activate" /></UiField>
+          <UiField :label="$t('السيريال')" :hint="$t('اللي طلع في مركز التحكم لما اتعمل الترخيص، أو وصلك من UPLINKO')" :error="actError" v-slot="x"><UiInput :id="x.id" v-model="serial" mono placeholder="XXXXX-XXXXX-XXXXX-XXXXX" autocomplete="off" @enter="activate" /></UiField>
           <UiAlert v-if="!s.online" tone="info">{{ $t('التفعيل بالنت لسه مش متاح على النسخة دي — استخدم «من غير نت».') }}</UiAlert>
           <UiButton variant="primary" icon="check" block :disabled="serial.trim().length < 8 || !s.online" :loading="busy" @click="activate">{{ $t('فعّل') }}</UiButton>
+          <p v-if="s.online" class="caption t-2 su-note">{{ $t('الجهاز محتاج نت دلوقتي بس. بعد التفعيل البرنامج بيشتغل من غير نت عادي.') }}</p>
         </template>
         <template v-else>
           <ol class="su-how">
@@ -62,7 +63,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import { UiAlert, UiButton, UiCopy, UiField, UiIcon, UiInput, UiSkeleton, UiTextarea, toast } from '../../ui';
 import { api, errText } from '../../api';
-import { locale } from '../../i18n';
+import { locale, t } from '../../i18n';
 import { loadMe } from '../session';
 import BrandMark from '../../shell/BrandMark.vue';
 import '../bookings.css';
@@ -73,10 +74,11 @@ const s = ref<any>(null); const busy = ref(false);
 const step = computed(() => (s.value?.activated ? 2 : 1));
 const how = ref<'online' | 'offline'>('online'); const serial = ref(''); const challenge = ref(''); const grant = ref('');
 async function load() { s.value = await api.get('/api/v1/setup'); if (!s.value.needed) router.replace('/login'); if (s.value && !s.value.online) how.value = 'offline'; if (how.value === 'offline' && !challenge.value && !s.value.activated) startOffline(); }
+const actError = ref('');
 async function activate() {
-  busy.value = true;
-  try { await api.post('/api/v1/setup/activate', { key: serial.value.trim() }); toast.success('✓'); await load(); }
-  catch (e) { toast.error(errText(e)); } finally { busy.value = false; }
+  busy.value = true; actError.value = '';
+  try { await api.post('/api/v1/setup/activate', { key: serial.value.trim() }); toast.success(t('اتفعّل')); await load(); }
+  catch (e) { actError.value = errText(e); } finally { busy.value = false; }
 }
 async function startOffline() {
   how.value = 'offline';
@@ -117,6 +119,7 @@ onMounted(() => load().catch((e) => toast.error(errText(e))));
 .su-steps li.on{background:var(--brand-soft);color:var(--ink)}
 .su-steps li.on span{background:var(--brand);color:var(--brand-ink)}
 .su-steps li.done span{background:var(--ok);color:#fff}
+.su-note{margin:0;text-align:center}
 .su-how{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:10px;color:var(--ink-2);font-size:var(--fs-sm)}
 .su-code{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;padding:12px 14px;border-radius:var(--r-2);background:var(--tile-2);border:1px dashed var(--line-strong);font-size:18px;letter-spacing:.06em;color:var(--ink)}
 .su-file{align-self:flex-start;cursor:pointer}

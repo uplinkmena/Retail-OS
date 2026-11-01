@@ -10,6 +10,7 @@ import { auditIn, platformAudit } from '../../platform/audit';
 import { readLicense } from '../../platform/license';
 import { looksLikeGrant, readGrant } from '../../platform/offline-activation';
 import { ccValidate, ccConfigured } from '../../platform/control-center';
+import { activationRecord, isActivationSerial } from '../../platform/online-activation';
 
 /**
  * «نسيت كلمة السر؟» on the Windows program: the owner's password is reset with the activation code this PC was activated with.
@@ -35,6 +36,12 @@ export async function proveActivationCode(code: string): Promise<Proof> {
   const installed = await installedLicenses();
   if (!installed.length) return { ok: false, reason_ar: 'البرنامج ده لسه مش مفعّل.' };
   const none = { ok: false as const, reason_ar: 'الكود ده مش كود تفعيل الجهاز ده. اكتب الكود اللي UPLINKO بعتهولك أول مرة.' };
+
+  // the serial the PC was activated with over the line: checked here against the hash kept at activation, no line needed
+  if (await isActivationSerial(t)) {
+    const rec = await activationRecord();
+    return { ok: true, license_id: rec?.license_code || 'online', customer: rec?.customer ?? installed[0]?.customer ?? null };
+  }
 
   if (looksLikeGrant(t)) {
     let g;
