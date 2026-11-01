@@ -1,18 +1,23 @@
 // UPLINKO Retail OS — the program's own window.
 //
 // The shop's system is a server that already runs on this PC (http://127.0.0.1:7420). This is the frame it is shown in: a window with
-// its own name and icon instead of a browser's tabs, address bar and menus. It does four things and nothing else:
+// its own name and icon instead of a browser's tabs, address bar and menus. It does five things and nothing else:
 //   · waits for the local server (PostgreSQL and the app start with Windows) and shows it the moment it answers,
 //   · opens a link that leaves the program in the PC's own browser, never inside the window,
 //   · lets a second click on the shortcut bring the window forward instead of opening another one,
+//   · lives beside the clock: closing the window only hides it (the shop's system keeps running either way), the icon there opens it
+//     again or closes the program for real,
 //   · when this PC has no WebView2 (Microsoft's web engine) opens Edge in app mode instead, so no PC is left unable to open the system.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::time::{Duration, Instant};
+use tauri::image::Image;
+use tauri::menu::{Menu, MenuItem};
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::webview::NewWindowResponse;
-use tauri::{Manager, Url, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 const PORT: u16 = 7420;
 const HOME: &str = "http://127.0.0.1:7420/";
@@ -102,6 +107,15 @@ fn open_in_edge() {
     open_outside(HOME);
 }
 
+/// Bring the window back: from the icon beside the clock, or from a second click on the shortcut.
+fn show_main(app: &AppHandle) {
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.unminimize();
+        let _ = w.show();
+        let _ = w.set_focus();
+    }
+}
+
 fn main() {
     #[cfg(windows)]
     if !webview2_present() {
@@ -110,14 +124,38 @@ fn main() {
     }
 
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            if let Some(w) = app.get_webview_window("main") {
-                let _ = w.unminimize();
-                let _ = w.show();
-                let _ = w.set_focus();
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
+        // the X hides the window: a cashier who closes it by mistake has not stopped anything, and opening it again is instant
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
             }
-        }))
+        })
         .setup(|app| {
+            let open = MenuItem::with_id(app, "open", "افتح UPLINKO", true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", "اقفل البرنامج", true, None::<&str>)?;
+            let menu = Menu::with_items(app, &[&open, &quit])?;
+            TrayIconBuilder::with_id("uplinko")
+                .icon(Image::from_bytes(include_bytes!("../icons/icon.png"))?)
+                .tooltip("UPLINKO Retail OS")
+                .menu(&menu)
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, event| match event.id.as_ref() {
+                    "open" => show_main(app),
+                    // closes the window only: the shop's system (the server and its database) keeps running as a Windows service
+                    "quit" => app.exit(0),
+                    _ => {}
+                })
+                .on_tray_icon_event(|tray, event| {
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
+                        show_main(tray.app_handle());
+                    }
+                })
+                .build(app)?;
+
             let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("UPLINKO Retail OS")
                 .inner_size(1366.0, 820.0)

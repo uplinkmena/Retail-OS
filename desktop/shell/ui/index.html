@@ -23,7 +23,7 @@
   <div class="mark" dir="ltr">UPLINKO</div>
   <div class="name" dir="ltr">Retail OS</div>
   <div class="spin" role="status" aria-label="جاري التشغيل"></div>
-  <p>بيجهّز النظام…</p>
+  <p id="lead">بيجهّز النظام…</p>
   <p class="more" id="more"></p>
 </main>
 <script>
@@ -35,8 +35,21 @@
       .catch(function () { setTimeout(go, 1000); });
   }
   setTimeout(go, 8000);   // the window's own check (which wants a real 200) gets the first eight seconds to itself
-  var t0 = Date.now();
+  // when the PC starts with an update waiting, the updater installs it first and says how far it has got on 127.0.0.1:7421
+  var t0 = Date.now(), updating = false;
+  function progress() {
+    fetch('http://127.0.0.1:7421/', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (p) {
+        updating = !p.done;
+        document.getElementById('lead').textContent = updating ? 'بنركّب تحديث للبرنامج…' : 'بيجهّز النظام…';
+        document.getElementById('more').textContent = (p.message_ar || '') + (updating ? '. متقفلش الجهاز، دقيقة أو اتنين.' : '');
+      })
+      .catch(function () { updating = false; });
+  }
+  setInterval(progress, 2000);
   setInterval(function () {
+    if (updating) return;
     var s = (Date.now() - t0) / 1000, more = document.getElementById('more');
     if (s > 150) more.textContent = 'النظام اتأخر. استنى دقيقة كمان، ولو فضل كده اقفل البرنامج وشغّله تاني، أو كلّم الدعم.';
     else if (s > 20) more.textContent = 'لسه بيجهّز… أول تشغيل بعد التسطيب بياخد وقت أطول شوية.';

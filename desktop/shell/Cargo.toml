@@ -1,6 +1,6 @@
 [package]
 name = "uplinko"
-version = "0.35.1"
+version = "0.36.0"
 description = "UPLINKO Retail OS — the program's own window"
 edition = "2021"
 rust-version = "1.77"
@@ -9,7 +9,7 @@ rust-version = "1.77"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-single-instance = "2"
 
 [features]
