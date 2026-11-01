@@ -71,6 +71,16 @@ else
   echo "   !! desktop/license-keys.pem is missing: this build cannot verify any licence on its own (only a Control Center could activate it)"
 fi
 
+say "Control Center keys"
+# the Control Center's public keys (desktop/control-keys.json, in git: they are public and the same for every build) — what lets this
+# build read a code issued from the «بدون إنترنت» page in the Control Center. Refresh: curl <control>/.well-known/uplink-license-keys.json
+if [ -s desktop/control-keys.json ]; then
+  cp desktop/control-keys.json desktop/.stage/payload/app/control-keys.json
+  echo "   carries $(grep -o '"kid"' desktop/control-keys.json | wc -l) Control Center key(s) — it reads codes issued from the Control Center with no line to it"
+else
+  echo "   !! desktop/control-keys.json is missing: this build cannot read a code issued from the Control Center until it has been online once"
+fi
+
 say "setup scripts, launcher, icon"
 tools sh -euc "
   for f in desktop/setup/*.ps1; do { printf '\357\273\277'; sed 's/\$/\r/' \"\$f\"; } > desktop/.stage/payload/setup/\$(basename \"\$f\"); done

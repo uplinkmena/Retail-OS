@@ -1,5 +1,7 @@
 import { randomUUID } from 'crypto';
 import os from 'node:os';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { pone, pq } from './db';
 import { ApiError } from './errors';
 import { VERSION } from '../config';
@@ -94,10 +96,26 @@ async function call(method: 'GET' | 'POST', path: string, body?: any, opts: { id
 
 export const ccWhoami = () => call('GET', '/whoami');
 
+/**
+ * The public keys that travel WITH a build: `control-keys.json` beside the app folder, or the file `CONTROL_KEYS_FILE` names —
+ * the same document the Control Center publishes at /.well-known/uplink-license-keys.json. A till that has never been on the line
+ * still has to read the code UPLINKO gives it over the phone, and it cannot fetch the keys that would let it.
+ */
+const shippedCache = new Map<string, Record<string, string>>();
+function shippedKeys(): Record<string, string> {
+  const f = process.env.CONTROL_KEYS_FILE || path.resolve(__dirname, '..', '..', 'control-keys.json');
+  if (!shippedCache.has(f)) {
+    const keys: Record<string, string> = {};
+    try { for (const k of JSON.parse(readFileSync(f, 'utf8'))?.keys || []) if (k?.kid && k?.public_key) keys[k.kid] = k.public_key; } catch { /* no file: this build carries none */ }
+    shippedCache.set(f, keys);
+  }
+  return shippedCache.get(f)!;
+}
+
 /** Public keys by kid. Cached in settings, because a machine that is offline still has to verify a licence. */
 export async function ccKeys(force = false): Promise<Record<string, string>> {
   const row = await pone<any>(`SELECT value FROM platform_settings WHERE key='cc_keys'`);
-  const cached = row?.value?.keys || {};
+  const cached = { ...shippedKeys(), ...(row?.value?.keys || {}) };   // what shipped is the floor; what was learned later wins
   const age = row?.value?.at ? Date.now() - new Date(row.value.at).getTime() : Infinity;
   if (!force && Object.keys(cached).length && age < 24 * 3600 * 1000) return cached;
   try {
