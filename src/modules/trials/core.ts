@@ -83,10 +83,12 @@ export async function makeWelcomeLink(tenantId: string, userId: string, days: nu
 }
 /** What the welcome page shows before the password is set — the business and the person, never the token's owner id. */
 export async function readWelcome(token: string): Promise<{ link: any; tenant: any; user: any }> {
-  const link = await pone<any>(`SELECT * FROM staff_login_links WHERE token_hash=$1`, [sha(token)]);
+  // expiry is judged by the database's clock, the same clock that stamped it: a link a repeat provision just ended
+  // (expires_at = now()) must read as ended at once, whatever the few milliseconds between this PC's clock and the server's
+  const link = await pone<any>(`SELECT *, (expires_at <= now()) AS expired FROM staff_login_links WHERE token_hash=$1`, [sha(token)]);
   if (!link) throw errors.notFound('Link');
   if (link.used_at) throw new ApiError(410, 'link_used', 'This link was used already', 'اللينك ده اتستخدم قبل كده — ادخل بكلمة السر اللي اخترتها');
-  if (new Date(link.expires_at).getTime() < Date.now()) throw new ApiError(410, 'link_expired', 'This link has expired', 'اللينك ده خلص — كلّم UPLINKO يبعتولك واحد جديد');
+  if (link.expired) throw new ApiError(410, 'link_expired', 'This link has expired', 'اللينك ده خلص — كلّم UPLINKO يبعتولك واحد جديد');
   const tenant = await pone<any>(`SELECT id, slug, name, status, business_template FROM tenants WHERE id=$1`, [link.tenant_id]);
   const user = await pone<any>(`SELECT id, username, name, status, session_version FROM users WHERE id=$1 AND tenant_id=$2`, [link.user_id, link.tenant_id]);
   if (!tenant || !user || user.status !== 'active') throw errors.notFound('Link');
