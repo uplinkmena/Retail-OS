@@ -76,7 +76,9 @@ export function safeDir(dir: string): boolean {
 }
 
 export function backupSettings(raw: any): BackupSettings {
-  const s = raw || {};
+  // nothing saved yet: the defaults mean what they say (on the shop's PC, backups are on from the first day)
+  if (!raw) return { ...DEFAULT_BACKUP, removable: { ...DEFAULT_BACKUP.removable }, remote: { ...DEFAULT_BACKUP.remote } };
+  const s = raw;
   const r = s.removable || {};
   const m = s.remote || {};
   return {
@@ -85,7 +87,7 @@ export function backupSettings(raw: any): BackupSettings {
     local_dir: s.local_dir || DEFAULT_BACKUP.local_dir,
     keep_local: Math.max(0, Number(s.keep_local) || 0),
     removable: {
-      enabled: !!r.enabled,
+      enabled: r.enabled === undefined ? DEFAULT_BACKUP.removable.enabled : !!r.enabled,
       marker: (r.marker || DEFAULT_BACKUP.removable.marker).replace(/[/\\]/g, ''),
       roots: Array.isArray(r.roots) && r.roots.length ? r.roots : driveRoots(),
       keep: Math.max(0, Number(r.keep) || 0),
@@ -380,17 +382,34 @@ export async function runBackup(opts: { trigger?: 'schedule' | 'manual' | 'deplo
     const size = fs.statSync(final).size;
     const sha = await sha256(final);
 
-    // 4) the disk it was made on — always, and first, because it is the one that will be restored from
+    // 4) the disk it was made on — always, and first, because it is the one that will be restored from.
+    //    The owner may have pointed this at a flash drive or a second disk; when that is not there today, the copy goes to the
+    //    program's own folder instead and says so, because a night with no backup is worse than a backup in the wrong place.
+    const local = (dir: string): string => {
+      if (!safeDir(dir)) throw new Error(`«${dir}» مش مكان صالح للنسخ`);
+      fs.mkdirSync(dir, { recursive: true });
+      const at = path.join(dir, name);
+      fs.copyFileSync(final!, at);
+      try { fs.chmodSync(at, 0o600); } catch { /* a FAT flash drive has no modes */ }
+      return at;
+    };
     try {
-      if (!safeDir(s.local_dir)) throw new Error(`«${s.local_dir}» مش مكان صالح للنسخ`);
-      fs.mkdirSync(s.local_dir, { recursive: true });
-      const at = path.join(s.local_dir, name);
-      fs.copyFileSync(final, at);
-      fs.chmodSync(at, 0o600);
+      const at = local(s.local_dir);
       const pruned = prune(s.local_dir, s.keep_local);
       destinations.push({ kind: 'local', ok: true, at: new Date().toISOString(), path: at, pruned });
     } catch (e: any) {
-      destinations.push({ kind: 'local', ok: false, at: new Date().toISOString(), error: String(e.message || e).slice(0, 200) });
+      const error = String(e.message || e).slice(0, 200);
+      // the shop's own PC only: on a server the path was set on purpose by somebody who wants to hear when it fails
+      if (DESKTOP && s.local_dir !== config.backupDir) {
+        try {
+          const at = local(config.backupDir);
+          destinations.push({ kind: 'local', ok: true, at: new Date().toISOString(), path: at, pruned: 0, fallback: true, wanted: s.local_dir, error });
+        } catch (e2: any) {
+          destinations.push({ kind: 'local', ok: false, at: new Date().toISOString(), error: `${error}؛ ${String(e2.message || e2).slice(0, 120)}` });
+        }
+      } else {
+        destinations.push({ kind: 'local', ok: false, at: new Date().toISOString(), error });
+      }
     }
 
     // 5) whatever drive is plugged in and carries our marker

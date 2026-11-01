@@ -5,6 +5,8 @@
 import { computed } from 'vue';
 const props = withDefaults(defineProps<{ name: string; size?: number }>(), { size: 18 });
 const ICONS: Record<string, string[]> = {
+  usb: ['M12 2v16', 'M9 5l3-3 3 3', 'M12 18a2 2 0 1 0 0 4 2 2 0 0 0 0-4', 'M7 10v2a5 5 0 0 0 5 5', 'M17 8v3a5 5 0 0 1-5 6', 'M5 10h4v-4H5z', 'M15 6h4v4h-4z'],
+  drive: ['M4 7h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2z', 'M2 14h20', 'M6 17.5h.01', 'M10 17.5h.01', 'M6 10.5h.01'],
   overview: ['M3 3h7v7H3z', 'M14 3h7v7h-7z', 'M3 14h7v7H3z', 'M14 14h7v7h-7z'],
   users: ['M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2', 'M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8', 'M22 21v-2a4 4 0 0 0-3-3.87', 'M16 3.13a4 4 0 0 1 0 7.75'],
   user: ['M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2', 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8'],

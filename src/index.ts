@@ -54,6 +54,7 @@ import { setupRoutes } from './modules/platform/setup-routes';
 import { supportReportRoutes } from './modules/platform/support-report';
 import { adminGuard, adminLockRoutes } from './modules/auth/admin-lock';
 import { updatesRoutes } from './modules/platform/updates-routes';
+import { backupOwnerRoutes } from './modules/platform/backup-owner-routes';
 import { noteActivity, updateTick } from './platform/updates';
 import { bootstrapPlatform, syncOwnerRoles } from './modules/platform/service';
 import { loadPublicUrl } from './platform/public-url';
@@ -207,6 +208,8 @@ async function main() {
         await admin.register(roleRoutes);
         // the Windows program's own updates: owner only, behind the same password
         await admin.register(updatesRoutes);
+        // and where its backups go on this PC
+        await admin.register(backupOwnerRoutes);
       });
       await store.register(async (admin) => {
         admin.addHook('preHandler', adminGuard(app, { reads: true }));

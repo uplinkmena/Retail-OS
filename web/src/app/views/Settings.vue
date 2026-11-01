@@ -275,6 +275,9 @@
     <!-- the Windows program's own updates: what is waiting, «حدّث دلوقتي», a file from a flash drive -->
     <UpdatesPanel v-else-if="tab === 'updates'" class="settle" />
 
+    <!-- where the backup goes on this PC, a flash drive beside it, and when (the Windows program's owner) -->
+    <BackupPanel v-else-if="tab === 'backup'" class="settle" />
+
     <!-- security: «قفل الإدارة» -->
     <section v-else-if="tab === 'security'" class="panel settle">
       <div class="panel-head"><h2>{{ $t('قفل الإدارة') }}</h2></div>
@@ -295,12 +298,13 @@ import { can, hasModule, loadMe, me } from '../session';
 import { lockAdminNow } from '../adminLock';
 const WhatsAppSection = defineAsyncComponent(() => import('./WhatsApp.vue'));
 const UpdatesPanel = defineAsyncComponent(() => import('../components/UpdatesPanel.vue'));
+const BackupPanel = defineAsyncComponent(() => import('../components/BackupPanel.vue'));
 import ChipsInput from '../components/ChipsInput.vue';
 import { applyTheme, LOOK_DEFAULTS, theme } from '../../theme';
 import { t, L, locale } from '../../i18n';
 
 const route = useRoute(); const router = useRouter();
-const tabs = computed(() => [{ key: 'branding', label: t('الشكل والهوية') }, { key: 'profile', label: t('بيانات {place}') }, { key: 'localization', label: t('العملة واللغة') }, { key: 'tax', label: t('الضريبة') }, { key: 'catalog', label: t('الكتالوج والباركود') }, ...(hasModule('inventory') ? [{ key: 'inventory', label: t('المخزون') }] : []), ...(hasModule('pos') ? [{ key: 'pos', label: t('الكاشير') }] : []), ...(hasModule('appointments') ? [{ key: 'services', label: t('الخدمات والمواعيد') }] : []), ...(hasModule('whatsapp') && can('whatsapp.manage') ? [{ key: 'whatsapp', label: t('واتساب') }] : []), { key: 'security', label: t('الأمان') }, ...(me.value?.edition === 'desktop' && me.value?.user?.is_owner ? [{ key: 'updates', label: t('التحديثات') }] : [])]);
+const tabs = computed(() => [{ key: 'branding', label: t('الشكل والهوية') }, { key: 'profile', label: t('بيانات {place}') }, { key: 'localization', label: t('العملة واللغة') }, { key: 'tax', label: t('الضريبة') }, { key: 'catalog', label: t('الكتالوج والباركود') }, ...(hasModule('inventory') ? [{ key: 'inventory', label: t('المخزون') }] : []), ...(hasModule('pos') ? [{ key: 'pos', label: t('الكاشير') }] : []), ...(hasModule('appointments') ? [{ key: 'services', label: t('الخدمات والمواعيد') }] : []), ...(hasModule('whatsapp') && can('whatsapp.manage') ? [{ key: 'whatsapp', label: t('واتساب') }] : []), { key: 'security', label: t('الأمان') }, ...(me.value?.edition === 'desktop' && me.value?.user?.is_owner ? [{ key: 'backup', label: t('النسخ الاحتياطي') }, { key: 'updates', label: t('التحديثات') }] : [])]);
 /** «قفل الإدارة»: the effective state comes from /me (on by default in the Windows program); turning it off is itself a locked change. */
 const lockOn = computed(() => !!me.value?.admin_lock?.on);
 const lockBusy = ref(false);
