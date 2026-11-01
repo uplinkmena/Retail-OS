@@ -234,6 +234,15 @@ a.p-row:hover{background:var(--tile-2)}
 .page-enter-from{opacity:0;transform:translateY(4px)} .page-leave-to{opacity:0}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.001ms!important;animation-delay:0s!important;transition-duration:.001ms!important}}
 
+/* a row of two or three choices (view as grid or list, product or service) */
+.seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:var(--r-2);overflow:hidden;flex:none;background:var(--tile)}
+.seg button{min-width:40px;min-height:38px;padding:0 10px;display:inline-grid;place-items:center;color:var(--ink-3);font-size:var(--fs-sm);font-weight:500}
+.seg button + button{border-inline-start:1px solid var(--line-strong)}
+.seg button.on{background:var(--brand-soft);color:var(--ink)}
+/* a switch's row is never shorter than the 24px WCAG 2.2 asks for, and a lone text link has room around it */
+.ui-switch{min-height:28px}
+.link-btn{padding-block:4px}
+
 /* ===== touch: on a phone, a tablet or any touch screen every target is at least 44px (ui-ux-pro-max · WCAG 2.2) =====
    The mouse keeps its compact sizes; `:root` in front beats the component files, whatever order they load in. */
 @media (pointer:coarse),(max-width:640px){
@@ -255,14 +264,9 @@ a.p-row:hover{background:var(--tile-2)}
   :root .color-in{height:44px}
   :root .sh-cat{height:44px}
   :root .sh-star{min-width:44px;min-height:44px;display:inline-grid;place-items:center}
-  :root .seg button{width:44px;height:44px}
+  :root .seg button{min-width:44px;min-height:44px}
   :root .pos-chip{min-width:44px;justify-content:center}
   :root .sh-qty button{width:44px;height:44px}
   /* a link that stands on its own line is a target too */
-  :root .link-btn,:root a.caption,:root a[href^="tel:"]{min-height:44px;display:inline-flex;align-items:center}
-}
-@media (pointer:fine) and (min-width:641px){
-  /* the mouse: a switch's row is never shorter than the 24px WCAG 2.2 asks for, and a lone text link has room around it */
-  :root .ui-switch{min-height:28px}
-  :root .link-btn{padding-block:4px}
+  :root .link-btn,:root a.caption,:root a[href^="tel:"]{min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center}
 }

@@ -200,9 +200,6 @@ onMounted(async () => { meta.value = await api.get('/api/v1/catalog/meta').catch
 .missing-bar{display:flex;align-items:center;gap:12px;padding:12px 16px;border:1px dashed var(--line-strong);border-radius:var(--r-3);background:var(--tile);color:var(--ink);text-align:start}
 .missing-bar:hover{border-color:var(--brand)}
 .missing-bar .ui-icon{color:var(--brand-text)}
-.seg{display:inline-flex;border:1px solid var(--line-strong);border-radius:var(--r-2);overflow:hidden;flex:none}
-.seg button{width:40px;height:38px;display:grid;place-items:center;color:var(--ink-3)}
-.seg button.on{background:var(--brand-soft);color:var(--ink)}
 .pgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:14px}
 .pcard{position:relative;display:flex;flex-direction:column;background:var(--tile);border:1px solid var(--line);border-radius:var(--r-3);overflow:hidden;transition:border-color var(--t-fast),transform var(--t-fast)}
 .pcard:hover{border-color:var(--line-strong);transform:translateY(-1px)}

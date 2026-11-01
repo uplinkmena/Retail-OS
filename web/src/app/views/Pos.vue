@@ -817,7 +817,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey); clearInterva
 .pos-head .pos-chip{flex:none}
 @media (max-width:520px){.pos-head{gap:8px;padding:0 10px}.pos-chip{padding:0 9px;gap:6px}}
 .pos-store{font-size:15px}
-.pos-exit{width:36px;height:36px;border-radius:var(--r-2);display:grid;place-items:center;color:var(--ink-2)}
+.pos-exit{flex:none;width:36px;height:36px;border-radius:var(--r-2);display:grid;place-items:center;color:var(--ink-2)}
 .pos-exit:hover{background:var(--tile-2);color:var(--ink)}
 .pos-chip{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r-2);background:var(--tile-2);color:var(--ink-2);font-size:var(--fs-sm)}
 .pos-chip:hover{color:var(--ink);border-color:var(--line-strong)}
