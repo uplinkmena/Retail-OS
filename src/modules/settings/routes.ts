@@ -53,7 +53,7 @@ export async function settingsRoutes(app: FastifyInstance) {
   });
 
   app.put('/settings/branding', { preHandler: need('settings.manage') }, async (req) => {
-    const b = z.object({ look: z.enum(LOOK_KEYS as [string, ...string[]]), mode: z.enum(['light', 'dark', 'auto']), brand: hexColor, receipt_header: optText(300), receipt_footer: optText(300) }).parse(req.body);
+    const b = z.object({ look: z.enum(LOOK_KEYS as [string, ...string[]]), mode: z.enum(['light', 'dark', 'auto']), brand: hexColor, side: z.enum(['dark', 'light']).optional(), receipt_header: optText(300), receipt_footer: optText(300) }).parse(req.body);
     await patchStore(req, 'store.branding_updated', (cur) => ({ sql: 'branding=$2', params: [JSON.stringify({ ...cur.branding, ...b })] }), (x) => x.branding);
     return view(await load(tenant(req).id));
   });

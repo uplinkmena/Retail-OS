@@ -77,13 +77,15 @@
         <span v-if="cart.pricing"><span class="t-3">{{ $t('بيراجع العروض…') }}</span></span>
       </div>
 
-      <div class="pay-keys">
-        <button v-for="k in methods" :key="k.method" type="button" class="pay-key" :class="{ on: active === k.method }" @click="$emit('pay', k.method)">
-          <span>{{ k.label }}</span><kbd class="pos-kbd">{{ k.key }}</kbd>
+      <div class="pay-methods" role="radiogroup" :aria-label="$t('طريقة الدفع')">
+        <button v-for="k in methods" :key="k.method" type="button" class="pay-method" :class="{ on: active === k.method }" role="radio" :aria-checked="active === k.method" @click="$emit('pay', k.method)">
+          <UiIcon :name="k.icon" :size="22" /><span>{{ k.label }}</span><kbd class="pos-kbd">{{ k.key }}</kbd>
         </button>
-        <button type="button" class="pay-key" @click="$emit('offer')"><span>{{ $t('عروض') }}</span><kbd class="pos-kbd">F3</kbd></button>
-        <button type="button" class="pay-key" @click="$emit('discount')"><span>{{ $t('خصم') }}</span><kbd class="pos-kbd">F6</kbd></button>
-        <button type="button" class="pay-key" @click="$emit('park')"><span>{{ $t('تعليق') }}</span><kbd class="pos-kbd">F7</kbd></button>
+      </div>
+      <div class="pay-extras">
+        <button type="button" class="pay-extra" @click="$emit('offer')"><UiIcon name="tag" :size="15" /><span>{{ $t('عروض') }}</span><kbd class="pos-kbd">F3</kbd></button>
+        <button type="button" class="pay-extra" @click="$emit('discount')"><UiIcon name="percent" :size="15" /><span>{{ $t('خصم') }}</span><kbd class="pos-kbd">F6</kbd></button>
+        <button type="button" class="pay-extra" @click="$emit('park')"><UiIcon name="pause" :size="15" /><span>{{ $t('تعليق') }}</span><kbd class="pos-kbd">F7</kbd></button>
       </div>
 
       <div v-if="cart.payments.length" class="pay-rows">
@@ -124,8 +126,8 @@ const shopCut = computed(() => (allowance.value?.total || 0) + (quote.value?.pro
 const ownDiscount = computed(() => Math.round((props.totals.discount_total - shopCut.value) * 100) / 100);
 const code = ref(''); const box = ref<HTMLInputElement | null>(null);
 const methods = [
-  { method: 'cash', label: t('كاش'), key: 'F8' }, { method: 'card', label: t('كارت'), key: 'F9' },
-  { method: 'wallet', label: t('محفظة'), key: 'F10' }, { method: 'credit', label: t('آجل'), key: 'F11' },
+  { method: 'cash', label: t('كاش'), key: 'F8', icon: 'cash' }, { method: 'card', label: t('كارت'), key: 'F9', icon: 'card' },
+  { method: 'wallet', label: t('محفظة'), key: 'F10', icon: 'wallet' }, { method: 'credit', label: t('آجل'), key: 'F11', icon: 'book' },
 ];
 const active = computed(() => props.cart.payments[0]?.method);
 const methodLabel = (m: string) => methods.find((x) => x.method === m)?.label || m;
@@ -152,4 +154,17 @@ function fire() { emit('scan', code.value); code.value = ''; }
 .scan-x:hover{color:var(--bad)}
 .scan-empty{padding:32px 0}
 @media (max-width:1100px){.pos-pay{width:360px}.scan-row{grid-template-columns:28px minmax(0,1fr) 120px 90px 90px 24px}}
+/* on a phone the cart is a list of two-line cards: the name and what it comes to, then how many at what price (six columns leave the name no room) */
+@media (max-width:700px){
+  .scan-row.head{display:none}
+  .scan-row{grid-template-columns:minmax(0,1fr) auto 32px;grid-template-areas:"name total x" "qty price x";gap:6px 10px;padding:10px;min-height:0;align-items:center}
+  .scan-row > :nth-child(1){display:none}
+  .scan-row > .scan-name{grid-area:name}
+  .scan-row > :nth-child(3){grid-area:qty}
+  .scan-row > :nth-child(4){grid-area:price;text-align:end;font-size:var(--fs-sm)}
+  .scan-row > .scan-total{grid-area:total;text-align:end}
+  .scan-row > .scan-x{grid-area:x;width:32px;height:44px;display:grid;place-items:center}
+  .scan-qty button{width:40px;height:40px}
+  .scan-qty input{height:40px}
+}
 </style>

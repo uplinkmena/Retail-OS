@@ -11,7 +11,7 @@ export async function loadMe() {
     setWords(me.value.tenant.words);
     const b = me.value.tenant.branding || {};
     const pref = me.value.user.preferences?.mode;
-    applyTheme({ look: b.look, brand: b.brand, mode: pref || b.mode });
+    applyTheme({ look: b.look, brand: b.brand, mode: pref || b.mode, side: b.side });
   } catch { me.value = null; }
   return me.value;
 }

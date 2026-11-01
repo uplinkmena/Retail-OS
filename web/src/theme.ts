@@ -18,7 +18,9 @@ export const LOOK_DEFAULTS: Record<Look, { mode: Mode; brand: string }> = {
   souq: { mode: 'light', brand: '#0F5C45' },
 };
 
-export const theme = reactive<{ look: Look; mode: Mode; brand: string; resolved: 'light' | 'dark' }>({ look: 'wardiya', mode: 'dark', brand: '#F2B233', resolved: 'dark' });
+/** The «احترافي» look's sidebar: dark navy, or light like the other UPLINKO consoles (a store setting). */
+export type Side = 'dark' | 'light';
+export const theme = reactive<{ look: Look; mode: Mode; brand: string; side: Side; resolved: 'light' | 'dark' }>({ look: 'wardiya', mode: 'dark', brand: '#F2B233', side: 'dark', resolved: 'dark' });
 
 const mq = typeof window !== 'undefined' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
 mq?.addEventListener('change', () => { if (theme.mode === 'auto') paint(); });
@@ -45,18 +47,20 @@ function paint() {
   theme.resolved = theme.mode === 'auto' ? (mq?.matches ? 'dark' : 'light') : theme.mode;
   root.dataset.look = theme.look;
   root.dataset.theme = theme.resolved;
+  root.dataset.side = theme.side;
   root.style.setProperty('--brand', theme.brand);
   root.style.setProperty('--brand-ink', inkFor(theme.brand));
   document.querySelector('meta[name="theme-color"]')?.setAttribute('content', getComputedStyle(root).getPropertyValue('--ground').trim() || '#0E1013');
   loadFonts(theme.look);
 }
 
-export function applyTheme(p: Partial<{ look: Look; mode: Mode; brand: string }>, remember = true) {
+export function applyTheme(p: Partial<{ look: Look; mode: Mode; brand: string; side: Side }>, remember = true) {
+  if (p.side === 'dark' || p.side === 'light') theme.side = p.side;
   if (p.look && p.look in FONTS) theme.look = p.look;
   if (p.mode) theme.mode = p.mode;
   if (p.brand && /^#[0-9a-f]{6}$/i.test(p.brand)) theme.brand = p.brand;
   paint();
-  if (remember) { try { localStorage.setItem('ros.theme', JSON.stringify({ look: theme.look, mode: theme.mode, brand: theme.brand })); } catch {} }
+  if (remember) { try { localStorage.setItem('ros.theme', JSON.stringify({ look: theme.look, mode: theme.mode, brand: theme.brand, side: theme.side })); } catch {} }
 }
 
 /** First paint: reuse the last look this browser saw, so a store's staff never see a flash of another look. */

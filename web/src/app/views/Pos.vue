@@ -800,6 +800,17 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey); clearInterva
 .pay-key:hover{border-color:var(--brand)}
 .pay-key.on{background:var(--brand);color:var(--brand-ink);border-color:var(--brand);font-weight:700}
 .pay-key.on .pos-kbd{color:var(--brand-ink);border-color:currentColor;background:transparent}
+.pay-methods{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.pay-method{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;height:74px;border:1px solid var(--line-strong);border-radius:var(--r-2);background:var(--tile);color:var(--ink-2);font-size:var(--fs-sm);font-weight:600;transition:border-color var(--t-fast),background var(--t-fast),color var(--t-fast)}
+.pay-method .pos-kbd{position:absolute;top:5px;inset-inline-end:5px;font-size:10px;padding:2px 4px}
+.pay-method:hover{border-color:var(--brand);color:var(--ink)}
+.pay-method.on{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
+.pay-method.on .pos-kbd{color:var(--brand-ink);border-color:currentColor;background:transparent}
+.pay-extras{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.pay-extra{display:flex;align-items:center;justify-content:center;gap:6px;height:44px;border:1px dashed var(--line-strong);border-radius:var(--r-2);color:var(--ink-2);font-size:var(--fs-sm);white-space:nowrap}
+.pay-extra:hover{border-style:solid;border-color:var(--brand);color:var(--ink)}
+.pay-extra .pos-kbd{font-size:10px;padding:2px 4px}
+.pos-pay > .ui-btn.primary.block{height:58px;font-size:17px;font-weight:700;border-radius:var(--r-2)}
 .pay-rows{display:flex;flex-direction:column;gap:6px}
 .pay-row{display:flex;align-items:center;gap:10px}
 .pay-row input{flex:1;height:44px;font-size:18px;text-align:start}

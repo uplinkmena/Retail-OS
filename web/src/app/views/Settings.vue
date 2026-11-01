@@ -22,6 +22,7 @@
               <div class="hstack"><input :id="x.id" type="color" v-model="br.brand" class="color-in" @input="preview" /><UiInput v-model="br.brand" mono :aria-label="$t('كود اللون')" style="max-width:130px" @update:model-value="preview" /></div>
             </UiField>
             <UiField :label="$t('الوضع الافتراضي للموظفين')" v-slot="x"><UiSelect :id="x.id" v-model="br.mode" :options="[{ value: 'light', label: $t('فاتح') }, { value: 'dark', label: $t('داكن') }, { value: 'auto', label: $t('حسب الجهاز') }]" @update:model-value="preview" /></UiField>
+            <UiField v-if="br.look === 'pro'" :label="$t('القايمة الجانبية')" :hint="$t('غامقة زي النسخة الحالية، أو فاتحة زي لوحات UPLINKO التانية')" v-slot="x"><UiSelect :id="x.id" v-model="br.side" :options="[{ value: 'dark', label: $t('غامقة') }, { value: 'light', label: $t('فاتحة') }]" @update:model-value="preview" /></UiField>
           </div>
           <div class="row"><span v-for="c in swatches" :key="c" class="sw" role="button" tabindex="0" :style="{ background: c }" :aria-label="c" @click="br.brand = c; preview()" @keydown.enter="br.brand = c; preview()"></span></div>
         </div>
@@ -285,7 +286,7 @@ const tabs = computed(() => [{ key: 'branding', label: t('الشكل والهو�
 const tab = ref((route.params.section as string) || 'branding');
 watch(tab, (v) => router.replace(`/settings/${v}`));
 const s = ref<any>(null); const loading = ref(true); const error = ref<any>(null); const busy = ref(false); const uploading = ref(false);
-const br = reactive({ look: 'wardiya', mode: 'dark', brand: '#F2B233', receipt_header: '', receipt_footer: '' });
+const br = reactive({ look: 'wardiya', mode: 'dark', brand: '#F2B233', side: 'dark', receipt_header: '', receipt_footer: '' });
 const pf = reactive<any>({}); const lf = reactive<any>({}); const tf = reactive<any>({ enabled: false, rate: 14, inclusive: true });
 const swatches = ['#F2B233', '#0B5FD6', '#0F5C45', '#B4432A', '#6B3FA0', '#0E7490', '#C2410C', '#1C1B19'];
 const currencies = ['EGP', 'SAR', 'AED', 'KWD', 'QAR', 'BHD', 'OMR', 'JOD', 'USD', 'EUR'].map((c) => ({ value: c, label: c }));
@@ -294,7 +295,7 @@ const zones = ['Africa/Cairo', 'Asia/Riyadh', 'Asia/Dubai', 'Asia/Kuwait', 'Asia
 
 function fill(x: any) {
   s.value = x;
-  Object.assign(br, { look: x.branding.look || 'wardiya', mode: x.branding.mode || 'dark', brand: x.branding.brand || '#F2B233', receipt_header: x.branding.receipt_header || '', receipt_footer: x.branding.receipt_footer || '' });
+  Object.assign(br, { look: x.branding.look || 'wardiya', mode: x.branding.mode || 'dark', brand: x.branding.brand || '#F2B233', side: x.branding.side || 'dark', receipt_header: x.branding.receipt_header || '', receipt_footer: x.branding.receipt_footer || '' });
   Object.assign(pf, { name: x.name, legal_name: x.legal_name || '', tax_number: x.tax_number || '', commercial_register: x.commercial_register || '', phone: x.phone || '', email: x.email || '', website: x.website || '', city: x.city || '', address: x.address || '' });
   Object.assign(lf, { currency: x.currency, country: x.country, timezone: x.timezone, locale: x.locale });
   Object.assign(tf, x.settings?.tax || { enabled: false, rate: 14, inclusive: true });
@@ -302,12 +303,12 @@ function fill(x: any) {
 async function load() { error.value = null; try { fill(await api.get('/api/v1/settings')); } catch (e) { error.value = e; } finally { loading.value = false; } }
 
 let dirty = false;
-function preview() { if (/^#[0-9a-f]{6}$/i.test(br.brand)) { dirty = true; applyTheme({ look: br.look as any, brand: br.brand, mode: me.value?.user.preferences?.mode || (br.mode as any) }, false); } }
+function preview() { if (/^#[0-9a-f]{6}$/i.test(br.brand)) { dirty = true; applyTheme({ look: br.look as any, brand: br.brand, side: br.side as any, mode: me.value?.user.preferences?.mode || (br.mode as any) }, false); } }
 function pickLook(l: any) { br.look = l.key; if (!s.value.branding.brand || swatches.includes(br.brand)) br.brand = LOOK_DEFAULTS[l.key as 'wardiya'].brand; br.mode = l.mode; preview(); }
-function resetPreview() { fill(s.value); dirty = false; const b = s.value.branding; applyTheme({ look: b.look, brand: b.brand, mode: me.value?.user.preferences?.mode || b.mode }); }
+function resetPreview() { fill(s.value); dirty = false; const b = s.value.branding; applyTheme({ look: b.look, brand: b.brand, side: b.side || 'dark', mode: me.value?.user.preferences?.mode || b.mode }); }
 async function saveBranding() {
   busy.value = true;
-  try { fill(await api.put('/api/v1/settings/branding', { look: br.look, mode: br.mode, brand: br.brand, receipt_header: br.receipt_header || null, receipt_footer: br.receipt_footer || null })); dirty = false; await loadMe(); toast.success(t('تم حفظ الهوية، والشكل الجديد اتطبّق على كل الموظفين')); }
+  try { fill(await api.put('/api/v1/settings/branding', { look: br.look, mode: br.mode, brand: br.brand, side: br.side, receipt_header: br.receipt_header || null, receipt_footer: br.receipt_footer || null })); dirty = false; await loadMe(); toast.success(t('تم حفظ الهوية، والشكل الجديد اتطبّق على كل الموظفين')); }
   catch (e) { toast.error(errText(e)); } finally { busy.value = false; }
 }
 async function uploadLogo(e: Event) {

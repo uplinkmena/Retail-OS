@@ -1,5 +1,5 @@
 <template>
-  <div class="shell" :class="{ 'nav-open': navOpen }">
+  <div class="shell" :class="{ 'nav-open': navOpen, rail }">
     <aside class="side" :aria-label="$t('القائمة الرئيسية')">
       <router-link to="/" class="side-brand" @click="navOpen = false">
         <img v-if="logo" :src="logo" alt="" class="side-logo" />
@@ -8,11 +8,11 @@
       </router-link>
       <nav class="side-nav">
         <template v-for="(g, gi) in shownGroups" :key="g.label">
-          <button type="button" class="side-group" :aria-expanded="groupOpen(g, gi)" @click="toggleGroup(g, gi)">
+          <button type="button" class="side-group" :aria-expanded="rail ? undefined : groupOpen(g, gi)" :tabindex="rail ? -1 : undefined" :aria-hidden="rail ? 'true' : undefined" @click="!rail && toggleGroup(g, gi)">
             <span class="grow">{{ g.label }}</span><UiIcon name="chevron-down" :size="14" class="side-chev" />
           </button>
-          <div v-show="groupOpen(g, gi)" class="side-items">
-            <router-link v-for="it in g.items" :key="it.to" :to="it.to" class="side-link" :class="{ on: isOn(it.to) }" :aria-current="isOn(it.to) ? 'page' : undefined" @click="navOpen = false">
+          <div v-show="rail || groupOpen(g, gi)" class="side-items">
+            <router-link v-for="it in g.items" :key="it.to" :to="it.to" class="side-link" :class="{ on: isOn(it.to) }" :aria-current="isOn(it.to) ? 'page' : undefined" :aria-label="rail ? it.label : undefined" :title="rail ? it.label : undefined" @click="navOpen = false">
               <UiIcon :name="it.icon" :size="18" /><span class="truncate">{{ it.label }}</span>
             </router-link>
           </div>
@@ -23,6 +23,7 @@
           <span class="side-avatar" aria-hidden="true">{{ initials }}</span>
           <span class="side-user-text"><strong class="truncate">{{ me?.user.name }}</strong><span class="caption t-3 truncate">{{ roleNames }}</span></span>
         </router-link>
+        <button class="side-icon-btn rail-btn" type="button" :aria-label="rail ? $t('وسّع القائمة') : $t('صغّر القائمة')" :title="rail ? $t('وسّع القائمة') : $t('صغّر القائمة')" :aria-pressed="rail" @click="toggleRail"><UiIcon name="sidebar" :size="18" class="rail-ic" /></button>
         <button class="side-icon-btn" type="button" :aria-label="$t('تسجيل الخروج')" :title="$t('تسجيل الخروج')" @click="logout"><UiIcon name="logout" :size="18" /></button>
       </div>
     </aside>
@@ -33,6 +34,7 @@
         <button class="side-icon-btn menu-btn" type="button" :aria-label="$t('القائمة')" @click="navOpen = true"><UiIcon name="menu" :size="20" /></button>
         <button class="top-search" type="button" @click="cmdOpen = true"><UiIcon name="search" :size="16" /><span>{{ $t('ابحث أو انتقل…') }}</span><kbd>Ctrl K</kbd></button>
         <div class="grow"></div>
+        <router-link v-if="posCta" to="/pos" class="ui-btn primary top-cta"><UiIcon name="cash" :size="16" /><span>{{ $t('الكاشير') }}</span></router-link>
         <a v-if="me?.trial && !me.trial.locked" class="top-chip trial-chip" :class="{ soon: (me.trial.days_left ?? 99) <= 3 }" :href="me.trial.subscribe_url || undefined" target="_blank" rel="noopener"
           :title="$t('اشترك قبل ما التجربة تخلص')"><UiIcon name="clock" :size="14" />{{ (me.trial.days_left ?? 0) <= 0 ? $t('التجربة بتخلص النهارده') : $t('تجربة مجانية — باقي {0} يوم', [me.trial.days_left]) }}</a>
         <span v-if="branchLabel" class="top-chip" :title="$t('الفروع المتاحة لك')"><UiIcon name="pin" :size="14" />{{ branchLabel }}</span>
@@ -40,7 +42,10 @@
         <button class="side-icon-btn lang-btn" type="button" :aria-label="locale === 'ar' ? 'English' : 'العربية'" :title="locale === 'ar' ? 'English' : 'العربية'" @click="toggleLang">{{ locale === 'ar' ? 'EN' : 'ع' }}</button>
         <button class="side-icon-btn" type="button" :aria-label="$t('تبديل الوضع الفاتح والداكن')" :title="modeTitle" @click="cycleMode"><UiIcon :name="theme.resolved === 'dark' ? 'moon' : 'sun'" :size="18" /></button>
       </header>
-      <main class="content" id="main"><slot /></main>
+      <main class="content" id="main">
+        <nav v-if="crumb" class="crumbs" :aria-label="$t('مسار الصفحة')"><span>{{ crumb.group }}</span><UiIcon name="chevron" :size="12" class="crumb-sep" /><router-link :to="crumb.to">{{ crumb.label }}</router-link></nav>
+        <slot />
+      </main>
       <footer class="foot caption t-3"><span class="brand-line"><BrandMark :size="18" /><span class="ltr">{{ brand.name }}</span></span><span class="num ltr">v{{ me?.version }}</span></footer>
     </div>
     <UiCommand :open="cmdOpen" :commands="commands" @close="cmdOpen = false" />
@@ -268,6 +273,14 @@ const isOn = (to: string) => active.value === to;
 /** Groups fold away: the first two and the one you are in stay open; what you open or close is remembered. */
 const shownGroups = computed(() => groups.value.filter((g) => g.items.length));
 const NAV_KEY = 'ros.nav.groups';
+/** The sidebar can fold to a rail of icons (a wide screen is for the work, not the menu); the choice is the device's own. */
+const RAIL_KEY = 'ros.nav.rail';
+const rail = ref((() => { try { return localStorage.getItem(RAIL_KEY) === '1'; } catch { return false; } })());
+function toggleRail() { rail.value = !rail.value; try { localStorage.setItem(RAIL_KEY, rail.value ? '1' : '0'); } catch { /* private mode */ } }
+/** Where you are, as a path: «المتجر › المنتجات والخدمات». Only for pages the menu knows. */
+const crumb = computed(() => { const to = active.value; if (!to || to === '/') return null; for (const g of shownGroups.value) { const it = g.items.find((i: any) => i.to === to); if (it) return { group: g.label, label: it.label, to }; } return null; });
+/** The till is one click from anywhere, since it is what the shop is for. */
+const posCta = computed(() => hasModule('pos') && can('pos.sell') && route.path !== '/pos');
 const navState = ref<Record<string, boolean>>((() => { try { return JSON.parse(localStorage.getItem(NAV_KEY) || '{}'); } catch { return {}; } })());
 const navKeyOf = (g: any) => g.items[0]?.to || g.label;
 const groupOpen = (g: any, i: number) => g.items.some((it: any) => isOn(it.to)) || (navKeyOf(g) in navState.value ? navState.value[navKeyOf(g)] : i < 2);
@@ -344,6 +357,31 @@ onUnmounted(() => document.removeEventListener('keydown', onKey));
 .menu-btn{display:none}
 .lang-btn{font-weight:700;font-size:13px;font-family:var(--font)}
 .side-scrim{display:none}
+/* the rail: icons only, groups become hairlines, names move into tooltips (a wide screen only: the phone's menu is a drawer with words) */
+@media (min-width:901px){
+.rail-btn .rail-ic{transition:transform var(--t-fast) var(--ease)}
+[dir="ltr"] .rail-btn .rail-ic{transform:scaleX(-1)}
+.shell.rail{--side-w:72px}
+.shell.rail .side-brand{justify-content:center;padding:14px 0}
+.shell.rail .side-brand-text,.shell.rail .side-user-text,.shell.rail .side-link .truncate,.shell.rail .side-group > *{display:none}
+.shell.rail .side-group{height:1px;margin:10px 16px 8px;padding:0;background:var(--side-line);pointer-events:none;border-radius:0}
+.shell.rail .side-group:first-child{display:none}
+.shell.rail .side-nav{padding:8px 0 16px;align-items:center}
+.shell.rail .side-items{align-items:center;width:100%}
+.shell.rail .side-link{justify-content:center;padding:0;width:44px;height:44px;margin:1px auto}
+.shell.rail .side-link.on::before{inset-inline-start:-14px;top:11px;bottom:11px}
+.shell.rail .side-foot{flex-direction:column;align-items:center;padding:10px 0}
+.shell.rail .side-user{flex:none;padding:4px}
+}
+.top-cta{gap:8px;padding:0 14px}
+.crumbs{display:flex;align-items:center;gap:6px;margin:0 0 14px;font-size:var(--fs-caption);color:var(--ink-3)}
+.crumbs a{color:var(--ink-2);font-weight:500;min-height:24px;display:inline-flex;align-items:center}
+.crumbs a:hover{color:var(--ink);text-decoration:none}
+.crumb-sep{transform:rotate(180deg);opacity:.7}
+/* on a phone the title is right there and the menu drawer shows the path; on a touch tablet the link is a full-size target */
+@media (max-width:640px){.crumbs{display:none}}
+@media (pointer:coarse){.crumbs a{min-height:44px;display:inline-flex;align-items:center}}
+[dir="ltr"] .crumb-sep{transform:none}
 @media (max-width:900px){
   .side{position:fixed;inset-block:0;inset-inline-start:0;transform:translateX(100%);transition:transform var(--t-base) var(--ease);box-shadow:var(--shadow-pop)}
   [dir="ltr"] .side{transform:translateX(-100%)}
@@ -353,7 +391,9 @@ onUnmounted(() => document.removeEventListener('keydown', onKey));
   .top-search{min-width:0;flex:1}
   .top-search span,.top-search kbd{display:none}
   .top-chip{display:none}
+  .rail-btn{display:none}
 }
+@media (max-width:600px){.top-cta span{display:none}.top-cta{padding:0;width:44px}}
 .trial-chip{text-decoration:none;color:var(--ink-2)}
 .trial-chip.soon{background:var(--warn-soft);color:var(--warn);font-weight:600}
 </style>

@@ -5,7 +5,7 @@
 :root{
   /* shared scale */
   --s-1:4px; --s-2:8px; --s-3:12px; --s-4:16px; --s-5:20px; --s-6:24px; --s-8:32px; --s-10:40px;
-  --fs-num:34px; --fs-h1:26px; --lh-h1:36px; --fs-h2:18px; --lh-h2:26px; --fs-h3:15px; --lh-h3:22px;
+  --fs-num:28px; --fs-h1:26px; --lh-h1:36px; --fs-h2:18px; --lh-h2:26px; --fs-h3:15px; --lh-h3:22px;
   --fs-body:14px; --lh-body:23px; --fs-sm:13px; --lh-sm:20px; --fs-caption:12px; --lh-caption:17px;
   --t-fast:120ms; --t-base:200ms; --ease:cubic-bezier(.2,.7,.2,1);
   --z-sticky:30; --z-dropdown:40; --z-drawer:50; --z-modal:60; --z-palette:65; --z-toast:70;
@@ -104,6 +104,11 @@
   --shadow-1:0 1px 2px rgba(0,0,0,.35); --top-bg:rgba(10,15,23,.86);
   --side-bg:#0C121C; --side-ink:#EEF2F7; --side-ink-2:#B7C1D0; --side-ink-3:#7F8CA0; --side-hover:rgba(255,255,255,.05);
   --side-on:color-mix(in srgb,var(--brand) 16%,transparent); --side-on-ink:#FFFFFF; --side-on-icon:var(--brand); --side-line:#1A2332; --side-tile:rgba(255,255,255,.08);
+}
+/* the same look with a light sidebar — the family look of the other UPLINKO consoles (store setting «القايمة الجانبية»; the dark theme keeps its dark sidebar) */
+:root[data-look="pro"][data-theme="light"][data-side="light"]{
+  --side-bg:#FFFFFF; --side-ink:#0B1220; --side-ink-2:#3D4859; --side-ink-3:#5F6B7E; --side-hover:rgba(11,18,32,.05);
+  --side-on:color-mix(in srgb,var(--brand) 16%,#FFFFFF); --side-on-ink:#0B1220; --side-on-icon:var(--brand-text); --side-line:var(--line); --side-tile:var(--tile-3);
 }
 /* the pro look's finish: panels lift a little, headings breathe, page headers lose the rule */
 :root[data-look="pro"] .page-head{border-bottom:0;padding-bottom:4px;margin-bottom:12px}

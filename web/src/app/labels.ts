@@ -82,7 +82,61 @@ const ACTIONS: Record<string, string> = {
   'customer.balance_adjusted': 'تسوية حساب عميل',
   'customer.exported': 'تصدير العملاء',
 };
-export function actionLabel(a: string) { return ACTIONS[a] ? t(ACTIONS[a]) : a; }
+/* What the owner reads for an event nobody wrote a sentence for: «مورد — اتدفع». Built from two short lists, so a new action
+   is readable the day it ships; the raw key stays on the audit page for whoever needs it. */
+const NOUN: Record<string, string> = {
+  alerts: 'التنبيهات', api_key: 'مفتاح API', appointment: 'الموعد', assistant: 'المساعد', athlete: 'اللاعب', auth: 'الدخول', automation: 'الأتمتة', autoparts: 'قطع الغيار',
+  auto_purchase: 'الشراء التلقائي', backup: 'النسخة الاحتياطية', bookshop: 'المكتبة', catalog: 'الكتالوج', chat_cart: 'سلة الواتساب', check: 'الحساب', coupon: 'الكوبون', driver: 'السائق',
+  endless_aisle: 'الرف اللانهائي', events: 'القاعة', facility: 'الملعب', installment: 'القسط', kiosk: 'الكشك', laundry: 'المغسلة', license: 'الترخيص', loyalty: 'النقاط',
+  mall: 'المول', membership: 'الاشتراك', membership_plan: 'باقة الاشتراك', message: 'الرسالة', modifier_group: 'مجموعة الإضافات', nursery: 'الحضانة', order: 'الطلب',
+  payment: 'الدفعة', perfume: 'العطور', platform: 'المنصة', pos: 'الكاشير', press: 'المطبعة', price_list: 'قائمة الأسعار', production: 'الإنتاج', product: 'الصنف',
+  promotion: 'العرض', purchase: 'أمر الشراء', queue: 'الدور', recipe: 'الوصفة', rental: 'التأجير', repair: 'الصيانة', rep: 'المندوب', report: 'التقرير',
+  request: 'الطلب', restaurant: 'المطعم', review: 'التقييم', services: 'الخدمات', service_staff: 'فريق الخدمة', sports: 'النادي', store: 'المتجر', supplier: 'المورد',
+  supplier_return: 'مرتجع المورد', supply: 'التوريد', support: 'الدعم', tailor: 'الترزي', template: 'القالب', tenant: 'المحل', time_off: 'الإجازة', trade_in: 'الاستبدال',
+  vet: 'العيادة', warranty: 'الضمان', webhook: 'الـ Webhook', whatsapp: 'الواتساب', work_hours: 'ساعات العمل', workshop: 'الورشة', zone: 'منطقة التوصيل', pet: 'الحيوان',
+};
+const VERB: Record<string, string> = {
+  created: 'اتعمل', create: 'اتعمل', updated: 'اتعدّل', deleted: 'اتمسح', cancelled: 'اتلغى', paid: 'اتدفع', sent: 'اتبعت', received: 'اتستلم', delivered: 'اتسلّم',
+  booked: 'اتحجز', confirmed: 'اتأكد', closed: 'اتقفل', opened: 'اتفتح', voided: 'اتلغى', sold: 'اتباع', saved: 'اتحفظ', assigned: 'اتسند', approved: 'اتوافق عليه',
+  rejected: 'اترفض', retried: 'اتعاد', revoked: 'اتلغى', answered: 'اتردّ عليه', started: 'اتبدأ', ended: 'خلص', activated: 'اتفعّل', installed: 'اتثبّت', cleared: 'اتمسح',
+  connected: 'اتوصل', disconnected: 'اتفصل', verified: 'اتتأكد منه', downloaded: 'اتنزّل', changed: 'اتغيّر', declined: 'اترفض', joined: 'انضم', left: 'خرج', login: 'دخول',
+  placed: 'اتسجّل', completed: 'خلص', returned: 'اترجّع', rescheduled: 'اتأجّل', called: 'اتنادى عليه', ran: 'اشتغلت', dismissed: 'اتشال', held: 'اتحجز', issued: 'اتصدّر',
+  frozen: 'اتجمّد', unfrozen: 'اتفعّل تاني', used: 'اتستخدم', promoted: 'اترقّى', rotated: 'اتجدّد', removed: 'اتشال', added: 'اتضاف', set: 'اتحدد', reset: 'اترجّع للأصل',
+  priced: 'اتسعّر', paused: 'اتوقف', quoted: 'اتسعّر', done: 'خلص', moderated: 'اتراجع', handed_over: 'اتسلّم', stopped: 'اتوقف', waived: 'اتعفى منه', recorded: 'اتسجّل',
+  status: 'اتغيّرت حالته', settings: 'اتعدّلت إعداداته', ticket: 'اتسحب له رقم', deposit: 'اتحجز له عربون', payment: 'اتدفع', items: 'اتعدّلت أصنافه',
+  codes: 'اتعدّلت أكواده', tier: 'اتغيّر مستواه', billing_run: 'اتشغّلت المحاسبة', run: 'اتشغّل', invite: 'اتبعتت له دعوة', invite_all: 'اتبعتت الدعوة للكل', password: 'اتغيّرت كلمة المرور', password_reset: 'اتعاد تعيين كلمة المرور', password_set: 'اتعيّنت كلمة المرور', public: 'اتغيّر العنوان العام',
+  url: '', logo_removed: 'اتشال اللوجو', logo_set: 'اتغيّر اللوجو', snapshot: 'اتحفظت صورة منه', drawer_opened: 'اتفتح الدرج', eta: 'اتعدّل ميعاد الوصول', hand: 'يدويًا', welcome: '',
+  handover: 'اتسلّم', retiered: 'اتغيّر مستواه', entered: 'دخل', expired: 'خلصت مدته', skipped: 'اتخطّى', posted: 'اتسجّل', challenge: 'اتطلب تفعيل من غير نت', linked: 'اتربط', override: 'اتجاوز', trainer_rates: 'اتعدّلت أسعاره',
+};
+/** The thing inside a module the event is about: «الحضانة · الطفل — اتعمل». */
+const SUBJ: Record<string, string> = {
+  child: 'الطفل', medication: 'الدواء', pickup: 'الاستلام', person: 'الشخص', pass: 'البطاقة', bill: 'الفاتورة', charge: 'الرسوم', incident: 'الواقعة', entry: 'القيد',
+  job: 'الشغلانة', pet: 'الحيوان', part: 'القطعة', list: 'القايمة', card: 'الكارت', plan: 'الباقة', trainer: 'المدرب', visit: 'الزيارة', sub: 'الاشتراك', rep: 'المندوب',
+  item: 'البند', orders: 'الطلبات', payments: 'الدفع', profile: 'ملف المقاسات', proof: 'البروفة', approval: 'الموافقة', wages: 'الأجور', account: 'الحساب', order: 'الطلب', cash: 'الكاش', referral: 'الإحالة', staff: 'الفريق', rates: 'الأسعار',
+};
+/** Words that already say the whole thing: when one is there, «اتعدّل» is not said again. */
+const WHOLE = new Set(['status', 'settings', 'ticket', 'deposit', 'tier', 'codes', 'invite', 'password', 'snapshot', 'eta', 'items', 'public', 'payment', 'run', 'hand', 'handover', 'retiered', 'entered', 'expired', 'skipped', 'posted', 'challenge', 'linked', 'override']);
+const PLAIN = new Set(['created', 'create', 'updated', 'changed', 'saved', 'set']);
+function humanize(a: string): string {
+  const [mod, ...rest] = a.split('.');
+  const noun = NOUN[mod];
+  if (!noun) return a;
+  const words = rest.join('_').split(/[._]/).filter(Boolean);
+  const subj = words.find((w) => SUBJ[w] && w !== mod);
+  const hasWhole = words.some((w) => WHOLE.has(w) && VERB[w]);
+  const verbs: string[] = [];
+  for (let i = 0; i < words.length; i++) {
+    const two = words[i] + '_' + (words[i + 1] || '');
+    if (VERB[two]) { verbs.push(t(VERB[two])); i++; continue; }
+    const w = words[i]; const v = VERB[w];
+    if (!v || SUBJ[w] && !WHOLE.has(w) && !VERB[w]) continue;
+    if (hasWhole && PLAIN.has(w)) continue;
+    if (!verbs.includes(t(v))) verbs.push(t(v));
+  }
+  const head = subj ? `${t(noun)} · ${t(SUBJ[subj])}` : t(noun);
+  return verbs.length ? `${head} — ${verbs.join(' ')}` : head;
+}
+export function actionLabel(a: string) { return ACTIONS[a] ? t(ACTIONS[a]) : humanize(a); }
 export const ACTION_OPTIONS = Object.entries(ACTIONS).map(([value, label]) => ({ value, label: t(label) }));
 
 const REASONS: Record<string, string> = {
