@@ -46,7 +46,7 @@
         <nav v-if="crumb" class="crumbs" :aria-label="$t('مسار الصفحة')"><span>{{ crumb.group }}</span><UiIcon name="chevron" :size="12" class="crumb-sep" /><router-link :to="crumb.to">{{ crumb.label }}</router-link></nav>
         <slot />
       </main>
-      <footer class="foot caption t-3"><span class="brand-line"><BrandMark :size="18" /><span class="ltr">{{ brand.name }}</span></span><span class="num ltr">v{{ me?.version }}</span></footer>
+      <footer class="foot caption t-3"><span class="brand-line"><BrandMark :size="18" /><span class="ltr">{{ brand.name }}</span></span><a v-if="me?.edition === 'desktop' && me?.user?.is_owner" class="foot-link" href="/api/v1/support/report" download>{{ $t('ابعت تقرير للدعم') }}</a><span class="num ltr">v{{ me?.version }}</span></footer>
     </div>
     <UiCommand :open="cmdOpen" :commands="commands" @close="cmdOpen = false" />
   </div>
@@ -353,7 +353,10 @@ onUnmounted(() => document.removeEventListener('keydown', onKey));
 .top-search kbd{margin-inline-start:auto}
 .top-chip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 12px;border-radius:var(--r-pill);background:var(--tile-2);color:var(--ink-2);font-size:var(--fs-caption);max-width:260px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .content{flex:1;width:100%;max-width:var(--content-max);margin:0 auto;padding:24px var(--gutter) 40px}
-.foot{display:flex;justify-content:space-between;gap:12px;padding:14px var(--gutter);border-top:1px solid var(--line)}
+.foot{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px var(--gutter);border-top:1px solid var(--line)}
+.foot-link{display:inline-flex;align-items:center;min-height:24px;color:var(--ink-2);text-decoration:underline;text-underline-offset:3px}
+.foot-link:hover{color:var(--ink)}
+@media (pointer:coarse){.foot-link{min-height:44px}}
 .menu-btn{display:none}
 .lang-btn{font-weight:700;font-size:13px;font-family:var(--font)}
 .side-scrim{display:none}

@@ -6786,4 +6786,5 @@ export const en: Record<string, string> = {
 "تحصيل من عميل": "Payment collected from a customer",
 "تسوية حساب عميل": "Customer balance adjusted",
 "تصدير العملاء": "Customers exported",
+"ابعت تقرير للدعم": "Send a report to support",
 };

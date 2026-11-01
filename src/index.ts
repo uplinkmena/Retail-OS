@@ -51,6 +51,7 @@ import { templateByCode } from './catalog/templates';
 import { mediaServeRoutes } from './modules/media/routes';
 import { platformRoutes } from './modules/platform/routes';
 import { setupRoutes } from './modules/platform/setup-routes';
+import { supportReportRoutes } from './modules/platform/support-report';
 import { bootstrapPlatform, syncOwnerRoles } from './modules/platform/service';
 import { loadPublicUrl } from './platform/public-url';
 import { backupHealth, backupTick } from './platform/backup';
@@ -184,6 +185,7 @@ async function main() {
         await assertWritable(tid(req));
       });
       await store.register(meRoutes);
+      await store.register(supportReportRoutes);
       await store.register(overviewRoutes);
       await store.register(settingsRoutes);
       await store.register(featureRoutes);
