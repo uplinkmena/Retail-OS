@@ -18,7 +18,7 @@ print(len(missing)); [print(k) for k in missing]
 # An English line that carries an unescaped quote is a syntax error vite only finds at build time, and by
 # then it is a failed deploy rather than a typo. Four quotes per line: key open/close, value open/close.
 bad=[(i,l[:100]) for i,l in enumerate(en.split('\n'),1)
-     if l.startswith('"') and len([m.start() for m in re.finditer(r'(?<!\\\\)"', l)])!=4]
+     if l.startswith('"') and len([m.start() for m in re.finditer(r'(?<!\\)"', l)])!=4]
 if bad:
     print(f'\n{len(bad)} malformed line(s) in en.ts — these break the build:')
     for i,l in bad: print(f'  {i}: {l}')
