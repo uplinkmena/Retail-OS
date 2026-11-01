@@ -1,12 +1,13 @@
 import { t as tr } from './i18n';
+import { zodText } from './lib/zodText';
 export class HttpError extends Error {
   constructor(public status: number, public code: string, message: string, public messageAr?: string, public body?: any) { super(message); }
 }
-type Handlers = { unauthorized?: (url: string) => void; passwordChange?: () => void };
+type Handlers = { unauthorized?: (url: string) => void; passwordChange?: () => void; adminLocked?: () => Promise<boolean> };
 const handlers: Handlers = {};
 export function setAuthHandlers(h: Handlers) { Object.assign(handlers, h); }
 
-async function call<T = any>(method: string, url: string, body?: any, raw?: { data: Blob; type: string; name?: string }): Promise<T> {
+async function call<T = any>(method: string, url: string, body?: any, raw?: { data: Blob; type: string; name?: string }, retried = false): Promise<T> {
   let r: Response;
   try {
     const headers: Record<string, string> = {};
@@ -22,6 +23,8 @@ async function call<T = any>(method: string, url: string, body?: any, raw?: { da
   if (!r.ok) {
     if (r.status === 401 && !url.endsWith('/login')) handlers.unauthorized?.(url);
     if (r.status === 403 && data?.error === 'password_change_required') handlers.passwordChange?.();
+    // «قفل الإدارة»: the owner's password opens the section, and the same change is sent once more
+    if (r.status === 403 && data?.error === 'admin_locked' && !retried && handlers.adminLocked && (await handlers.adminLocked())) return call<T>(method, url, body, raw, true);
     throw new HttpError(r.status, data?.error || 'error', data?.message || r.statusText, data?.message_ar, data);
   }
   return data as T;
@@ -34,7 +37,11 @@ export const api = {
   del: <T = any>(url: string) => call<T>('DELETE', url),
   upload: <T = any>(url: string, file: Blob, name?: string) => call<T>('POST', url, undefined, { data: file, type: file.type || 'application/octet-stream', name }),
 };
-export function errText(e: any) { return e?.messageAr || e?.message || tr('حدث خطأ غير متوقع'); }
+/** A refused form names its boxes (the server sends what was wrong); anything else speaks with the server's own words. */
+export function errText(e: any) {
+  if (e?.code === 'validation_error') { const z = zodText(e?.body?.details, tr); if (z) return z; }
+  return e?.messageAr || e?.message || tr('حدث خطأ غير متوقع');
+}
 export function qs(params: Record<string, any>) {
   const p = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== '') p.set(k, String(v));

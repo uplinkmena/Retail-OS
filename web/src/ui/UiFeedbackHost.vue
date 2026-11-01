@@ -16,7 +16,7 @@
       <UiButton variant="ghost" @click="settleConfirm(false)">{{ confirmState.opts.cancelLabel || $t('إلغاء') }}</UiButton>
     </template>
   </UiModal>
-  <Transition name="ui-fade"><div v-if="!net.online" class="ui-netbar" role="alert"><UiIcon name="alert" :size="16" /> {{ $t('لا يوجد اتصال بالإنترنت. سنعيد المحاولة تلقائياً عند عودة الاتصال.') }}</div></Transition>
+  <Transition name="ui-fade"><div v-if="!net.online" class="ui-netbar" role="alert"><UiIcon name="alert" :size="16" /> {{ $t('النظام مش بيرد دلوقتي. هنحاول تاني لوحدنا.') }}</div></Transition>
 </template>
 <script setup lang="ts">
 import { ref, watch } from 'vue';

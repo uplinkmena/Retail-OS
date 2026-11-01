@@ -25,8 +25,21 @@ export function confirm(opts: ConfirmOpts): Promise<boolean> {
 export function settleConfirm(v: boolean) { confirmState.open = false; confirmState.resolve?.(v); confirmState.resolve = null; }
 
 /* ---- network ---- */
-export const net = reactive({ online: typeof navigator === 'undefined' ? true : navigator.onLine, serverDown: false });
+/**
+ * «offline» from the browser only means this PC lost its network. The system may still be right here — on the Windows program it runs
+ * on this very PC, and on a shop's LAN it is one cable away — so the bar shows only when the system itself stops answering, and goes
+ * away by itself the moment it answers again.
+ */
+export const net = reactive({ online: true, serverDown: false });
+async function answers(): Promise<boolean> {
+  try { return (await fetch('/health', { cache: 'no-store', signal: AbortSignal.timeout(4000) })).ok; } catch { return false; }
+}
+let recheck: ReturnType<typeof setInterval> | null = null;
+async function checkServer() {
+  net.online = await answers();
+  if (!net.online && !recheck) recheck = setInterval(async () => { if (await answers()) { net.online = true; clearInterval(recheck!); recheck = null; } }, 5000);
+}
 if (typeof window !== 'undefined') {
-  window.addEventListener('online', () => (net.online = true));
-  window.addEventListener('offline', () => (net.online = false));
+  window.addEventListener('online', checkServer);
+  window.addEventListener('offline', checkServer);
 }

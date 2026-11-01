@@ -268,6 +268,15 @@
         <div class="row" v-if="can('settings.manage')"><UiButton type="submit" variant="primary" :loading="busy">{{ $t('حفظ') }}</UiButton></div>
       </form>
     </section>
+
+    <!-- security: «قفل الإدارة» -->
+    <section v-else-if="tab === 'security'" class="panel settle">
+      <div class="panel-head"><h2>{{ $t('قفل الإدارة') }}</h2></div>
+      <div class="panel-body stack">
+        <UiSwitch :model-value="lockOn" :disabled="!can('settings.manage') || lockBusy" :label="$t('اطلب كلمة سر المالك قبل فتح الإدارة')" :hint="$t('الموظفين والأدوار والفروع وخصائص النظام والإعدادات والطابعة وسجل التدقيق. بتفضل مفتوحة ربع ساعة وانت شغال فيها.')" @update:model-value="saveLock" />
+        <div v-if="lockOn" class="row"><UiButton icon="lock" @click="lockNow">{{ $t('اقفل الإدارة دلوقتي') }}</UiButton></div>
+      </div>
+    </section>
   </div>
 </template>
 <script setup lang="ts">
@@ -277,12 +286,22 @@ import PageHeader from '../../shell/PageHeader.vue';
 import { UiTabs, UiField, UiInput, UiSelect, UiTextarea, UiSwitch, UiButton, UiIcon, UiSkeleton, UiError, UiEmpty, UiModal, currencyLabel, fmtDate, toast, confirm } from '../../ui';
 import { api, errText } from '../../api';
 import { can, hasModule, loadMe, me } from '../session';
+import { lockAdminNow } from '../adminLock';
 import ChipsInput from '../components/ChipsInput.vue';
 import { applyTheme, LOOK_DEFAULTS, theme } from '../../theme';
 import { t, L, locale } from '../../i18n';
 
 const route = useRoute(); const router = useRouter();
-const tabs = computed(() => [{ key: 'branding', label: t('الشكل والهوية') }, { key: 'profile', label: t('بيانات {place}') }, { key: 'localization', label: t('العملة واللغة') }, { key: 'tax', label: t('الضريبة') }, { key: 'catalog', label: t('الكتالوج والباركود') }, ...(hasModule('inventory') ? [{ key: 'inventory', label: t('المخزون') }] : []), ...(hasModule('pos') ? [{ key: 'pos', label: t('الكاشير') }] : []), ...(hasModule('appointments') ? [{ key: 'services', label: t('الخدمات والمواعيد') }] : [])]);
+const tabs = computed(() => [{ key: 'branding', label: t('الشكل والهوية') }, { key: 'profile', label: t('بيانات {place}') }, { key: 'localization', label: t('العملة واللغة') }, { key: 'tax', label: t('الضريبة') }, { key: 'catalog', label: t('الكتالوج والباركود') }, ...(hasModule('inventory') ? [{ key: 'inventory', label: t('المخزون') }] : []), ...(hasModule('pos') ? [{ key: 'pos', label: t('الكاشير') }] : []), ...(hasModule('appointments') ? [{ key: 'services', label: t('الخدمات والمواعيد') }] : []), { key: 'security', label: t('الأمان') }]);
+/** «قفل الإدارة»: the effective state comes from /me (on by default in the Windows program); turning it off is itself a locked change. */
+const lockOn = computed(() => !!me.value?.admin_lock?.on);
+const lockBusy = ref(false);
+async function saveLock(v: boolean) {
+  lockBusy.value = true;
+  try { await api.put('/api/v1/settings/security', { admin_lock: v }); await loadMe(); toast.success(v ? t('قفل الإدارة اشتغل') : t('قفل الإدارة اتلغى')); }
+  catch (e) { toast.error(errText(e)); } finally { lockBusy.value = false; }
+}
+async function lockNow() { await lockAdminNow(); toast.info(t('الإدارة اتقفلت')); router.push('/'); }
 const tab = ref((route.params.section as string) || 'branding');
 watch(tab, (v) => router.replace(`/settings/${v}`));
 const s = ref<any>(null); const loading = ref(true); const error = ref<any>(null); const busy = ref(false); const uploading = ref(false);

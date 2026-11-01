@@ -74,8 +74,11 @@ export const till = reactive({
   /** Whether this register is allowed to sell on its own at all. */
   enabled: false,
   register_id: '' as string,
-  /** The browser's own answer, which is only ever a hint: a laptop on wifi with no route is "online". */
-  online: typeof navigator === 'undefined' ? true : navigator.onLine,
+  /**
+   * Whether the server answered the last time the browser said the network changed. Not the browser's own «online»: on the Windows
+   * program the server is on this PC, so the internet going down must not put the till into its offline mode.
+   */
+  online: true,
   /** What the server last actually answered. This is the one the screen trusts. */
   reachable: true,
   items: 0,
@@ -243,13 +246,14 @@ export async function probe(): Promise<boolean> {
 }
 
 export function watchConnection(registerId: () => string): () => void {
-  const up = () => { till.online = true; probe().then((ok) => { if (ok && till.queued) sync(registerId()); }); };
-  const down = () => { till.online = false; till.reachable = false; };
+  const up = () => { probe().then((ok) => { till.online = ok; if (ok && till.queued) sync(registerId()); }); };
+  // the PC lost its network — but only a server that stops answering takes the till offline (the Windows program's server is right here)
+  const down = () => { probe().then((ok) => { till.online = ok; }); };
   window.addEventListener('online', up);
   window.addEventListener('offline', down);
   timer = setInterval(async () => {
-    if (!till.online) return;
     const ok = await probe();
+    till.online = ok;
     if (ok && till.queued && !till.syncing) await sync(registerId());
   }, 20000);
   return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down); clearInterval(timer); };

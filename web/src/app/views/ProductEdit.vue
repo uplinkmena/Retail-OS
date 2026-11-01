@@ -316,7 +316,11 @@ function payload() {
 async function save() {
   formErr.value = '';
   if (!form.name.trim()) { formErr.value = t('اكتب اسم الصنف'); return; }
-  if (form.variants.some((v: any) => v.price === '' || isNaN(Number(v.price)))) { formErr.value = t('اكتب سعر لكل نسخة'); return; }
+  if (form.variants.some((v: any) => v.price === '')) { formErr.value = t('اكتب سعر لكل نسخة'); return; }
+  if (form.variants.some((v: any) => isNaN(Number(v.price)))) { formErr.value = t('السعر لازم يكون رقم، زي 50 أو 12.5'); return; }
+  // the server refuses a barcode under three characters; say which one, rather than «بيانات الطلب غير صحيحة»
+  const shortCode = form.variants.flatMap((v: any) => v.barcodes || []).find((c: any) => String(c).trim().length < 3);
+  if (shortCode !== undefined) { formErr.value = t('الباركود «{0}» قصير، لازم 3 حروف أو أرقام على الأقل', [shortCode]); return; }
   saving.value = true;
   try {
     if (isNew.value) {

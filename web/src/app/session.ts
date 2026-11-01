@@ -2,12 +2,14 @@ import { ref, computed } from 'vue';
 import { api } from '../api';
 import { applyTheme } from '../theme';
 import { setWords } from '../i18n';
+import { setAdminLock } from './adminLock';
 
 /** Current staff member + store (loaded once per page load, refreshed after changes that affect it). */
 export const me = ref<any>(null);
 export async function loadMe() {
   try {
     me.value = await api.get('/api/v1/me');
+    setAdminLock(me.value.admin_lock);
     setWords(me.value.tenant.words);
     const b = me.value.tenant.branding || {};
     const pref = me.value.user.preferences?.mode;

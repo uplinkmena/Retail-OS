@@ -78,6 +78,13 @@ export async function settingsRoutes(app: FastifyInstance) {
     return view(await load(tenant(req).id));
   });
 
+  /** «قفل الإدارة» on or off. Turning it off is a change in this section, so it too needs the owner's password while it is on. */
+  app.put('/settings/security', { preHandler: need('settings.manage') }, async (req) => {
+    const b = z.object({ admin_lock: z.boolean() }).parse(req.body);
+    await patchStore(req, 'store.security_updated', (cur) => ({ sql: 'settings=$2', params: [JSON.stringify({ ...cur.settings, security: { ...(cur.settings?.security || {}), ...b } })] }), (x) => x.settings?.security ?? null);
+    return view(await load(tenant(req).id));
+  });
+
   app.post('/settings/branding/logo', { preHandler: need('settings.manage'), bodyLimit: MAX_IMAGE_BYTES }, async (req) => {
     const mime = String(req.headers['content-type'] || '').split(';')[0].trim();
     if (!Buffer.isBuffer(req.body)) throw errors.badMedia();

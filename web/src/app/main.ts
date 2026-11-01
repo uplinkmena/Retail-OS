@@ -6,6 +6,7 @@ import App from './App.vue';
 import { api, setAuthHandlers } from '../api';
 import { bootTheme } from '../theme';
 import { me, loadMe } from './session';
+import { adminOpen, askAdminPassword, isAdminPath, touchAdmin } from './adminLock';
 import { platformMe, loadPlatformMe } from '../platform/session';
 import { loadShop, loadShopper, shopper } from '../shop/store';
 import { loadBrand } from '../brand';
@@ -252,7 +253,7 @@ const routes = [
 const router = createRouter({ history: createWebHistory('/'), routes, scrollBehavior: () => ({ top: 0 }) });
 
 let setupNeeded: boolean | null = null;
-router.beforeEach(async (to) => {
+router.beforeEach(async (to, from) => {
   if (to.meta.shop) {
     try { await loadShop(String(to.params.slug)); } catch { return { path: '/', query: { unknown_store: String(to.params.slug) } }; }
     if (shopper.value === null) await loadShopper();
@@ -272,6 +273,11 @@ router.beforeEach(async (to) => {
   if (!me.value) await loadMe();
   if (!me.value) return { path: '/login', query: to.fullPath !== '/' ? { next: to.fullPath } : {} };
   if (me.value.user.must_change_password && !to.meta.allowPending) return { path: '/account', query: { force: '1' } };
+  // «قفل الإدارة»: the section where the shop is set up opens with the owner's password (adminLock.ts); a page inside it keeps it open
+  if (isAdminPath(to.path) && me.value.admin_lock?.on) {
+    if (adminOpen()) touchAdmin();
+    else if (!(await askAdminPassword())) return from.matched.length ? false : '/';
+  }
   return true;
 });
 setAuthHandlers({
@@ -288,6 +294,8 @@ setAuthHandlers({
     else { me.value = null; if (!location.pathname.startsWith('/login')) router.push({ path: '/login', query: { expired: '1' } }); }
   },
   passwordChange: () => router.push({ path: '/account', query: { force: '1' } }),
+  // a change in the administration section after its quarter of an hour ran out: ask, and the change goes through on the same click
+  adminLocked: () => askAdminPassword(true),
 });
 
 /**

@@ -13,6 +13,7 @@ import { actorOf, passwordSchema } from '../../platform/http';
 import { issueStaffSession, staff, tenant } from '../../platform/auth';
 import { mediaUrl } from '../../platform/media';
 import { templateByCode } from '../../catalog/templates';
+import { adminLockState, clearAdminCookie } from './admin-lock';
 
 const MAX_FAILS = 5;
 const LOCK_MINUTES = 15;
@@ -49,6 +50,7 @@ export async function authPublicRoutes(app: FastifyInstance) {
 
   app.post('/logout', async (_req, reply) => {
     reply.clearCookie(config.staffCookie, { path: '/' });
+    clearAdminCookie(reply);
     return { ok: true };
   });
 }
@@ -67,6 +69,7 @@ export async function meRoutes(app: FastifyInstance) {
     return {
       version: VERSION,
       edition: config.edition,
+      admin_lock: adminLockState(app, req),
       user: { id: s.id, username: s.username, name: s.name, is_owner: s.isOwner, all_branches: s.allBranches, branch_ids: s.branchIds, roles: s.roles, must_change_password: s.mustChangePassword, preferences: s.preferences },
       permissions: Array.from(s.permissions).sort(),
       tenant: { id: t.id, code: t.code, slug: t.slug, name: t.name, template: t.template, template_name: tpl?.ar ?? t.template, words: wordsFor(t.template), currency: t.currency, timezone: t.timezone, locale: t.locale, branding: { ...t.branding, logo_url: mediaUrl(t.branding?.logo_media_id, 'md') } },

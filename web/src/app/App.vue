@@ -5,6 +5,7 @@
   <TrialEnded v-else-if="me?.trial?.locked" />
   <AppShell v-else><router-view v-slot="{ Component }"><Transition name="page" mode="out-in"><component :is="Component" :key="route.path" /></Transition></router-view></AppShell>
   <UiFeedbackHost />
+  <AdminLockModal />
 </template>
 <script setup lang="ts">
 import { useRoute } from 'vue-router';
@@ -14,5 +15,6 @@ import { me } from './session';
 import PlatformShell from '../shell/PlatformShell.vue';
 import ShopShell from '../shop/ShopShell.vue';
 import { UiFeedbackHost } from '../ui';
+import AdminLockModal from './components/AdminLockModal.vue';
 const route = useRoute();
 </script>

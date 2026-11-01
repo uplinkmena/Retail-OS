@@ -52,6 +52,7 @@ import { mediaServeRoutes } from './modules/media/routes';
 import { platformRoutes } from './modules/platform/routes';
 import { setupRoutes } from './modules/platform/setup-routes';
 import { supportReportRoutes } from './modules/platform/support-report';
+import { adminGuard, adminLockRoutes } from './modules/auth/admin-lock';
 import { bootstrapPlatform, syncOwnerRoles } from './modules/platform/service';
 import { loadPublicUrl } from './platform/public-url';
 import { backupHealth, backupTick } from './platform/backup';
@@ -187,12 +188,20 @@ async function main() {
       await store.register(meRoutes);
       await store.register(supportReportRoutes);
       await store.register(overviewRoutes);
-      await store.register(settingsRoutes);
-      await store.register(featureRoutes);
-      await store.register(branchRoutes);
-      await store.register(userRoutes);
-      await store.register(roleRoutes);
-      await store.register(auditRoutes);
+      // «قفل الإدارة»: changing how the shop is set up needs the owner's password as well as a session (admin-lock.ts)
+      await store.register(adminLockRoutes);
+      await store.register(async (admin) => {
+        admin.addHook('preHandler', adminGuard(app));
+        await admin.register(settingsRoutes);
+        await admin.register(featureRoutes);
+        await admin.register(branchRoutes);
+        await admin.register(userRoutes);
+        await admin.register(roleRoutes);
+      });
+      await store.register(async (admin) => {
+        admin.addHook('preHandler', adminGuard(app, { reads: true }));
+        await admin.register(auditRoutes);
+      });
       await store.register(catalogSetupRoutes);
       await store.register(productRoutes);
       await store.register(inventoryRoutes);
