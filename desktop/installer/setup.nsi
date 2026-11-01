@@ -27,10 +27,16 @@ VIAddVersionKey "LegalCopyright" "UPLINKO"
 !define MUI_ICON "${STAGE}/payload/setup/uplinko.ico"
 !define MUI_UNICON "${STAGE}/payload/setup/uplinko.ico"
 !define MUI_ABORTWARNING
-!define MUI_FINISHPAGE_RUN "$SYSDIR\wscript.exe"
-!define MUI_FINISHPAGE_RUN_PARAMETERS '$\"$INSTDIR\launcher\open.vbs$\"'
+; the program's own window (desktop/shell) when this build carries it; otherwise Edge in app mode through the old launcher
+!ifdef HAVE_SHELL
+  !define MUI_FINISHPAGE_RUN "$INSTDIR\launcher\UPLINKO.exe"
+!else
+  !define MUI_FINISHPAGE_RUN "$SYSDIR\wscript.exe"
+  !define MUI_FINISHPAGE_RUN_PARAMETERS '$\"$INSTDIR\launcher\open.vbs$\"'
+!endif
 !define MUI_FINISHPAGE_RUN_TEXT "افتح UPLINKO Retail OS"
 !insertmacro MUI_PAGE_WELCOME
+!insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
@@ -50,6 +56,7 @@ Function .onInit
 FunctionEnd
 
 Section "UPLINKO Retail OS"
+  SectionIn RO
   SetShellVarContext all
   SetRegView 64
   ; an update: stop the running services before their files are replaced
@@ -70,8 +77,13 @@ Section "UPLINKO Retail OS"
   ${EndIf}
   WriteUninstaller "$INSTDIR\uninstall.exe"
   CreateDirectory "$SMPROGRAMS\UPLINKO"
+!ifdef HAVE_SHELL
+  CreateShortcut "$SMPROGRAMS\UPLINKO\UPLINKO Retail OS.lnk" "$INSTDIR\launcher\UPLINKO.exe" "" "$INSTDIR\setup\uplinko.ico"
+  CreateShortcut "$DESKTOP\UPLINKO Retail OS.lnk" "$INSTDIR\launcher\UPLINKO.exe" "" "$INSTDIR\setup\uplinko.ico"
+!else
   CreateShortcut "$SMPROGRAMS\UPLINKO\UPLINKO Retail OS.lnk" "$SYSDIR\wscript.exe" '"$INSTDIR\launcher\open.vbs"' "$INSTDIR\setup\uplinko.ico"
   CreateShortcut "$DESKTOP\UPLINKO Retail OS.lnk" "$SYSDIR\wscript.exe" '"$INSTDIR\launcher\open.vbs"' "$INSTDIR\setup\uplinko.ico"
+!endif
   WriteRegStr HKLM "${UNINST_KEY}" "DisplayName" "UPLINKO Retail OS"
   WriteRegStr HKLM "${UNINST_KEY}" "DisplayVersion" "${VERSION}"
   WriteRegStr HKLM "${UNINST_KEY}" "Publisher" "UPLINKO"
@@ -82,11 +94,22 @@ Section "UPLINKO Retail OS"
   WriteRegDWORD HKLM "${UNINST_KEY}" "NoRepair" 1
 SectionEnd
 
+; a shop's PC is switched on in the morning: the program is in front of the cashier by itself. Unticked on the components page = not created.
+Section "افتح البرنامج مع تشغيل الويندوز" SecAuto
+  SetShellVarContext all
+!ifdef HAVE_SHELL
+  CreateShortcut "$SMSTARTUP\UPLINKO Retail OS.lnk" "$INSTDIR\launcher\UPLINKO.exe" "" "$INSTDIR\setup\uplinko.ico"
+!else
+  CreateShortcut "$SMSTARTUP\UPLINKO Retail OS.lnk" "$SYSDIR\wscript.exe" '"$INSTDIR\launcher\open.vbs"' "$INSTDIR\setup\uplinko.ico"
+!endif
+SectionEnd
+
 Section "Uninstall"
   SetShellVarContext all
   SetRegView 64
   nsExec::ExecToLog '${PS} "$INSTDIR\setup\uninstall.ps1" -InstallDir "$INSTDIR"'
   Delete "$DESKTOP\UPLINKO Retail OS.lnk"
+  Delete "$SMSTARTUP\UPLINKO Retail OS.lnk"
   RMDir /r "$SMPROGRAMS\UPLINKO"
   RMDir /r "$INSTDIR"
   DeleteRegKey HKLM "${UNINST_KEY}"

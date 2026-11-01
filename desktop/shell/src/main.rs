@@ -1,0 +1,158 @@
+// UPLINKO Retail OS — the program's own window.
+//
+// The shop's system is a server that already runs on this PC (http://127.0.0.1:7420). This is the frame it is shown in: a window with
+// its own name and icon instead of a browser's tabs, address bar and menus. It does four things and nothing else:
+//   · waits for the local server (PostgreSQL and the app start with Windows) and shows it the moment it answers,
+//   · opens a link that leaves the program in the PC's own browser, never inside the window,
+//   · lets a second click on the shortcut bring the window forward instead of opening another one,
+//   · when this PC has no WebView2 (Microsoft's web engine) opens Edge in app mode instead, so no PC is left unable to open the system.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
+use std::time::{Duration, Instant};
+use tauri::webview::NewWindowResponse;
+use tauri::{Manager, Url, WebviewUrl, WebviewWindowBuilder};
+
+const PORT: u16 = 7420;
+const HOME: &str = "http://127.0.0.1:7420/";
+
+/// Does the local server answer its health check with 200?
+fn server_ready() -> bool {
+    let addr: SocketAddr = ([127, 0, 0, 1], PORT).into();
+    let Ok(mut s) = TcpStream::connect_timeout(&addr, Duration::from_millis(800)) else { return false };
+    let _ = s.set_read_timeout(Some(Duration::from_millis(2000)));
+    let _ = s.set_write_timeout(Some(Duration::from_millis(2000)));
+    if s.write_all(b"GET /health HTTP/1.0\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n").is_err() {
+        return false;
+    }
+    let mut head = [0u8; 12];
+    s.read_exact(&mut head).is_ok() && (&head == b"HTTP/1.1 200" || &head == b"HTTP/1.0 200")
+}
+
+/// Does this address belong to the program (so it stays in the window), or does it lead out of it?
+fn is_ours(url: &Url) -> bool {
+    match url.scheme() {
+        "about" | "blob" | "data" | "tauri" => true,
+        "http" | "https" => match url.host_str() {
+            Some("tauri.localhost") => true,
+            Some("127.0.0.1") | Some("localhost") => url.port_or_known_default() == Some(PORT),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
+/// Hand an address to Windows, which opens it in the PC's own browser (or its mail or phone program).
+fn open_outside(url: &str) {
+    if !["http://", "https://", "mailto:", "tel:"].iter().any(|p| url.starts_with(p)) {
+        return;
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let _ = std::process::Command::new("rundll32")
+            .args(["url.dll,FileProtocolHandler", url])
+            .creation_flags(0x0800_0000) // no console window
+            .spawn();
+    }
+}
+
+/// Is Microsoft's WebView2 runtime installed? It is on Windows 11 and on a Windows 10 that has been updated, but not on every PC.
+#[cfg(windows)]
+fn webview2_present() -> bool {
+    use std::os::windows::process::CommandExt;
+    const GUID: &str = "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}";
+    [
+        format!(r"HKLM\SOFTWARE\WOW6432Node\Microsoft\EdgeUpdate\Clients\{GUID}"),
+        format!(r"HKLM\SOFTWARE\Microsoft\EdgeUpdate\Clients\{GUID}"),
+        format!(r"HKCU\Software\Microsoft\EdgeUpdate\Clients\{GUID}"),
+    ]
+    .iter()
+    .any(|key| {
+        std::process::Command::new("reg")
+            .args(["query", key.as_str(), "/v", "pv"])
+            .creation_flags(0x0800_0000)
+            .output()
+            .map(|o| o.status.success() && !String::from_utf8_lossy(&o.stdout).contains("0.0.0.0"))
+            .unwrap_or(false)
+    })
+}
+
+/// The way the system opened before this window existed: Edge in app mode (no tabs, no address bar). Every Windows 10/11 has Edge.
+#[cfg(windows)]
+fn open_in_edge() {
+    let started = Instant::now();
+    while !server_ready() && started.elapsed() < Duration::from_secs(180) {
+        std::thread::sleep(Duration::from_millis(700));
+    }
+    let profile = std::env::var("LOCALAPPDATA").map(|p| format!(r"{p}\UPLINKO\RetailOS\window")).unwrap_or_default();
+    for exe in [r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"] {
+        if std::path::Path::new(exe).exists() {
+            let mut cmd = std::process::Command::new(exe);
+            cmd.arg(format!("--app={HOME}")).arg("--no-first-run").arg("--window-size=1366,800");
+            if !profile.is_empty() {
+                cmd.arg(format!("--user-data-dir={profile}"));
+            }
+            if cmd.spawn().is_ok() {
+                return;
+            }
+        }
+    }
+    open_outside(HOME);
+}
+
+fn main() {
+    #[cfg(windows)]
+    if !webview2_present() {
+        open_in_edge();
+        return;
+    }
+
+    tauri::Builder::default()
+        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+            if let Some(w) = app.get_webview_window("main") {
+                let _ = w.unminimize();
+                let _ = w.show();
+                let _ = w.set_focus();
+            }
+        }))
+        .setup(|app| {
+            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+                .title("UPLINKO Retail OS")
+                .inner_size(1366.0, 820.0)
+                .min_inner_size(1000.0, 620.0)
+                .maximized(true)
+                // the system uses HTML drag and drop (images, CSV files); the window must not swallow the drop for itself
+                .disable_drag_drop_handler()
+                .on_navigation(|url| {
+                    if is_ours(url) {
+                        true
+                    } else {
+                        open_outside(url.as_str());
+                        false
+                    }
+                })
+                // receipts, bills, labels and the customer display open as windows of their own: those stay in the program
+                .on_new_window(|url, _features| {
+                    if is_ours(&url) {
+                        NewWindowResponse::Allow
+                    } else {
+                        open_outside(url.as_str());
+                        NewWindowResponse::Deny
+                    }
+                })
+                .build()?;
+
+            // the splash shows while the server wakes up; the moment it answers, the window moves on to it by itself
+            std::thread::spawn(move || {
+                while !server_ready() {
+                    std::thread::sleep(Duration::from_millis(700));
+                }
+                let _ = window.eval(format!("window.location.replace('{HOME}')"));
+            });
+            Ok(())
+        })
+        .run(tauri::generate_context!())
+        .expect("UPLINKO Retail OS could not open its window");
+}

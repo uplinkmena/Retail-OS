@@ -88,9 +88,21 @@ tools sh -euc "
   rsvg-convert -w 256 -h 256 web/public/icons/icon.svg -o desktop/.stage/icon.png
   convert desktop/.stage/icon.png -define icon:auto-resize=256,128,64,48,32,16 desktop/.stage/payload/setup/uplinko.ico"
 
+say "the program's own window"
+# desktop/shell/build.sh makes desktop/.cache/UPLINKO.exe (Tauri + WebView2). Without it the shortcuts open Edge in app mode, as before.
+HAVE_SHELL=""
+if [ -s desktop/.cache/UPLINKO.exe ]; then
+  cp desktop/.cache/UPLINKO.exe desktop/.stage/payload/launcher/UPLINKO.exe
+  HAVE_SHELL="-DHAVE_SHELL=1"
+  echo "   carries the program's own window ($(du -h desktop/.cache/UPLINKO.exe | cut -f1))"
+else
+  echo "   !! desktop/.cache/UPLINKO.exe is missing (run desktop/shell/build.sh): the shortcuts will open Edge in app mode instead"
+fi
+
 say "installer"
 # makensis reads a script as UTF-8 only with a BOM; the Arabic in it needs that
 { printf '\357\273\277'; cat desktop/installer/setup.nsi; } > "$STAGE/setup.nsi"
-tools makensis -V2 -DVERSION="$VERSION" -DSTAGE=/w/desktop/.stage -DOUTFILE="/w/desktop/out/UPLINKO-Retail-OS-Setup-$VERSION.exe" desktop/.stage/setup.nsi
+# shellcheck disable=SC2086
+tools makensis -V2 $HAVE_SHELL -DVERSION="$VERSION" -DSTAGE=/w/desktop/.stage -DOUTFILE="/w/desktop/out/UPLINKO-Retail-OS-Setup-$VERSION.exe" desktop/.stage/setup.nsi
 ls -la "$OUT/UPLINKO-Retail-OS-Setup-$VERSION.exe"
 du -sh "$STAGE/payload"/* | sort -h
