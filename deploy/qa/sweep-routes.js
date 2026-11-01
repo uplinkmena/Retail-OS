@@ -9,7 +9,8 @@ const PW1 = 'Qa-Owner-Pass-1', PW2 = 'Qa-Owner-Pass-2';
 const STORES = [['ROASTERY', 'محمصة الخديو', 'qa-roast'], ['ELECTRONICS', 'موبايلات النور', 'qa-mobiles'], ['SUPERMARKET', 'ماركت الياسمين', 'qa-market']];
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const report = [];
-const say = (s) => { report.push(s); console.log(s); };
+const say = (s) => { report.push(s); console.log(s); try { fs.appendFileSync(`${OUT}/report.txt`, s + '\n'); } catch {} };
+setTimeout(() => { say('TIME UP: stopped after 22 minutes'); process.exit(2); }, 22 * 60000).unref();
 
 async function api(jar, method, path, body) {
   const r = await fetch(BASE + path, { method, headers: { 'Content-Type': 'application/json', Origin: BASE, Cookie: jar.c || '' }, body: body ? JSON.stringify(body) : undefined });
@@ -54,8 +55,9 @@ async function api(jar, method, path, body) {
     say(`\n== ${template} (${slug}): ${links.length} pages`);
     for (const href of links) {
       seen = [];
-      await page.goto(BASE + href, { waitUntil: 'domcontentloaded', timeout: 20000 }).catch(() => undefined);
-      await wait(2200);
+      const clicked = await page.evaluate((h) => { const a = [...document.querySelectorAll('aside a[href], nav a[href]')].find((x) => x.getAttribute('href') === h); if (a) { a.click(); return true; } return false; }, href);
+      if (!clicked) await page.goto(BASE + href, { waitUntil: 'domcontentloaded', timeout: 15000 }).catch(() => undefined);
+      await wait(1900);
       // the owner's-password box, the way a person meets it
       const locked = await page.evaluate(() => [...document.querySelectorAll('.ui-modal, [role=dialog]')].some((m) => m.textContent.includes('الإدارة مقفولة')));
       if (locked) {
@@ -83,5 +85,5 @@ async function api(jar, method, path, body) {
   }
   await browser.close();
   say(`\npages: ${total}, broken: ${broken}`);
-  fs.writeFileSync(`${OUT}/report.txt`, report.join('\n'));
-})().catch((e) => { console.error(e); fs.writeFileSync(`${OUT}/report.txt`, report.join('\n') + '\nFAILED ' + e.message); process.exit(1); });
+  process.exit(0);
+})().catch((e) => { console.error(e); say('FAILED ' + e.message); process.exit(1); });

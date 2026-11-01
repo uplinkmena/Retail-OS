@@ -85,7 +85,7 @@ async function connectionBroke(tenantId: string, code: string, message: string, 
     kind: kind === 'key' ? 'whatsapp_down' : 'whatsapp_setup', severity: 'danger',
     title: kind === 'key' ? 'الواتساب اتقطع' : 'الواتساب محتاج إعداد في UPLINKO WA',
     body: why.slice(0, 500),
-    link: '/whatsapp', permission: 'whatsapp.manage', dedupeKey: `wa_${kind}:${code}:${new Date().toISOString().slice(0, 10)}`,
+    link: '/settings/whatsapp', permission: 'whatsapp.manage', dedupeKey: `wa_${kind}:${code}:${new Date().toISOString().slice(0, 10)}`,
     data: { code },
   })).catch(() => undefined);
   await audit({ tenantId, actor: { type: 'system', label: 'dispatcher' }, action: kind === 'key' ? 'whatsapp.disconnected' : 'whatsapp.not_ready', result: 'failed', reason: `${code}: ${message}`.slice(0, 300) });

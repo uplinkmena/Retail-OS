@@ -165,7 +165,7 @@ const setupAll = computed(() => {
     { key: 'staff', done: s.staff, title: t('المدرّسات على الفصول'), text: t('عشان الحضانة تعرف لو فصل ناقص إيد.'), to: '/nursery-setup?tab=rooms', cta: t('وزّع المدرّسات') },
     { key: 'fees', done: s.fees, title: t('المصروفات'), text: t('المصروفات الشهرية والتسجيل والباص.'), to: '/nursery-setup?tab=fees', cta: t('حدد المصروفات') },
     { key: 'children', done: s.children, title: t('الأطفال'), text: t('سجّل الأطفال وأولياء الأمور وقائمة الاستلام.'), to: '/children?new=1', cta: t('سجّل طفل') },
-    { key: 'whatsapp', done: s.whatsapp, title: t('الواتساب'), text: t('رسايل الوصول والتسليم وتقرير اليوم لأولياء الأمور.'), to: '/whatsapp', cta: t('اربط الواتساب') },
+    { key: 'whatsapp', done: s.whatsapp, title: t('الواتساب'), text: t('رسايل الوصول والتسليم وتقرير اليوم لأولياء الأمور.'), to: '/settings/whatsapp', cta: t('اربط الواتساب') },
   ];
 });
 const setupLeft = computed(() => setupAll.value.filter((s) => !s.done));

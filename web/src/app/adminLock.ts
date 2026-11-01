@@ -8,7 +8,7 @@ import { t } from '../i18n';
  * moment — when a page of the section is opened, or when the server says a change needs it.
  */
 export const ADMIN_PATHS = ['/staff', '/roles', '/branches', '/modules', '/settings', '/devices', '/audit'];
-export const isAdminPath = (p: string) => ADMIN_PATHS.some((a) => p === a || p.startsWith(a + '/'));
+export const isAdminPath = (p: string) => p === '/whatsapp' || ADMIN_PATHS.some((a) => p === a || p.startsWith(a + '/'));
 
 export const adminLock = reactive({ on: false, until: 0, open: false, busy: false, error: '' });
 export const adminOpen = () => !adminLock.on || adminLock.until > Date.now() + 3000;

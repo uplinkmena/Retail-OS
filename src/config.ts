@@ -13,8 +13,11 @@ export const config = {
   jwtSecret: required('JWT_SECRET'),
   /** Encrypts secrets we must be able to use again (a store's UPLINK WA key). Falls back to JWT_SECRET. */
   secretKey: env.SECRET_KEY || required('JWT_SECRET'),
-  /** UPLINK WA, reachable inside the docker network; a store may still be pointed at another base URL. */
-  waBaseUrl: env.WA_BASE_URL || 'http://uplink-otp:3000',
+  /**
+   * UPLINK WA: inside the docker network on the server; on a shop's own PC (the Windows program) its public address, because the PC
+   * reaches it over the internet. A store may still be pointed at another address from the WhatsApp section.
+   */
+  waBaseUrl: env.WA_BASE_URL || (env.EDITION === 'desktop' ? 'https://otp.uplinko-tech.com' : 'http://uplink-otp:3000'),
   mediaDir: env.MEDIA_DIR || '/data/media',
   /** 'desktop' = the Windows program on the shop's own PC: backups on by default, to its own disk and flash drive. */
   edition: (env.EDITION === 'desktop' ? 'desktop' : 'server') as 'desktop' | 'server',

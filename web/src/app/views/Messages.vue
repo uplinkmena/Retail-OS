@@ -1,7 +1,7 @@
 <template>
   <div class="stack lg">
     <PageHeader :title="$t('سجل الرسايل')" :description="$t('كل رسالة خرجت منك: راحت لمين، وفيها إيه، ووصلت ولا اتأخرت ولا فشلت وليه.')">
-      <template #actions><UiButton to="/whatsapp" variant="outline" icon="settings">{{ $t('إعدادات الواتساب') }}</UiButton></template>
+      <template #actions><UiButton to="/settings/whatsapp" variant="outline" icon="settings">{{ $t('إعدادات الواتساب') }}</UiButton></template>
     </PageHeader>
 
     <section class="panel">

@@ -1,6 +1,6 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('الواتساب')" :description="$t('رقم واتساب {place} بيبعت الإيصالات والتنبيهات بنفسه. إنت بتكتب نص كل رسالة، والنظام بيبعتها في وقتها ويقولك وصلت ولا لأ.')">
+    <PageHeader v-if="!embedded" :title="$t('الواتساب')" :description="$t('رقم واتساب {place} بيبعت الإيصالات والتنبيهات بنفسه. إنت بتكتب نص كل رسالة، والنظام بيبعتها في وقتها ويقولك وصلت ولا لأ.')">
       <template #status>
         <UiBadge v-if="conn" :tone="conn.status === 'connected' ? 'success' : conn.status === 'error' ? 'danger' : 'neutral'" dot>{{ CONN_STATUS[conn.status] || conn.status }}</UiBadge>
         <UiBadge v-if="conn?.sandbox" tone="warning">{{ $t('وضع تجريبي') }}</UiBadge>
@@ -11,6 +11,14 @@
         <UiButton to="/whatsapp/messages" variant="outline" icon="receipt">{{ $t('سجل الرسايل') }}</UiButton>
       </template>
     </PageHeader>
+    <div v-else class="row wa-embed-head">
+      <h2 class="grow">{{ $t('ربط الواتساب') }}</h2>
+      <UiBadge v-if="conn" :tone="conn.status === 'connected' ? 'success' : conn.status === 'error' ? 'danger' : 'neutral'" dot>{{ CONN_STATUS[conn.status] || conn.status }}</UiBadge>
+      <UiBadge v-if="conn?.sandbox" tone="warning">{{ $t('وضع تجريبي') }}</UiBadge>
+      <UiButton v-if="conn" icon="send" :loading="busy === 'test'" @click="testOpen = true">{{ $t('رسالة تجربة') }}</UiButton>
+      <UiButton v-if="conn" variant="outline" icon="refresh" :loading="busy === 'verify'" @click="verify">{{ $t('تأكّد من الاتصال') }}</UiButton>
+      <UiButton to="/whatsapp/messages" variant="outline" icon="receipt">{{ $t('سجل الرسايل') }}</UiButton>
+    </div>
 
     <UiError v-if="error" :text="errText(error)" :request-id="error?.body?.request_id" @retry="load" />
     <UiSkeleton v-else-if="loading" :lines="12" />
@@ -40,8 +48,8 @@
             <UiField :label="$t('رقم واتساب {place}')" :hint="$t('للعرض على الإيصال وصفحة الاتصال — الإرسال بيتم من القناة المربوطة.')" v-slot="x">
               <UiInput :id="x.id" v-model="form.sender_phone" mono inputmode="tel" placeholder="01012345678" />
             </UiField>
-            <UiField :label="$t('عنوان UPLINKO WA')" :hint="$t('سيبه فاضي لو على نفس السيرفر.')" v-slot="x">
-              <UiInput :id="x.id" v-model="form.base_url" mono placeholder="http://uplink-otp:3000" />
+            <UiField :label="$t('عنوان نظام الواتساب (UPLINKO WA)')" :hint="$t('سيبه فاضي ونستخدم {0}', [defaultBase])" v-slot="x">
+              <UiInput :id="x.id" v-model="form.base_url" mono :placeholder="defaultBase" />
             </UiField>
           </div>
           <UiButton class="self-start" variant="primary" icon="link" :loading="busy === 'save'" :disabled="form.api_key.trim().length < 12" @click="save">{{ $t('اربط الرقم') }}</UiButton>
@@ -116,9 +124,10 @@
                 <p class="sm t-2">{{ $t('هيتمسح المفتاح ويقف أي إرسال. القوالب والسجل بيفضلوا زي ما هما.') }}</p>
                 <div class="row">
                   <UiButton variant="danger" icon="trash" :loading="busy === 'disconnect'" @click="disconnect">{{ $t('افصل الرقم') }}</UiButton>
-                  <UiCopy v-if="conn.webhook_url" :value="conn.webhook_url" block />
+                  <UiCopy v-if="conn.webhook_url && inbound" :value="conn.webhook_url" block />
                 </div>
-                <p class="caption t-3">{{ $t('عنوان الـwebhook ده بيتحط في UPLINKO WA عشان يبلغنا لو رسالة فشلت بعد ما اتبعتت.') }}<template v-if="hasModule('chat_ordering')"> {{ $t('وعشان «الطلب بالشات» يشتغل، سيب الأحداث كلها أو علّم على message.received.') }}</template></p>
+                <p v-if="!inbound" class="caption t-3">{{ $t('في نسخة الجهاز الإرسال شغال: الإيصالات وطلبك جاهز والتنبيهات والتقرير. الرسايل الجاية من العملاء، زي الطلب بالشات، محتاجة النظام يكون على النت.') }}</p>
+                <p v-else class="caption t-3">{{ $t('عنوان الـwebhook ده بيتحط في UPLINKO WA عشان يبلغنا لو رسالة فشلت بعد ما اتبعتت.') }}<template v-if="hasModule('chat_ordering')"> {{ $t('وعشان «الطلب بالشات» يشتغل، سيب الأحداث كلها أو علّم على message.received.') }}</template></p>
               </div>
             </section>
           </div>
@@ -194,7 +203,10 @@ import { L, t } from '../../i18n';
 
 const CONN_STATUS: Record<string, string> = { connected: t('متصل'), error: t('فيه مشكلة'), unverified: t('لسه ماتأكدناش'), disabled: t('موقوف') };
 
+/** `embedded`: shown as the WhatsApp section of Settings (Administration), under the settings' own title. */
+defineProps<{ embedded?: boolean }>();
 const loading = ref(true); const error = ref<any>(null); const busy = ref<string>('');
+const defaultBase = ref(''); const inbound = ref(true);
 const conn = ref<any>(null);
 const counts = ref<any>({ pending: 0, sent_30d: 0, failed_30d: 0 });
 const events = ref<any[]>([]);
@@ -224,6 +236,7 @@ async function load() {
   try {
     const r = await api.get('/api/v1/whatsapp');
     conn.value = r.connection; counts.value = r.counts; events.value = r.events; s.value = r.settings;
+    defaultBase.value = r.default_base_url || ''; inbound.value = r.inbound !== false;
   } catch (e) { error.value = e; } finally { loading.value = false; }
 }
 async function loadReport() {
@@ -311,6 +324,8 @@ watch(tab, (v) => { if (v === 'report' && !report.value) loadReport(); });
 onMounted(load);
 </script>
 <style>
+.wa-embed-head{align-items:center;flex-wrap:wrap;gap:8px}
+.wa-embed-head h2{font-size:var(--fs-h3, 18px);margin:0}
 .wa-steps{display:flex;flex-direction:column;gap:8px;margin:0;padding-inline-start:20px;font-size:var(--fs-sm);line-height:var(--lh-sm);color:var(--ink-2)}
 .wa-steps li::marker{color:var(--brand-text);font-weight:700}
 .wa-steps strong{color:var(--ink);margin-inline-end:4px}

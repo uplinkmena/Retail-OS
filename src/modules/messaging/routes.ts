@@ -16,6 +16,7 @@ import { manualVars, saleOf } from './manual';
 import { retryMessage } from './outbox';
 import { dayFigures, queueDailyReport, reportVars } from './report';
 import { publicUrl } from '../../platform/public-url';
+import { adminGuard } from '../auth/admin-lock';
 
 /**
  * The store's own WhatsApp: linking the number, the wording of every message, the log of what went out,
@@ -56,6 +57,9 @@ function catalogue(templates: { event: string; enabled: boolean; body: string; u
 }
 
 export async function messagingRoutes(app: FastifyInstance) {
+  // linking the number, its settings and the texts are part of the administration section: with «قفل الإدارة» on they need the owner's password
+  const locked = adminGuard(app);
+
   /* ---------------- connection ---------------- */
 
   app.get('/whatsapp', { preHandler: [need('whatsapp.manage'), needModule('whatsapp')] }, async (req) => {
@@ -73,11 +77,15 @@ export async function messagingRoutes(app: FastifyInstance) {
         settings: messagingSettings(t.settings),
         events: catalogue(await allTemplates(c, t.id), t.modules),
         counts: { pending: Number(counts!.pending), sent_30d: Number(counts!.sent_30d), failed_30d: Number(counts!.failed_30d) },
+        // the address used when the box is left empty: the docker name on the server, the public one on a shop's own PC
+        default_base_url: config.waBaseUrl,
+        // a shop's own PC cannot be reached from the internet, so nothing can come IN: no failure reports, no chat orders
+        inbound: config.edition !== 'desktop',
       };
     });
   });
 
-  app.put('/whatsapp/connection', { preHandler: [need('whatsapp.manage'), needModule('whatsapp')] }, async (req) => {
+  app.put('/whatsapp/connection', { preHandler: [need('whatsapp.manage'), needModule('whatsapp'), locked] }, async (req) => {
     const b = z.object({
       api_key: z.string().trim().min(12).max(200),
       base_url: z.string().trim().url().max(200).optional(),
@@ -127,7 +135,7 @@ export async function messagingRoutes(app: FastifyInstance) {
     });
   });
 
-  app.delete('/whatsapp/connection', { preHandler: [need('whatsapp.manage'), needModule('whatsapp')] }, async (req) => {
+  app.delete('/whatsapp/connection', { preHandler: [need('whatsapp.manage'), needModule('whatsapp'), locked] }, async (req) => {
     const t = tenant(req);
     return withTenant(t.id, async (c) => {
       const before = await loadConnection(c, t.id);
@@ -140,7 +148,7 @@ export async function messagingRoutes(app: FastifyInstance) {
     });
   });
 
-  app.put('/whatsapp/settings', { preHandler: [need('whatsapp.manage'), needModule('whatsapp')] }, async (req) => {
+  app.put('/whatsapp/settings', { preHandler: [need('whatsapp.manage'), needModule('whatsapp'), locked] }, async (req) => {
     const b = z.object({
       owner_phones: z.array(z.string().trim().max(30)).max(10).default([]),
       quiet: z.object({ enabled: z.boolean(), from: TIME, to: TIME }),
@@ -166,7 +174,7 @@ export async function messagingRoutes(app: FastifyInstance) {
 
   /* ---------------- templates ---------------- */
 
-  app.put('/whatsapp/templates/:event', { preHandler: [need('template.manage'), needModule('whatsapp')] }, async (req) => {
+  app.put('/whatsapp/templates/:event', { preHandler: [need('template.manage'), needModule('whatsapp'), locked] }, async (req) => {
     const { event } = z.object({ event: z.string().max(40) }).parse(req.params);
     const b = z.object({ body: z.string().trim().min(1).max(3000), enabled: z.boolean() }).parse(req.body);
     const def = eventDef(event);
@@ -184,7 +192,7 @@ export async function messagingRoutes(app: FastifyInstance) {
     });
   });
 
-  app.post('/whatsapp/templates/:event/reset', { preHandler: [need('template.manage'), needModule('whatsapp')] }, async (req) => {
+  app.post('/whatsapp/templates/:event/reset', { preHandler: [need('template.manage'), needModule('whatsapp'), locked] }, async (req) => {
     const { event } = z.object({ event: z.string().max(40) }).parse(req.params);
     const def = eventDef(event);
     if (!def) throw errors.notFound('Event');

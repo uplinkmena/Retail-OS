@@ -229,7 +229,6 @@ const allGroups = computed(() => [
     { to: '/installments', label: t('التقسيط'), icon: 'credit_card', perm: 'customer.credit', mod: 'installments' },
   ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
   { label: t('التواصل'), items: [
-    { to: '/whatsapp', label: t('الواتساب'), icon: 'whatsapp', perm: 'whatsapp.manage', mod: 'whatsapp' },
     { to: '/whatsapp/messages', label: t('سجل الرسايل'), icon: 'send', perm: 'campaign.send', mod: 'whatsapp' },
   ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
   { label: t('الذكاء التشغيلي'), items: [
@@ -259,8 +258,9 @@ const allGroups = computed(() => [
     { to: '/modules', label: t('خصائص النظام'), icon: 'modules', perm: 'settings.view' },
     { to: '/settings', label: t('الإعدادات والهوية'), icon: 'settings', perm: 'settings.view' },
     { to: '/devices', label: t('الطابعة والإيصال'), icon: 'printer', perm: 'settings.view' },
+    { to: '/settings/whatsapp', label: t('ربط الواتساب'), icon: 'whatsapp', perm: 'whatsapp.manage', mod: 'whatsapp' },
     { to: '/audit', label: t('سجل التدقيق'), icon: 'activity', perm: 'audit.view' },
-  ].filter((i) => !i.perm || can(i.perm)) },
+  ].filter((i: any) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
 ]);
 const groups = computed(() => { const hide = HIDE[homeKind.value] || []; return allGroups.value.map((g) => ({ ...g, items: g.items.filter((i: any) => i.own || !hide.includes(i.to)) })); });
 /** Only the most specific matching link lights up, so /stock/adjustments does not also highlight /stock. */
@@ -296,7 +296,7 @@ const commands = computed(() => [
     ...(can('inventory.adjust') && hasModule('inventory') ? [{ id: 'receive', label: t('استلام بضاعة'), icon: 'download', action: () => router.push({ path: '/stock/adjustments/new', query: { kind: 'receive' } }) }] : []),
     ...(can('inventory.count') && hasModule('inventory') ? [{ id: 'new-count', label: t('جرد جديد'), icon: 'clock', action: () => router.push('/stock/counts') }] : []),
     ...(can('order.manage') && hasModule('online_store') ? [{ id: 'new-order', label: t('طلب بالتليفون'), icon: 'cart', action: () => router.push('/orders/new') }] : []),
-    ...(can('whatsapp.manage') && hasModule('whatsapp') ? [{ id: 'wa', label: t('اربط الواتساب'), icon: 'whatsapp', action: () => router.push('/whatsapp') }] : []),
+    ...(can('whatsapp.manage') && hasModule('whatsapp') ? [{ id: 'wa', label: t('اربط الواتساب'), icon: 'whatsapp', action: () => router.push('/settings/whatsapp') }] : []),
     ...(can('user.manage') ? [{ id: 'new-staff', label: t('إضافة موظف'), icon: 'plus', action: () => router.push({ path: '/staff', query: { new: '1' } }) }] : []),
     ...(can('branch.manage') ? [{ id: 'new-branch', label: t('إضافة فرع'), icon: 'plus', action: () => router.push({ path: '/branches', query: { new: '1' } }) }] : []),
     { id: 'password', label: t('تغيير كلمة المرور'), icon: 'lock', action: () => router.push('/account') },

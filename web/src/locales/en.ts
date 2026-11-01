@@ -6821,4 +6821,8 @@ export const en: Record<string, string> = {
 "قفل الإدارة اشتغل": "The administration lock is on",
 "قفل الإدارة اتلغى": "The administration lock is off",
 "الإدارة اتقفلت": "Administration is locked",
+"ربط الواتساب": "WhatsApp link",
+"عنوان نظام الواتساب (UPLINKO WA)": "WhatsApp system address (UPLINKO WA)",
+"سيبه فاضي ونستخدم {0}": "Leave it empty to use {0}",
+"في نسخة الجهاز الإرسال شغال: الإيصالات وطلبك جاهز والتنبيهات والتقرير. الرسايل الجاية من العملاء، زي الطلب بالشات، محتاجة النظام يكون على النت.": "On a shop's own PC sending works: receipts, \"your order is ready\", alerts and the report. Messages coming in from customers, like chat orders, need the system to be on the internet.",
 };
