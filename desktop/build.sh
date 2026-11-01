@@ -62,6 +62,15 @@ tools sh -euc "
   cp desktop/service/RetailOS.xml desktop/.stage/payload/winsw/RetailOS.xml
   cp desktop/.cache/vc_redist.x64.exe desktop/.stage/payload/setup/vc_redist.x64.exe"
 
+say "licence keys"
+# the public keys this build verifies licences with (desktop/license-keys.pem, kept out of git: a test build and a build for sale carry different ones)
+if [ -s desktop/license-keys.pem ]; then
+  cp desktop/license-keys.pem desktop/.stage/payload/app/license-keys.pem
+  echo "   carries $(grep -c 'BEGIN PUBLIC KEY' desktop/license-keys.pem) licence key(s) — it activates only with a licence signed by them"
+else
+  echo "   !! desktop/license-keys.pem is missing: this build cannot verify any licence on its own (only a Control Center could activate it)"
+fi
+
 say "setup scripts, launcher, icon"
 tools sh -euc "
   for f in desktop/setup/*.ps1; do { printf '\357\273\277'; sed 's/\$/\r/' \"\$f\"; } > desktop/.stage/payload/setup/\$(basename \"\$f\"); done

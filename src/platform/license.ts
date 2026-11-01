@@ -1,4 +1,6 @@
 import { createHash, createPublicKey, verify as verifySignature } from 'crypto';
+import { readFileSync } from 'fs';
+import path from 'path';
 import { pone, pq } from './db';
 import { VERSION } from '../config';
 import { ApiError } from './errors';
@@ -92,10 +94,26 @@ const BUILT_IN_KEYS: string[] = [
   // '-----BEGIN PUBLIC KEY-----\n…\n-----END PUBLIC KEY-----',
 ];
 
+/**
+ * The keys a BUILD carries beside its program: `license-keys.pem` (one or more public-key blocks), found next to the app folder
+ * or named by `LICENSE_KEYS_FILE`. This is how the Windows installer ships UPLINKO's keys — or a test key for a trial — without
+ * anyone editing source; an update replaces the file with the program, so a rotated key arrives with the next version.
+ */
+const fileKeyCache = new Map<string, string[]>();
+function keysFromFile(): string[] {
+  const f = process.env.LICENSE_KEYS_FILE || path.resolve(__dirname, '..', '..', 'license-keys.pem');
+  if (!fileKeyCache.has(f)) {
+    let keys: string[] = [];
+    try { keys = readFileSync(f, 'utf8').match(/-----BEGIN PUBLIC KEY-----[\s\S]*?-----END PUBLIC KEY-----/g) || []; } catch { /* no file: this build carries none */ }
+    fileKeyCache.set(f, keys);
+  }
+  return fileKeyCache.get(f)!;
+}
+
 function publicKeys(): string[] {
   const fromEnv = (process.env.LICENSE_PUBLIC_KEY || '').trim();
   const extra = fromEnv ? fromEnv.split('|||').map((k) => k.replace(/\\n/g, '\n').trim()).filter(Boolean) : [];
-  return [...BUILT_IN_KEYS, ...extra];
+  return [...BUILT_IN_KEYS, ...keysFromFile(), ...extra];
 }
 
 /** Is this build checking anything at all? A copy wired to the Control Center is, even with no key of its own. */

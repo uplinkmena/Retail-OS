@@ -34,6 +34,19 @@ const day = 86400;
 const now = () => Math.floor(Date.now() / 1000);
 const base = (over: any = {}) => ({ iss: 'uplink-licensor', sub: 'LIC-TEST', aud: 'retail-os', iat: now(), exp: now() + 30 * day, customer: { name: 'محل الاختبار' }, plan: 'standard', grace_days: 7, ...over });
 
+test('a key file beside the program carries the keys of a build, and only that build accepts what they sign', { skip }, async () => {
+  const fs = require('fs'), os = require('os'), nodePath = require('path');
+  const other = generateKeyPairSync('ed25519');
+  const file = nodePath.join(fs.mkdtempSync(nodePath.join(os.tmpdir(), 'ros-keys-')), 'license-keys.pem');
+  fs.writeFileSync(file, `# a build's keys\n${other.publicKey.export({ type: 'spki', format: 'pem' }).toString()}\n${PUB}`);
+  const savedEnv = process.env.LICENSE_PUBLIC_KEY; delete process.env.LICENSE_PUBLIC_KEY; process.env.LICENSE_KEYS_FILE = file;
+  try {
+    assert.equal(lic!.readLicense(issue(base(), other.privateKey)).ok, true, 'a key in the file verifies what its private half signed');
+    assert.equal(lic!.readLicense(issue(base(), privateKey)).ok, true, 'and a second block in the same file works too (a key being rotated)');
+    assert.equal(lic!.readLicense(issue(base(), OTHER)).ok, false, 'a key that is not in the file signs nothing');
+  } finally { process.env.LICENSE_PUBLIC_KEY = savedEnv; delete process.env.LICENSE_KEYS_FILE; }
+});
+
 before(async () => {
   if (!db) return;
   assert.equal((await db.pool.query('SELECT current_database() AS d')).rows[0].d, 'retail_os_test');
