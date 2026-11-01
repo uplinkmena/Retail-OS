@@ -6942,4 +6942,13 @@ export const en: Record<string, string> = {
 "اتعملت النسخة، بس في المكان الأساسي: المكان اللي اخترته مش موجود دلوقتي.": "Backed up, but in the default place: the place you chose is not there right now.",
 "النسخة ماكملتش": "The backup did not finish",
 "اسم المجلد من غير علامات زي / أو \\\\ أو : أو ?": "A folder name without characters like / or \\ or : or ?",
+"نسيت كلمة السر؟": "Forgot the password?",
+"رجّع كلمة سر المالك": "Reset the owner's password",
+"اكتب كود التفعيل اللي البرنامج اتفعّل بيه على الجهاز ده. ده الكود اللي UPLINKO بعتهولك أول مرة، نص الترخيص أو كود «بدون إنترنت».": "Type the activation code this PC was activated with: the code UPLINKO sent you the first time, the licence text or the \"no internet\" code.",
+"الكود مظبوط": "The code is right",
+"ترخيص {0}.": "Licence of {0}.",
+"اختار كلمة سر جديدة. عندك {0} دقايق.": "Choose a new password. You have {0} minutes.",
+"مش زي بعض": "Not the same",
+"غيّر كلمة السر": "Change the password",
+"اتغيّرت. ادخل بكلمة السر الجديدة.": "Changed. Sign in with the new password.",
 };

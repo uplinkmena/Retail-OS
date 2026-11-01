@@ -55,6 +55,7 @@ import { supportReportRoutes } from './modules/platform/support-report';
 import { adminGuard, adminLockRoutes } from './modules/auth/admin-lock';
 import { updatesRoutes } from './modules/platform/updates-routes';
 import { backupOwnerRoutes } from './modules/platform/backup-owner-routes';
+import { resetByCodeRoutes } from './modules/auth/reset-by-code';
 import { noteActivity, updateTick } from './platform/updates';
 import { bootstrapPlatform, syncOwnerRoles } from './modules/platform/service';
 import { loadPublicUrl } from './platform/public-url';
@@ -169,6 +170,8 @@ async function main() {
     await v1.register(authPublicRoutes, { prefix: '/auth' });
     await v1.register(publicRoutes, { prefix: '/public' });
     await v1.register(welcomeRoutes, { prefix: '/auth' });
+    // «نسيت كلمة السر؟» on the Windows program: the owner's password reset with the PC's own activation code
+    await v1.register(resetByCodeRoutes, { prefix: '/auth' });
     // Control's signed calls for free trials: outside the platform guard, internal only (contract §3)
     await v1.register(trialControlRoutes, { prefix: '/platform/trials' });
     await v1.register(setupRoutes, { prefix: '/setup' });

@@ -44,6 +44,9 @@
 - **Control**: صفحة «تحديثات البرنامج» (`/releases`): ارفع الملف أو «دوّر على ملفات جديدة» في volume `uplink-control-center_releases` ← «جرّبها على جهاز أو اتنين» ← «انشرها للكل» ← «وقّفها» / «اسحبها» (نهائي، والأجهزة اللي نزّلتها تشيلها). الأجهزة اللي سألت بتظهر بنسختها وآخر نتيجة تحديث. الباب المفتوح: `POST /api/v1/updates/check` و`GET /api/v1/updates/download/<sha256>`.
 - الاختبارات: `tests/update-format.test.ts`، `tests/update-apply.test.ts` (جهاز وهمي)، `tests/updates-db.test.ts` (Control وهمي)، و`deploy/qa/update-e2e.sh` (البرنامج الحقيقي وPostgreSQL حقيقي: تحديث سليم، وتحديث بيعمل migration ويقع فيرجع هو والقاعدة).
 
+## نسيت كلمة السر (v0.36.3)
+- شاشة الدخول على desktop فيها «نسيت كلمة السر؟»: `POST /api/v1/auth/reset/verify {code}` بيتحقق إن الكود هو كود تفعيل الجهاز ده (نص jws بنفس `sub` الموجود، أو grant uca1 بنفس `lic` و`fp` للجهاز، أو سيريال ulc1 بالتأكد من Control لو فيه نت) وبيرجع تذكرة JWT لمدة 10 دقايق وحسابات المالك؛ `POST /auth/reset/password {ticket, user_id, password}` بيغيّر كلمة سر حساب مالك بس، وبيزوّد `session_version`. كل محاولة في audit_log (`password.reset_refused` / `password.reset_code_accepted` / `password.reset_by_code` + `auth.password_reset`). 6 محاولات كل ربع ساعة لكل عنوان. `src/modules/auth/reset-by-code.ts`، `tests/reset-by-code-db.test.ts`.
+
 ## فاضل
 - **D2b (0.35.1، والأيقونة جنب الساعة في 0.36.0؛ لسه ما اتجرّبش على ويندوز حقيقي):** شباك Tauri بدل Edge، و X بتخبّيه في الـ tray. فاضل تجربة النوافذ الصغيرة (الإيصال وشاشة العميل) والطباعة جواه.
 - **الطباعة من البرنامج نفسه ومعالج الطابعة والدرج:** أمر Rust بيبعت الـ ESC/POS للطابعة بالاسم عن طريق الـ spooler وبيفتح الدرج، من غير قايمة اختيار جهاز، ومعالج خطوة خطوة (اختار الطابعة ← اطبع تجربة ← افتح الدرج ← اتأكد من العربي). ده اللي طلبه إبراهيم بعد النسخة دي.
