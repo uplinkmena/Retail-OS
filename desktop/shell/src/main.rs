@@ -144,12 +144,17 @@ fn main() {
                 })
                 .build()?;
 
-            // the splash shows while the server wakes up; the moment it answers, the window moves on to it by itself
+            // the splash shows while the server wakes up; the moment it answers, the window moves on to it by itself.
+            // The first hand-over can land before the splash has finished loading, so it is asked for a few times;
+            // once the window is on the system the guard in the script makes every later one do nothing.
             std::thread::spawn(move || {
                 while !server_ready() {
                     std::thread::sleep(Duration::from_millis(700));
                 }
-                let _ = window.eval(format!("window.location.replace('{HOME}')"));
+                for wait in [0u64, 1, 3, 6] {
+                    std::thread::sleep(Duration::from_secs(wait));
+                    let _ = window.eval(format!("if (location.href.indexOf('127.0.0.1:{PORT}') < 0) window.location.replace('{HOME}')"));
+                }
             });
             Ok(())
         })

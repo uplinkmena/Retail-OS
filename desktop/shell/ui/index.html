@@ -27,7 +27,14 @@
   <p class="more" id="more"></p>
 </main>
 <script>
-  // The program moves on to the system by itself the moment the local server answers; this page only keeps the person company.
+  // The program moves on to the system the moment the local server answers (the window asks for it from outside); this page also asks
+  // by itself, so that a hand-over that was missed can never leave the person looking at a spinner.
+  function go() {
+    fetch('http://127.0.0.1:7420/health', { mode: 'no-cors', cache: 'no-store' })
+      .then(function () { window.location.replace('http://127.0.0.1:7420/'); })
+      .catch(function () { setTimeout(go, 1000); });
+  }
+  setTimeout(go, 8000);   // the window's own check (which wants a real 200) gets the first eight seconds to itself
   var t0 = Date.now();
   setInterval(function () {
     var s = (Date.now() - t0) / 1000, more = document.getElementById('more');
