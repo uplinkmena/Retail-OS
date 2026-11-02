@@ -31,6 +31,8 @@ fetch "https://get.enterprisedb.com/postgresql/postgresql-$PG_VERSION-windows-x6
 fetch "https://github.com/winsw/winsw/releases/download/v$WINSW_VERSION/WinSW-x64.exe" "winsw-$WINSW_VERSION.exe" "$WINSW_SHA256"
 # PostgreSQL's Windows build needs Microsoft's VC++ runtime; the installer runs this silently (it skips itself when a newer one is there)
 fetch "$VCREDIST_URL" "vc_redist.x64.exe" "$VCREDIST_SHA256"
+# the program's window runs on Microsoft's WebView2: the installer runs this bootstrapper only where it is missing
+fetch "$WEBVIEW2_URL" "MicrosoftEdgeWebview2Setup.exe" "$WEBVIEW2_SHA256"
 
 say "server + web app, with their Windows modules"
 # the Linux modules for building come from the same volumes the checks use (no download) — mounted AT node_modules,
@@ -62,7 +64,8 @@ tools sh -euc "
   mv desktop/.stage/pg/pgsql/* desktop/.stage/payload/pgsql/ && rm -rf desktop/.stage/pg
   cp desktop/.cache/winsw-$WINSW_VERSION.exe desktop/.stage/payload/winsw/RetailOS.exe
   cp desktop/service/RetailOS.xml desktop/.stage/payload/winsw/RetailOS.xml
-  cp desktop/.cache/vc_redist.x64.exe desktop/.stage/payload/setup/vc_redist.x64.exe"
+  cp desktop/.cache/vc_redist.x64.exe desktop/.stage/payload/setup/vc_redist.x64.exe
+  cp desktop/.cache/MicrosoftEdgeWebview2Setup.exe desktop/.stage/payload/setup/MicrosoftEdgeWebview2Setup.exe"
 
 say "licence keys"
 # the public keys this build verifies licences with (desktop/license-keys.pem, kept out of git: a test build and a build for sale carry different ones)

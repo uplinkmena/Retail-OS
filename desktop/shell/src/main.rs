@@ -7,7 +7,8 @@
 //   · lets a second click on the shortcut bring the window forward instead of opening another one,
 //   · lives beside the clock: closing the window only hides it (the shop's system keeps running either way), the icon there opens it
 //     again or closes the program for real,
-//   · when this PC has no WebView2 (Microsoft's web engine) opens Edge in app mode instead, so no PC is left unable to open the system,
+//   · when this PC has no WebView2 (Microsoft's web engine) opens Edge, or else Chrome, in app mode instead (a window with no tabs and
+//     no address bar), so no PC is left unable to open the system,
 //   · prints for the system's own pages: the receipt and the cash drawer go straight to the Windows printer the owner picked, with
 //     no print dialog (printing.rs). Only the system at 127.0.0.1:7420 may ask (capabilities/devices.json).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
@@ -88,20 +89,30 @@ fn webview2_present() -> bool {
     })
 }
 
-/// The way the system opened before this window existed: Edge in app mode (no tabs, no address bar). Every Windows 10/11 has Edge.
+/// Without WebView2 the system still opens as a window of its own: Edge, else Chrome, in app mode (no tabs, no address bar), each
+/// with a profile of its own. Only a PC with neither gets a tab in its default browser.
 #[cfg(windows)]
-fn open_in_edge() {
+fn open_in_app_mode() {
     let started = Instant::now();
     while !server_ready() && started.elapsed() < Duration::from_secs(180) {
         std::thread::sleep(Duration::from_millis(700));
     }
-    let profile = std::env::var("LOCALAPPDATA").map(|p| format!(r"{p}\UPLINKO\RetailOS\window")).unwrap_or_default();
-    for exe in [r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe", r"C:\Program Files\Microsoft\Edge\Application\msedge.exe"] {
+    let env = |k: &str| std::env::var(k).unwrap_or_default();
+    let (pf, pf86, local) = (env("ProgramFiles"), env("ProgramFiles(x86)"), env("LOCALAPPDATA"));
+    let browsers = [
+        (format!(r"{pf86}\Microsoft\Edge\Application\msedge.exe"), "window"),
+        (format!(r"{pf}\Microsoft\Edge\Application\msedge.exe"), "window"),
+        (format!(r"{pf}\Google\Chrome\Application\chrome.exe"), "window-chrome"),
+        (format!(r"{pf86}\Google\Chrome\Application\chrome.exe"), "window-chrome"),
+        (format!(r"{local}\Google\Chrome\Application\chrome.exe"), "window-chrome"),
+    ];
+    // a variable Windows did not set leaves a path that starts at the root: never that
+    for (exe, profile) in browsers.iter().filter(|(p, _)| !p.starts_with('\\')) {
         if std::path::Path::new(exe).exists() {
             let mut cmd = std::process::Command::new(exe);
-            cmd.arg(format!("--app={HOME}")).arg("--no-first-run").arg("--window-size=1366,800");
-            if !profile.is_empty() {
-                cmd.arg(format!("--user-data-dir={profile}"));
+            cmd.arg(format!("--app={HOME}")).arg("--no-first-run").arg("--window-size=1366,800").arg("--start-maximized");
+            if !local.is_empty() {
+                cmd.arg(format!(r"--user-data-dir={local}\UPLINKO\RetailOS\{profile}"));
             }
             if cmd.spawn().is_ok() {
                 return;
@@ -139,7 +150,7 @@ fn show_main(app: &AppHandle) {
 fn main() {
     #[cfg(windows)]
     if !webview2_present() {
-        open_in_edge();
+        open_in_app_mode();
         return;
     }
 
