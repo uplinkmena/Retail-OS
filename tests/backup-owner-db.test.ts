@@ -67,6 +67,16 @@ test('on the shop’s PC a backup is on from the first day, until somebody says 
   assert.equal(bk!.backupSettings({ enabled: true }).removable.enabled, true, 'a row that never mentioned the flash drive keeps the default');
 });
 
+test('a saved path to the program’s own backups folder follows the data when it moves; a place the owner picked stays', { skip }, () => {
+  const own = process.env.BACKUP_DIR!;
+  // the data moved off C: (or to another drive): the old default, saved by a «احفظ», must not bring the old folder back
+  assert.equal(bk!.backupSettings({ enabled: true, local_dir: 'C:\\ProgramData\\UPLINKO\\RetailOS\\backups' }).local_dir, own);
+  assert.equal(bk!.backupSettings({ enabled: true, local_dir: 'D:\\UPLINKO\\Retail OS Data\\backups' }).local_dir, own);
+  assert.equal(bk!.backupSettings({ enabled: true, local_dir: 'E:\\Shop\\Retail OS Data\\backups\\' }).local_dir, own);
+  assert.equal(bk!.backupSettings({ enabled: true, local_dir: 'D:\\UPLINKO Backups' }).local_dir, 'D:\\UPLINKO Backups', 'a place the owner picked is the owner’s');
+  assert.equal(bk!.backupSettings({ enabled: true, local_dir: 'F:\\Retail OS Data\\backups\\old' }).local_dir, 'F:\\Retail OS Data\\backups\\old');
+});
+
 test('a place is refused for a reason the owner can read, or made and proven writable', () => {
   assert.match(places.placeProblem('backups')!, /مكان كامل/);
   assert.match(places.placeProblem(path.join(process.env.MEDIA_DIR!, 'x'))!, /صور/);

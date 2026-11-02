@@ -288,6 +288,8 @@ async function main() {
   const ran = await migrate();
   if (ran.length) app.log.info({ ran }, 'migrations applied');
   await syncOwnerRoles();
+  // the Windows program: the data folder says which version last ran on it, so an older installer is never run over newer data
+  if (config.edition === 'desktop') { try { fs.writeFileSync(path.join(path.dirname(config.backupDir), 'version.txt'), VERSION); } catch { /* the installer just cannot warn */ } }
   const seeded = await seedExistingStores(templateByCode);
   if (seeded) app.log.info({ seeded }, 'catalogue basics seeded for existing stores');
   const address = await loadPublicUrl();

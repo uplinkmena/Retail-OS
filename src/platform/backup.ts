@@ -75,6 +75,13 @@ export function safeDir(dir: string): boolean {
   return !!d && d.startsWith('/') && !/^\/(proc|sys|dev)(\/|$)/.test(d);
 }
 
+/**
+ * The program's own backups folder, wherever its data lives (the first versions' ProgramData\UPLINKO\RetailOS, or <place>\Retail OS
+ * Data). A saved path to one of those follows the data when it moves — to another drive, or off C: — instead of quietly
+ * making the old folder again and backing up into it.
+ */
+const OWN_BACKUPS = /[\\/](uplinko[\\/]retailos|retail os data)[\\/]backups[\\/]?$/i;
+
 export function backupSettings(raw: any): BackupSettings {
   // nothing saved yet: the defaults mean what they say (on the shop's PC, backups are on from the first day)
   if (!raw) return { ...DEFAULT_BACKUP, removable: { ...DEFAULT_BACKUP.removable }, remote: { ...DEFAULT_BACKUP.remote } };
@@ -84,7 +91,7 @@ export function backupSettings(raw: any): BackupSettings {
   return {
     enabled: !!s.enabled,
     at: /^\d{2}:\d{2}$/.test(s.at || '') ? s.at : DEFAULT_BACKUP.at,
-    local_dir: s.local_dir || DEFAULT_BACKUP.local_dir,
+    local_dir: !s.local_dir || (DESKTOP && OWN_BACKUPS.test(s.local_dir)) ? DEFAULT_BACKUP.local_dir : s.local_dir,
     keep_local: Math.max(0, Number(s.keep_local) || 0),
     removable: {
       enabled: r.enabled === undefined ? DEFAULT_BACKUP.removable.enabled : !!r.enabled,

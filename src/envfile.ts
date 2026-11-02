@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 
 /**
- * The Windows program keeps its settings and secrets in one file under ProgramData (readable by the system and
+ * The Windows program keeps its settings and secrets in one file in the shop's data folder (readable by the system and
  * administrators only) and points ENV_FILE at it, so no secret sits in the service definition. Loaded before
  * anything else reads the environment; a value already set from outside wins.
  */

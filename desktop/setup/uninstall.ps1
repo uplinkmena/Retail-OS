@@ -1,5 +1,6 @@
-# Removes the two services. The shop's data under ProgramData\UPLINKO\RetailOS is KEPT on purpose:
-# removing the program must never remove a year of sales. Deleting that folder is a decision a person makes.
+# Removes the two services and the update task. The shop's data (<place>\Retail OS Data, or ProgramData\UPLINKO\RetailOS on the
+# first versions) is KEPT on purpose: removing the program must never remove a year of sales. Deleting that folder is a decision
+# a person makes, and installing again on the same place carries on with it.
 param([Parameter(Mandatory = $true)][string]$InstallDir)
 & (Join-Path $InstallDir 'setup\stop.ps1')
 Unregister-ScheduledTask -TaskPath '\UPLINKO\' -TaskName 'RetailOS Update' -Confirm:$false -ErrorAction SilentlyContinue

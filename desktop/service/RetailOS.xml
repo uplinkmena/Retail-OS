@@ -1,4 +1,5 @@
-<!-- The server as a Windows service (WinSW). Its secrets are not here: ENV_FILE points at ProgramData. -->
+<!-- The server as a Windows service (WinSW). Its secrets are not here: ENV_FILE points at the shop's data folder, which the
+     installer (desktop/setup/install.ps1) writes into the two values below: the place the owner picked, e.g. D:\UPLINKO\Retail OS Data. -->
 <service>
   <id>UPLINKO-RetailOS</id>
   <name>UPLINKO Retail OS</name>
@@ -6,7 +7,7 @@
   <executable>%BASE%\..\node\node.exe</executable>
   <arguments>"%BASE%\..\app\dist\index.js"</arguments>
   <workingdirectory>%BASE%\..\app</workingdirectory>
-  <env name="ENV_FILE" value="%ProgramData%\UPLINKO\RetailOS\config.env"/>
+  <env name="ENV_FILE" value="__DATA__\config.env"/>
   <env name="PATH" value="%BASE%\..\pgsql\bin;%SystemRoot%\System32;%PATH%"/>
   <depend>UPLINKO-RetailOS-DB</depend>
   <startmode>Automatic</startmode>
@@ -15,6 +16,6 @@
   <onfailure action="restart" delay="60 sec"/>
   <resetfailure>1 hour</resetfailure>
   <stoptimeout>20 sec</stoptimeout>
-  <logpath>%ProgramData%\UPLINKO\RetailOS\logs</logpath>
+  <logpath>__DATA__\logs</logpath>
   <log mode="roll-by-size"><sizeThreshold>10240</sizeThreshold><keepFiles>8</keepFiles></log>
 </service>
