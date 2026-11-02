@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { gtinCheckDigit, isGtin, internalEan13, decodeScale, encodeScale, DEFAULT_SCALE, codeVariants } from '../src/modules/catalog/codes';
+import { gtinCheckDigit, isGtin, internalEan13, decodeScale, encodeScale, DEFAULT_SCALE, codeVariants, guessScale, latinDigits, normalizeCode } from '../src/modules/catalog/codes';
 import { parseCsv, csvCell } from '../src/modules/catalog/csv';
 
 test('GTIN check digits', () => {
@@ -47,4 +47,27 @@ test('CSV reader handles quotes, separators and BOM; writer blocks formula injec
   assert.equal(csvCell('=HYPERLINK("x")'), `"'=HYPERLINK(""x"")"`);
   assert.equal(csvCell('-5'), '-5');
   assert.equal(csvCell('a,b'), '"a,b"');
+});
+
+test('a code reaches the catalogue as it is kept: 0-9 digits, no spaces, no symbology prefix', () => {
+  assert.equal(latinDigits('٦٢٢١٢٣٤٥٦٧٨٩٠'), '6221234567890');
+  assert.equal(normalizeCode(' ۶۲۲۱ ۲۳۴ '), '6221234');
+  assert.equal(normalizeCode(']E06221234567890'), '6221234567890', 'AIM prefix of an EAN-13');
+  assert.equal(normalizeCode(']C1INV-000123'), 'INV-000123', 'AIM prefix of a Code 128');
+  assert.equal(normalizeCode('INV-000123'), 'INV-000123');
+});
+
+test('a scale label is worked out from the weight or price printed on it', () => {
+  const w = encodeScale('21', '123', 0.75, { plu_length: 5, value_length: 5, mode: 'weight' });
+  const g = guessScale(w, { weight: 0.75 });
+  assert.ok(g.length >= 1);
+  assert.deepEqual({ prefixes: g[0].prefixes, plu: g[0].plu, plu_length: g[0].plu_length, value_length: g[0].value_length, mode: g[0].mode, value: g[0].value },
+    { prefixes: ['21'], plu: '00123', plu_length: 5, value_length: 5, mode: 'weight', value: 0.75 }, 'the usual shape first');
+  const p = encodeScale('22', '4567', 45.5, { plu_length: 4, value_length: 6, mode: 'price' });
+  const gp = guessScale(p, { price: 45.5 });
+  assert.ok(gp.some((x) => x.prefixes[0] === '22' && x.plu === '4567' && x.plu_length === 4 && x.value_length === 6 && x.mode === 'price'));
+  assert.deepEqual(guessScale(w, { weight: 1.25 }), [], 'a weight that is not in it');
+  assert.equal(w, '2100123007509');
+  assert.deepEqual(guessScale('2100123007508', { weight: 0.75 }), [], 'a broken check digit is not a label');
+  assert.deepEqual(guessScale('12345', { weight: 1 }), []);
 });

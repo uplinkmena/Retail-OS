@@ -228,7 +228,7 @@
     <UiModal :open="returnOpen" :title="$t('مرتجع')" size="lg" @close="returnOpen = false">
       <div class="stack">
         <div class="hstack">
-          <UiInput v-model="returnCode" icon="search" class="grow" :placeholder="$t('رقم الفاتورة أو امسح الإيصال')" autofocus @enter="findSale" />
+          <UiInput v-model="returnCode" icon="search" class="grow" data-scan :placeholder="$t('رقم الفاتورة أو امسح الإيصال')" autofocus @enter="findSale" />
           <UiButton :loading="busy" @click="findSale">{{ $t('دوّر') }}</UiButton>
         </div>
         <template v-if="returnSale">
@@ -282,6 +282,7 @@ import { t } from '../../i18n';
 import { useCart, m2 } from '../pos/cart';
 import { canSellOffline, forget, loadLocalState, localSale, localScan, localSearch, offline, probe, pullSnapshot, queueAction, queued, sync, till, watchConnection } from '../pos/offline';
 import ScanLayout from '../pos/ScanLayout.vue';
+import { alternative, cleanScan, watchScans } from '../pos/scanner';
 import GridLayout from '../pos/GridLayout.vue';
 import TouchLayout from '../pos/TouchLayout.vue';
 import ModifierPicker from '../components/ModifierPicker.vue';
@@ -395,24 +396,34 @@ function fromLocal(hit: any) {
     thumb: i.thumb, available: i.on_hand, code: i.sku,
   };
 }
-async function onScan(code: string) {
-  if (!code.trim()) return;
+async function onScan(raw: string) {
+  if (!raw.trim()) return;
+  // a scanner's burst on a PC set to Arabic is read back from the keys; a code a person typed is tried as it is, then read back last
+  const read = scans?.take();
+  const code = cleanScan(raw, !!read?.scanned);
+  const alt = alternative(raw);
+  const other = alt && alt !== code ? alt : null;
   if (offline.value) {
-    const hit = await localScan(code);
+    const hit = (await localScan(code)) || (other ? await localScan(other) : null);
     if (!hit) return toast.error(t('مفيش صنف بالكود ده في النسخة المحفوظة'));
     return addItem(fromLocal(hit), hit.qty);
   }
   busy.value = true;
   try {
-    const hit = await api.get('/api/v1/pos/scan' + qs({ code: code.trim(), register_id: registerId.value }));
+    const hit = await api.get('/api/v1/pos/scan' + qs({ code, register_id: registerId.value }));
     await addItem(hit, hit.qty || 1);
   } catch (e) {
-    const hits = await api.get('/api/v1/pos/search' + qs({ q: code.trim(), register_id: registerId.value, limit: 24 })).catch(() => null);
+    const hits = await api.get('/api/v1/pos/search' + qs({ q: code, register_id: registerId.value, limit: 24 })).catch(() => null);
     if (hits?.items?.length === 1) await addItem(hits.items[0], 1);
     else if (hits?.items?.length) { results.value = hits.items; }
-    else toast.error(errText(e));
+    else {
+      const back = other ? await api.get('/api/v1/pos/scan' + qs({ code: other, register_id: registerId.value })).catch(() => null) : null;
+      if (back) await addItem(back, back.qty || 1);
+      else toast.error(errText(e));
+    }
   } finally { busy.value = false; }
 }
+let scans: ReturnType<typeof watchScans> | null = null;
 async function onSearch(q: string, categoryId?: string | null) {
   searching.value = true;
   if (offline.value) {
@@ -703,7 +714,9 @@ function openReturn() { returnOpen.value = true; returnSale.value = null; return
 async function findSale() {
   busy.value = true;
   try {
-    returnSale.value = await api.get('/api/v1/pos/sales/lookup' + qs({ code: returnCode.value.trim() }));
+    // a receipt's code has letters: on a PC set to Arabic the scanner types them as Arabic, read back here
+    const raw = returnCode.value.trim(); const read = scans?.take(); const code = cleanScan(raw, !!read?.scanned); const alt = alternative(raw);
+    returnSale.value = await api.get('/api/v1/pos/sales/lookup' + qs({ code })).catch(async (e) => { if (alt && alt !== code) return api.get('/api/v1/pos/sales/lookup' + qs({ code: alt })); throw e; });
     for (const l of returnSale.value.lines) { returnQty[l.id] = 0; returnDamaged[l.id] = false; }
   } catch (e) { toast.error(errText(e)); } finally { busy.value = false; }
 }
@@ -783,6 +796,7 @@ function onKey(e: KeyboardEvent) {
 let timer: any; let unwatch: (() => void) | null = null;
 onMounted(async () => {
   document.addEventListener('keydown', onKey);
+  scans = watchScans({ autoEnter: () => devices.scan_auto_enter !== false });
   try { channel = new BroadcastChannel('ros-pos'); } catch { channel = null; }
   timer = setInterval(() => (now.value = Date.now()), 1000);
   await load();
@@ -791,7 +805,7 @@ onMounted(async () => {
   await probe();
   if (till.enabled && till.queued) await syncNow();
 });
-onUnmounted(() => { document.removeEventListener('keydown', onKey); clearInterval(timer); channel?.close(); unwatch?.(); });
+onUnmounted(() => { document.removeEventListener('keydown', onKey); clearInterval(timer); channel?.close(); unwatch?.(); scans?.stop(); });
 </script>
 
 <style>

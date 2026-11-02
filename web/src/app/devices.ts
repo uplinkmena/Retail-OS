@@ -32,9 +32,11 @@ export type DeviceCfg = {
   /** a longer push, for a drawer whose latch is stiff */
   drawer_long: boolean;
   open_on_cash: boolean;
+  /** a scanner that sends no Enter: its burst is finished by itself (web/src/app/pos/scanner.ts) */
+  scan_auto_enter: boolean;
 };
 const KEY = 'ros.devices';
-const DEFAULTS: DeviceCfg = { printer: 'browser', width: 80, auto_print: false, cut: true, baud: 9600, usb: null, serial: null, windows: null, narrow: false, raster: 'block', dark: false, drawer: 'none', drawer_pin: 2, drawer_long: false, open_on_cash: true };
+const DEFAULTS: DeviceCfg = { printer: 'browser', width: 80, auto_print: false, cut: true, baud: 9600, usb: null, serial: null, windows: null, narrow: false, raster: 'block', dark: false, drawer: 'none', drawer_pin: 2, drawer_long: false, open_on_cash: true, scan_auto_enter: true };
 function read(): DeviceCfg {
   let saved: any = {};
   try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { /* private mode */ }

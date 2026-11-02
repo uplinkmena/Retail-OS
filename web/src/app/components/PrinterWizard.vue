@@ -181,6 +181,7 @@ import { me } from '../session';
 import { devices, send, windowsPrinters, paperPx, type WinPrinter } from '../devices';
 import { INIT, FEED_CUT, KICK, raster, rasterColumns, concat } from '../escpos';
 import { drawTestPage } from '../printing';
+import '../wizard.css';
 
 /**
  * Setting up the receipt printer and the cash drawer on the shop's PC, one question at a time, each one answered by looking at the
@@ -328,35 +329,3 @@ watch(() => props.open, (v) => {
 }, { immediate: true });
 onBeforeUnmount(() => { if (qTimer) clearTimeout(qTimer); });
 </script>
-<style>
-.pw{display:flex;flex-direction:column;gap:18px}
-.pw-steps{display:flex;gap:6px;list-style:none;margin:0;padding:0;flex-wrap:wrap}
-.pw-steps li{display:flex;align-items:center;gap:6px;font-size:var(--fs-caption);color:var(--ink-3);padding-inline-end:8px}
-.pw-steps li.on{color:var(--ink);font-weight:600}
-.pw-dot{width:22px;height:22px;border-radius:50%;display:inline-grid;place-items:center;border:1.5px solid var(--line-strong);font-size:12px;font-weight:600;flex:none}
-.pw-steps li.on .pw-dot{border-color:var(--brand);background:var(--brand);color:var(--brand-ink)}
-.pw-steps li.done .pw-dot{border-color:var(--ok);color:var(--ok)}
-.pw-body h3{font-size:18px;margin:0}
-.pw-list{display:flex;flex-direction:column;gap:8px}
-.pw-printer{display:flex;align-items:center;gap:12px;min-height:56px;padding:12px 14px;border:1.5px solid var(--line);border-radius:var(--r-2);background:var(--tile);text-align:start;color:var(--ink-2)}
-.pw-printer:hover{border-color:var(--line-strong)}
-.pw-printer.on{border-color:var(--brand);background:var(--brand-soft);color:var(--ink)}
-.pw-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pw-tags{gap:4px;align-items:flex-end;flex:none}
-.pw-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
-.pw-card{display:flex;flex-direction:column;align-items:flex-start;gap:6px;min-height:44px;padding:14px;border:1.5px solid var(--line);border-radius:var(--r-2);background:var(--tile);text-align:start;color:var(--ink-2)}
-.pw-card:hover:not(:disabled){border-color:var(--line-strong)}
-.pw-card.on{border-color:var(--brand);background:var(--brand-soft);color:var(--ink)}
-.pw-card.row-card{flex-direction:row;align-items:center;gap:12px}
-.pw-card:disabled{opacity:.6}
-.pw-roll{display:block;height:46px;border-radius:6px;background:repeating-linear-gradient(0deg,var(--tile-2) 0 6px,var(--line) 6px 7px);border:1.5px solid var(--line-strong)}
-.pw-roll.w80{width:80px} .pw-roll.w58{width:58px}
-.pw-q{font-size:var(--fs-body)}
-.pw-answers{display:flex;flex-wrap:wrap;gap:8px}
-.pw-howto{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:6px;line-height:1.6}
-.pw-tips{margin:4px 0 0;padding-inline-start:18px;line-height:1.6}
-.pw-empty{padding:16px;border-radius:var(--r-2);background:var(--tile-2)}
-.pw-sum{display:grid;grid-template-columns:max-content 1fr;gap:8px 16px;margin:0;padding:14px;border-radius:var(--r-2);background:var(--tile-2)}
-.pw-sum dt{color:var(--ink-3)} .pw-sum dd{margin:0;font-weight:600;overflow-wrap:anywhere}
-@media (max-width:640px){.pw-step-name{display:none}.pw-steps li.on .pw-step-name{display:inline}}
-</style>

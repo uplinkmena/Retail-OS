@@ -7,7 +7,7 @@ import { can, need, needModule, staff, tenant } from '../../platform/auth';
 import { errors } from '../../platform/errors';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, mediaUrl, storeImage } from '../../platform/media';
 import { addProductImage, contributeToGlobal, newInternalBarcode, productView, scaleConfig, writeProduct, WriteCtx, ProductIn } from './service';
-import { codeVariants, decodeScale, isGtin, normalizeCode } from './codes';
+import { codeVariants, decodeScale, guessScale, isGtin, normalizeCode } from './codes';
 import { parseCsv, csvCell } from './csv';
 
 const money = z.coerce.number().min(0).max(1e9);
@@ -190,6 +190,48 @@ export async function productRoutes(app: FastifyInstance) {
       const bySku = await row<any>(c, `SELECT ${pick} FROM products p JOIN product_variants v ON v.product_id=p.id AND v.tenant_id=p.tenant_id AND v.is_default JOIN units u ON u.id=p.base_unit_id AND u.tenant_id=p.tenant_id WHERE p.tenant_id=$1 AND lower(p.sku)=lower($2) AND p.status<>'archived'`, [t.id, code]);
       if (bySku) return out(bySku, { match: 'sku', quantity: 1, line_total: Number(bySku.price) });
       throw errors.notFound('Nothing matches this code');
+    });
+  });
+
+  /**
+   * A scale label, explained (the barcode and scale wizard): how this store's setting reads it and which product that is; and, when
+   * the owner types what is printed on it (the weight or the price), every layout that would read it that way, each with the
+   * product its PLU belongs to here. Nothing is saved: the wizard saves the chosen layout through PUT /catalog/settings.
+   */
+  app.get('/catalog/scale-check', { preHandler: need('product.view') }, async (req) => {
+    const f = z.object({ code: z.string().min(1).max(40), weight: z.coerce.number().positive().max(1000).optional(), price: z.coerce.number().positive().max(1e7).optional() }).parse(req.query);
+    const code = normalizeCode(f.code); const t = tenant(req);
+    const weights = t.modules.has('weights');
+    const cfg = scaleConfig(t.settings);
+    if (!/^\d{13}$/.test(code) || !isGtin(code)) return { code, label: false, weights, config: cfg, current: null, candidates: [] };
+    return withTenant(t.id, async (c) => {
+      const byPlu = async (plu: string) => (await row<any>(c, `SELECT p.id, p.name, v.price, u.symbol AS unit, u.allows_decimal FROM products p JOIN product_variants v ON v.product_id=p.id AND v.tenant_id=p.tenant_id AND v.is_default
+          JOIN units u ON u.id=p.base_unit_id AND u.tenant_id=p.tenant_id WHERE p.tenant_id=$1 AND p.scale_plu IN ($2, ltrim($2, '0')) AND p.status<>'archived' LIMIT 1`, [t.id, plu])) || null;
+      const shape = (p: any) => (p ? { id: p.id, name: p.name, price: Number(p.price), unit: p.unit, allows_decimal: p.allows_decimal } : null);
+      const read = decodeScale(code, { ...cfg, enabled: true });
+      const current = read ? { ...read, product: shape(await byPlu(read.plu)) } : null;
+      const candidates = [];
+      for (const g of guessScale(code, { weight: f.weight, price: f.price })) candidates.push({ ...g, product: shape(await byPlu(g.plu)) });
+      // a layout whose PLU is already a product here is almost surely the right one
+      candidates.sort((a, b) => Number(!!b.product) - Number(!!a.product));
+      return { code, label: true, weights, config: cfg, current, candidates };
+    });
+  });
+
+  /** The wizard's last step: this product is the one the scale knows by that PLU (it is then sold by weight). */
+  app.put('/products/:id/scale-plu', { preHandler: [need('product.manage'), needModule('weights')] }, async (req) => {
+    const { id } = idParam.parse(req.params); const t = tenant(req);
+    const b = z.object({ plu: z.string().trim().regex(/^\d{1,6}$/) }).parse(req.body);
+    const plu = b.plu.replace(/^0+(?=\d)/, '');
+    return withTenant(t.id, async (c) => {
+      const p = await row<any>(c, `SELECT p.id, p.name, p.scale_plu, p.sold_by_weight, u.allows_decimal FROM products p JOIN units u ON u.id=p.base_unit_id AND u.tenant_id=p.tenant_id WHERE p.id=$1 AND p.tenant_id=$2 AND p.status<>'archived' FOR UPDATE OF p`, [id, t.id]);
+      if (!p) throw errors.notFound('Product');
+      if (!p.allows_decimal) throw errors.validation('This product is sold in whole units', 'الصنف ده بيتباع بالقطعة. غيّر وحدته لكيلو من صفحة الصنف الأول، وبعدين اربطه بالميزان.');
+      const other = await row<any>(c, `SELECT name FROM products WHERE tenant_id=$1 AND scale_plu IN ($2, lpad($2, 5, '0'), lpad($2, 6, '0')) AND status<>'archived' AND id<>$3`, [t.id, plu, id]);
+      if (other) throw errors.conflict(`PLU ${plu} belongs to another product`, `كود الميزان ده متسجّل على صنف تاني: «${other.name}».`);
+      await c.query(`UPDATE products SET scale_plu=$3, sold_by_weight=true, updated_at=now() WHERE id=$1 AND tenant_id=$2`, [id, t.id, plu]);
+      await auditIn(c, { tenantId: t.id, actor: actorOf(req), action: 'product.scale_plu', target: { type: 'product', id, label: p.name }, before: { scale_plu: p.scale_plu, sold_by_weight: p.sold_by_weight }, after: { scale_plu: plu, sold_by_weight: true } });
+      return { id, name: p.name, scale_plu: plu };
     });
   });
 

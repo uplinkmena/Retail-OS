@@ -1,6 +1,6 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('الطابعة والدرج والإيصال')" :description="$t('الطابعة والدرج بيتظبطوا على كل جهاز كاشير لوحده. شكل الإيصال واحد للمحل كله.')" />
+    <PageHeader :title="$t('الطابعة والقارئ والإيصال')" :description="$t('الطابعة والدرج والقارئ بيتظبطوا على كل جهاز كاشير لوحده. شكل الإيصال وإعداد الميزان واحد للمحل كله.')" />
     <UiSkeleton v-if="!s" :lines="10" />
     <div v-else class="dv-grid">
       <div class="stack lg" style="min-width:0">
@@ -70,6 +70,19 @@
           </div>
         </section>
 
+        <!-- the barcode scanner and the scale -->
+        <section class="panel">
+          <div class="panel-head"><h2><UiIcon name="barcode" :size="18" /> {{ $t('قارئ الباركود والميزان') }}</h2></div>
+          <div class="panel-body stack">
+            <div class="dv-wiz soft">
+              <UiIcon name="scale" :size="26" class="t-brand" />
+              <span class="grow stack" style="gap:2px"><strong>{{ $t('جرّب القارئ وظبّط الميزان') }}</strong><span class="caption t-3">{{ $t('امسح صنف وورقة من الميزان، والمعالج بيقولك كل حاجة شغالة ولا لأ ويظبطها معاك.') }}</span></span>
+              <UiButton variant="outline" icon="play" @click="scanWiz = true">{{ $t('ابدأ المعالج') }}</UiButton>
+            </div>
+            <UiSwitch v-model="devices.scan_auto_enter" :label="$t('كمّل المسح لوحده لو القارئ مابيبعتش Enter')" :hint="$t('على الجهاز ده بس. الحروف العربي اللي بتطلع من القارئ لما لغة الجهاز عربي بتتصلّح لوحدها دايمًا.')" />
+          </div>
+        </section>
+
         <!-- the store's receipt -->
         <section class="panel">
           <div class="panel-head"><h2><UiIcon name="receipt" :size="18" /> {{ $t('شكل الإيصال') }}</h2><span class="caption t-3">{{ $t('للمحل كله') }}</span></div>
@@ -121,6 +134,7 @@
       </aside>
     </div>
     <PrinterWizard :open="wizard" @close="wizard = false" @done="checkLink" />
+    <ScannerWizard :open="scanWiz" @close="scanWiz = false" />
   </div>
 </template>
 <script setup lang="ts">
@@ -134,6 +148,7 @@ import { devices, direct, kickDrawer, pairSerial, pairUsb, paperPx, printCanvas,
 import { drawReceipt } from '../printing';
 import ReceiptPaper from '../components/ReceiptPaper.vue';
 import PrinterWizard from '../components/PrinterWizard.vue';
+import ScannerWizard from '../components/ScannerWizard.vue';
 import { useRoute } from 'vue-router';
 import '../bookings.css';
 import '../books.css';
@@ -151,7 +166,7 @@ const MODES = computed(() => (support.windows ? [
   { value: 'usb', icon: 'link', label: t('طابعة حرارية USB'), hint: t('طباعة على طول من غير أسئلة، قطع الورق، وفتح الدرج'), off: !support.usb },
   { value: 'serial', icon: 'link', label: t('منفذ COM أو بلوتوث'), hint: t('للطابعات اللي بتظهر كمنفذ COM'), off: !support.serial },
 ]) as any[]);
-const wizard = ref(false);
+const wizard = ref(false); const scanWiz = ref(false);
 const QR = [{ value: 'shop', label: t('رابط المحل (العميل يطلب من موبايله)') }, { value: 'custom', label: t('رابط تختاره') }, { value: 'none', label: t('من غير') }];
 const prevPaper = ref<'58' | '80' | 'a4'>('80');
 
@@ -216,6 +231,7 @@ const hw: any = typeof navigator !== 'undefined' ? navigator : {};
 const route = useRoute();
 onMounted(async () => {
   if (route.query.wizard === '1' && support.windows) wizard.value = true;
+  if (route.query.wizard === 'scanner') scanWiz.value = true;
   checkLink(); for (const k of ['usb', 'serial']) { try { hw[k]?.addEventListener('connect', checkLink); hw[k]?.addEventListener('disconnect', checkLink); } catch { /* not supported here */ } }
   try { s.value = await api.get('/api/v1/settings'); Object.assign(r, s.value.receipt); saved = JSON.stringify(r); prevPaper.value = r.paper === 'a4' ? 'a4' : (String(devices.width) as any); loadQr(); }
   catch (e) { toast.error(errText(e)); }
@@ -237,6 +253,7 @@ onBeforeUnmount(() => { clearTimeout(qt); for (const k of ['usb', 'serial']) { t
 .dv-pick:disabled{opacity:.5}
 .dv-conn{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border-radius:var(--r-2);background:var(--tile-2)}
 .dv-wiz{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 16px;border-radius:var(--r-2);border:1.5px solid var(--brand);background:var(--brand-soft)}
+.dv-wiz.soft{border-color:var(--line);background:var(--tile-2)}
 .dv-more summary{cursor:pointer;font-weight:600;font-size:var(--fs-sm);color:var(--ink-2);min-height:44px;display:flex;align-items:center;gap:6px;list-style:none}
 .dv-more summary::-webkit-details-marker{display:none}
 .dv-more-i{transition:transform var(--t-fast) var(--ease)}
