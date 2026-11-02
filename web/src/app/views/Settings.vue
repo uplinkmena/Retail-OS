@@ -10,6 +10,8 @@
       <section class="panel">
         <div class="panel-head"><h2>{{ $t('شكل النظام') }}</h2><span class="caption t-3">{{ $t('اضغط على أي شكل تشوفه فورًا، وبعدين احفظ') }}</span></div>
         <div class="panel-body stack">
+          <p class="caption t-2">{{ $t('ده الشكل الأساسي للمحل كله. أي موظف يقدر يختار شكل تاني لنفسه بس من «حسابي».') }}</p>
+          <UiAlert v-if="mineLook" tone="info">{{ $t('انت مختار لنفسك شكل «{0}» من «حسابي»، فده اللي هيفضل ظاهر عندك بعد الحفظ. باقي الموظفين هيشوفوا الشكل اللي هنا.', [mineLook]) }}</UiAlert>
           <div class="grid auto-3">
             <button v-for="l in s.looks" :key="l.key" type="button" class="pick look-card" :class="{ on: br.look === l.key }" @click="pickLook(l)">
               <span class="look-prev" :class="'lp-' + l.key" aria-hidden="true"><i></i><i></i><i></i><b></b></span>
@@ -292,15 +294,15 @@
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import PageHeader from '../../shell/PageHeader.vue';
-import { UiTabs, UiField, UiInput, UiSelect, UiTextarea, UiSwitch, UiButton, UiIcon, UiSkeleton, UiError, UiEmpty, UiModal, currencyLabel, fmtDate, toast, confirm } from '../../ui';
+import { UiAlert, UiTabs, UiField, UiInput, UiSelect, UiTextarea, UiSwitch, UiButton, UiIcon, UiSkeleton, UiError, UiEmpty, UiModal, currencyLabel, fmtDate, toast, confirm } from '../../ui';
 import { api, errText } from '../../api';
-import { can, hasModule, loadMe, me } from '../session';
+import { applyMine, can, hasModule, loadMe, me } from '../session';
 import { lockAdminNow } from '../adminLock';
 const WhatsAppSection = defineAsyncComponent(() => import('./WhatsApp.vue'));
 const UpdatesPanel = defineAsyncComponent(() => import('../components/UpdatesPanel.vue'));
 const BackupPanel = defineAsyncComponent(() => import('../components/BackupPanel.vue'));
 import ChipsInput from '../components/ChipsInput.vue';
-import { applyTheme, LOOK_DEFAULTS, theme } from '../../theme';
+import { applyTheme, LOOK_DEFAULTS, LOOK_NAMES, theme } from '../../theme';
 import { t, L, locale } from '../../i18n';
 
 const route = useRoute(); const router = useRouter();
@@ -334,9 +336,11 @@ function fill(x: any) {
 async function load() { error.value = null; try { fill(await api.get('/api/v1/settings')); } catch (e) { error.value = e; } finally { loading.value = false; } }
 
 let dirty = false;
+/** this owner's own look, when they chose one in «حسابي» (it stays on their screen whatever the store's is) */
+const mineLook = computed(() => { const k = me.value?.user.preferences?.look as keyof typeof LOOK_NAMES | undefined; return k && LOOK_NAMES[k] ? (locale.value === 'en' ? LOOK_NAMES[k].en : LOOK_NAMES[k].ar) : ''; });
 function preview() { if (/^#[0-9a-f]{6}$/i.test(br.brand)) { dirty = true; applyTheme({ look: br.look as any, brand: br.brand, side: br.side as any, mode: me.value?.user.preferences?.mode || (br.mode as any) }, false); } }
 function pickLook(l: any) { br.look = l.key; if (!s.value.branding.brand || swatches.includes(br.brand)) br.brand = LOOK_DEFAULTS[l.key as 'wardiya'].brand; br.mode = l.mode; preview(); }
-function resetPreview() { fill(s.value); dirty = false; const b = s.value.branding; applyTheme({ look: b.look, brand: b.brand, side: b.side || 'dark', mode: me.value?.user.preferences?.mode || b.mode }); }
+function resetPreview() { fill(s.value); dirty = false; applyMine(); }
 async function saveBranding() {
   busy.value = true;
   try { fill(await api.put('/api/v1/settings/branding', { look: br.look, mode: br.mode, brand: br.brand, side: br.side, receipt_header: br.receipt_header || null, receipt_footer: br.receipt_footer || null })); dirty = false; await loadMe(); toast.success(t('تم حفظ الهوية، والشكل الجديد اتطبّق على كل الموظفين')); }
@@ -447,7 +451,7 @@ async function testScale() {
   catch (e) { scaleResult.value = { ok: false, text: t('مفيش صنف بالكود ده. اتأكد من إعداد الميزان ومن كود الصنف (PLU) في صفحة الصنف. ') + errText(e) }; }
 }
 onMounted(load);
-onBeforeUnmount(() => { if (dirty && s.value) { const b = s.value.branding; applyTheme({ look: b.look, brand: b.brand, mode: me.value?.user.preferences?.mode || b.mode }); } });
+onBeforeUnmount(() => { if (dirty && s.value) applyMine(); });
 void theme;
 </script>
 <style>

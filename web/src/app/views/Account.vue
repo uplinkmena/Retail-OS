@@ -25,6 +25,20 @@
             <dt>{{ $t('الفروع') }}</dt><dd>{{ me?.user.all_branches ? $t('كل الفروع') : (me?.branches || []).map((b: any) => b.name).join('، ') }}</dd>
           </dl>
           <div class="stack sm-gap">
+            <span class="label">{{ $t('شكل النظام عندي') }}</span>
+            <span class="caption t-3">{{ $t('بيتغيّر عندك انت بس، ومعاك على أي جهاز تدخل منه. الموظفين التانيين بيشوفوا شكل المحل.') }}</span>
+            <div class="acc-looks" role="radiogroup" :aria-label="$t('شكل النظام عندي')">
+              <button type="button" role="radio" class="pick acc-look" :class="{ on: !myLook }" :aria-checked="!myLook" @click="setLook(null)">
+                <span class="look-prev" :class="'lp-' + storeLook" aria-hidden="true"><i></i><i></i><i></i><b></b></span>
+                <strong class="sm">{{ $t('زي المحل') }}</strong><span class="caption t-3">{{ lookName(storeLook) }}</span>
+              </button>
+              <button v-for="k in lookKeys" :key="k" type="button" role="radio" class="pick acc-look" :class="{ on: myLook === k }" :aria-checked="myLook === k" @click="setLook(k)">
+                <span class="look-prev" :class="'lp-' + k" aria-hidden="true"><i></i><i></i><i></i><b></b></span>
+                <strong class="sm">{{ lookName(k) }}</strong>
+              </button>
+            </div>
+          </div>
+          <div class="stack sm-gap">
             <span class="label">{{ $t('وضع العرض على هذا الجهاز') }}</span>
             <div class="row" role="radiogroup" :aria-label="$t('وضع العرض')">
               <button v-for="m in modes" :key="m.key" type="button" role="radio" class="chip" :class="{ on: theme.mode === m.key }" :aria-checked="theme.mode === m.key" @click="setMode(m.key)"><UiIcon :name="m.icon" :size="14" />{{ m.label }}</button>
@@ -41,9 +55,9 @@ import { useRoute, useRouter } from 'vue-router';
 import PageHeader from '../../shell/PageHeader.vue';
 import { UiField, UiInput, UiButton, UiAlert, UiBadge, UiIcon, toast } from '../../ui';
 import { api, errText } from '../../api';
-import { me, loadMe } from '../session';
-import { theme, applyTheme, Mode } from '../../theme';
-import { t } from '../../i18n';
+import { me, loadMe, applyMine } from '../session';
+import { theme, applyTheme, Mode, Look, LOOK_NAMES } from '../../theme';
+import { t, locale } from '../../i18n';
 
 const route = useRoute(); const router = useRouter();
 const forced = computed(() => route.query.force === '1' || me.value?.user.must_change_password);
@@ -65,4 +79,22 @@ async function save() {
   } catch (e) { err.value = errText(e); } finally { busy.value = false; }
 }
 function setMode(m: Mode) { applyTheme({ mode: m }); api.put('/api/v1/me/preferences', { mode: m }).catch(() => undefined); }
+
+/* this staff member's own look over the store's: shown at once, kept with their account */
+const lookKeys = Object.keys(LOOK_NAMES) as Look[];
+const storeLook = computed<Look>(() => (me.value?.tenant.branding?.look || 'pro') as Look);
+const myLook = computed<Look | null>(() => (me.value?.user.preferences?.look as Look) || null);
+const lookName = (k: Look) => (locale.value === 'en' ? LOOK_NAMES[k]?.en : LOOK_NAMES[k]?.ar) || k;
+async function setLook(k: Look | null) {
+  if (!me.value) return;
+  me.value.user.preferences = { ...(me.value.user.preferences || {}), look: k };
+  applyMine();
+  try { await api.put('/api/v1/me/preferences', { look: k }); toast.success(k ? t('شكلك بقى «{0}»', [lookName(k)]) : t('رجعت لشكل المحل')); }
+  catch (e) { toast.error(errText(e)); }
+}
 </script>
+<style>
+.acc-looks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.acc-look{padding:10px;gap:6px}
+.acc-look .look-prev{height:64px}
+</style>

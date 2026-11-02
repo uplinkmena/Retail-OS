@@ -11,11 +11,15 @@ export async function loadMe() {
     me.value = await api.get('/api/v1/me');
     setAdminLock(me.value.admin_lock);
     setWords(me.value.tenant.words);
-    const b = me.value.tenant.branding || {};
-    const pref = me.value.user.preferences?.mode;
-    applyTheme({ look: b.look, brand: b.brand, mode: pref || b.mode, side: b.side });
+    applyMine();
   } catch { me.value = null; }
   return me.value;
+}
+/** The store's look and colour, with this staff member's own look and light/dark over them when they chose one. */
+export function applyMine() {
+  if (!me.value) return;
+  const b = me.value.tenant.branding || {}; const p = me.value.user.preferences || {};
+  applyTheme({ look: p.look || b.look, brand: b.brand, mode: p.mode || b.mode, side: b.side });
 }
 export const perms = computed<Set<string>>(() => new Set<string>(me.value?.permissions || []));
 export const mods = computed<Set<string>>(() => new Set<string>(me.value?.modules || []));

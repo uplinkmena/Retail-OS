@@ -2,6 +2,7 @@ import { createApp } from 'vue';
 import { createRouter, createWebHistory } from 'vue-router';
 import { t } from '../i18n';
 import '../ui/tokens.css';
+import '../ui/looks-2026.css';
 import App from './App.vue';
 import { api, setAuthHandlers } from '../api';
 import { bootTheme } from '../theme';

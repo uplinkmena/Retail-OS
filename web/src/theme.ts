@@ -1,7 +1,7 @@
 import { reactive } from 'vue';
 
 /** Runtime theming: the store's look, light/dark, and brand colour. See docs/DESIGN.md. */
-export type Look = 'pro' | 'wardiya' | 'raff' | 'souq';
+export type Look = 'pro' | 'wardiya' | 'raff' | 'souq' | 'ballour' | 'ghroub' | 'neon' | 'bento' | 'anbar';
 export type Mode = 'light' | 'dark' | 'auto';
 
 /** Fonts ship with the app (no Google Fonts): a store on a flaky or offline connection still renders Arabic correctly. */
@@ -10,12 +10,28 @@ const FONTS: Record<Look, () => Promise<unknown>[]> = {
   wardiya: () => [import('@fontsource/noto-kufi-arabic/400.css'), import('@fontsource/noto-kufi-arabic/500.css'), import('@fontsource/noto-kufi-arabic/600.css'), import('@fontsource/noto-kufi-arabic/700.css'), import('@fontsource/jetbrains-mono/400.css'), import('@fontsource/jetbrains-mono/700.css')],
   raff: () => [import('@fontsource/ibm-plex-sans-arabic/400.css'), import('@fontsource/ibm-plex-sans-arabic/500.css'), import('@fontsource/ibm-plex-sans-arabic/600.css'), import('@fontsource/ibm-plex-sans-arabic/700.css'), import('@fontsource/ibm-plex-mono/400.css'), import('@fontsource/ibm-plex-mono/600.css')],
   souq: () => [import('@fontsource/almarai/400.css'), import('@fontsource/almarai/700.css'), import('@fontsource/almarai/800.css'), import('@fontsource/lalezar/400.css')],
+  ballour: () => [import('@fontsource/ibm-plex-sans-arabic/400.css'), import('@fontsource/ibm-plex-sans-arabic/500.css'), import('@fontsource/ibm-plex-sans-arabic/600.css'), import('@fontsource/ibm-plex-sans-arabic/700.css'), import('@fontsource/ibm-plex-mono/400.css'), import('@fontsource/ibm-plex-mono/600.css')],
+  ghroub: () => [import('@fontsource/almarai/400.css'), import('@fontsource/almarai/700.css'), import('@fontsource/almarai/800.css')],
+  neon: () => [import('@fontsource/ibm-plex-sans-arabic/400.css'), import('@fontsource/ibm-plex-sans-arabic/500.css'), import('@fontsource/ibm-plex-sans-arabic/600.css'), import('@fontsource/ibm-plex-sans-arabic/700.css'), import('@fontsource/jetbrains-mono/400.css'), import('@fontsource/jetbrains-mono/700.css')],
+  bento: () => [import('@fontsource/ibm-plex-sans-arabic/400.css'), import('@fontsource/ibm-plex-sans-arabic/500.css'), import('@fontsource/ibm-plex-sans-arabic/600.css'), import('@fontsource/ibm-plex-sans-arabic/700.css'), import('@fontsource/ibm-plex-mono/400.css'), import('@fontsource/ibm-plex-mono/600.css')],
+  anbar: () => [import('@fontsource/ibm-plex-sans-arabic/400.css'), import('@fontsource/ibm-plex-sans-arabic/500.css'), import('@fontsource/ibm-plex-sans-arabic/600.css'), import('@fontsource/ibm-plex-sans-arabic/700.css'), import('@fontsource/noto-kufi-arabic/500.css'), import('@fontsource/noto-kufi-arabic/600.css'), import('@fontsource/ibm-plex-mono/400.css')],
 };
 export const LOOK_DEFAULTS: Record<Look, { mode: Mode; brand: string }> = {
   pro: { mode: 'light', brand: '#F2B233' },
   wardiya: { mode: 'dark', brand: '#F2B233' },
   raff: { mode: 'light', brand: '#0B5FD6' },
   souq: { mode: 'light', brand: '#0F5C45' },
+  ballour: { mode: 'light', brand: '#4F46E5' },
+  ghroub: { mode: 'light', brand: '#E11D48' },
+  neon: { mode: 'dark', brand: '#00E5FF' },
+  bento: { mode: 'light', brand: '#0F766E' },
+  anbar: { mode: 'dark', brand: '#D4A944' },
+};
+
+/** Every look by name, for a staff member choosing their own (the store's descriptions come from the server, for the owner). */
+export const LOOK_NAMES: Record<Look, { ar: string; en: string }> = {
+  pro: { ar: 'احترافي', en: 'Professional' }, wardiya: { ar: 'الوردية', en: 'Shift' }, raff: { ar: 'الرف', en: 'Shelf' }, souq: { ar: 'السوق', en: 'Market' },
+  ballour: { ar: 'بلّور', en: 'Frost' }, ghroub: { ar: 'غروب', en: 'Sunset' }, neon: { ar: 'نيون', en: 'Neon' }, bento: { ar: 'بنتو', en: 'Bento' }, anbar: { ar: 'عنبر', en: 'Amber' },
 };
 
 /** The «احترافي» look's sidebar: dark navy, or light like the other UPLINKO consoles (a store setting). */

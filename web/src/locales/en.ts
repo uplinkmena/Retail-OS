@@ -7081,4 +7081,11 @@ export const en: Record<string, string> = {
 "لسه باهتة؟ الورق ممكن يكون قديم أو رخيص. جرّب رول جديد.": "Still faint? The paper may be old or cheap. Try a new roll.",
 "غالبًا الرول متركّب بالمقلوب: الورق الحراري بيطبع من وش واحد بس. اقلب الرول (اخربش بضفرك على الورقة: الوش اللي بيسوّد هو اللي يطلع لفوق) ودوس «اطبع تاني».": "The roll is most likely in upside down: thermal paper prints on one side only. Turn the roll over (scratch the paper with a fingernail: the side that goes dark faces up) and press “Print again”.",
 "الطابعة اتظبطت. أي فاتورة جديدة هتطبع عليها على طول.": "The printer is set up. Every new invoice prints on it straight away.",
+"شكل النظام عندي": "My look",
+"بيتغيّر عندك انت بس، ومعاك على أي جهاز تدخل منه. الموظفين التانيين بيشوفوا شكل المحل.": "It changes for you only, on any device you sign in from. Everyone else sees the store's look.",
+"زي المحل": "Same as the store",
+"شكلك بقى «{0}»": "Your look is now “{0}”",
+"رجعت لشكل المحل": "Back to the store's look",
+"ده الشكل الأساسي للمحل كله. أي موظف يقدر يختار شكل تاني لنفسه بس من «حسابي».": "This is the whole store's look. Anyone can pick another one for themselves only, from “My account”.",
+"انت مختار لنفسك شكل «{0}» من «حسابي»، فده اللي هيفضل ظاهر عندك بعد الحفظ. باقي الموظفين هيشوفوا الشكل اللي هنا.": "You chose “{0}” for yourself in “My account”, so that is what you keep seeing after saving. Everyone else sees the look chosen here.",
 };

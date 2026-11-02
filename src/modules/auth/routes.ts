@@ -1,4 +1,5 @@
 import { FastifyInstance } from 'fastify';
+import { LOOK_KEYS, LookKey } from '../../catalog/themes';
 import { trialLock, subscribeLink } from '../trials/core';
 import { renewLease } from '../../platform/license';
 import { z } from 'zod';
@@ -108,7 +109,9 @@ export async function meRoutes(app: FastifyInstance) {
 
   app.put('/me/preferences', async (req) => {
     const s = staff(req), t = tenant(req);
-    const b = z.object({ mode: z.enum(['light', 'dark', 'auto']).optional(), locale: z.enum(['ar', 'en']).optional() }).parse(req.body);
+    // look: this staff member's own look over the store's (null = the store's again)
+    const b = z.object({ mode: z.enum(['light', 'dark', 'auto']).optional(), locale: z.enum(['ar', 'en']).optional(),
+      look: z.enum(LOOK_KEYS as [LookKey, ...LookKey[]]).nullable().optional() }).parse(req.body);
     await withTenant(t.id, (c) => c.query(`UPDATE users SET preferences = preferences || $3::jsonb WHERE id=$1 AND tenant_id=$2`, [s.id, t.id, JSON.stringify(b)]));
     return { ok: true };
   });
