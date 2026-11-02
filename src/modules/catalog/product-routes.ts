@@ -48,6 +48,7 @@ export async function productRoutes(app: FastifyInstance) {
     const where = ['p.tenant_id=$1']; const params: any[] = [t.id];
     const add = (sql: string, v: any) => { params.push(v); where.push(sql.replace('$?', `$${params.length}`)); };
     if (!f.status) where.push(`p.status <> 'archived'`); else if (f.status !== 'all') add('p.status=$?', f.status);
+    where.push(`coalesce(left(p.sku, 8), '') <> '__quick_'`);
     if (f.kind) add('p.kind=$?', f.kind);
     if (f.category_id) add('(p.category_id=$? OR p.category_id IN (SELECT id FROM categories WHERE parent_id=$? AND tenant_id=p.tenant_id))'.replace('$?', `$${params.length + 1}`), f.category_id);
     if (f.brand_id) add('p.brand_id=$?', f.brand_id);

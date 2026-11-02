@@ -182,6 +182,27 @@
           </div>
         </section>
         <div class="row" v-if="can('settings.manage')"><UiButton variant="primary" :loading="busy" @click="savePos">{{ $t('حفظ') }}</UiButton></div>
+
+        <!-- quick sale: an amount instead of items (src/modules/pos/quick.ts) -->
+        <section v-if="qf" class="panel">
+          <div class="panel-head"><h2>{{ $t('البيع السريع') }}</h2><span class="caption t-3">{{ $t('بيع بالمبلغ من غير أصناف') }}</span></div>
+          <div class="panel-body stack">
+            <p class="caption t-2">{{ $t('الكاشير يكتب قيمة مشتريات الزبون ويدوس Enter، وEnter تاني تقفل الفاتورة كاش وتطبع على طول. مفيش خصم من المخزن، والفاتورة والتقارير بتطلع باسم القسم.') }}</p>
+            <UiSwitch v-model="qf.enabled" :label="$t('تشغيل البيع السريع')" :hint="$t('ولما يبقى شغال، كتابة رقم القسم وEnter في خانة الباركود بتفتحه في أي وقت.')" />
+            <template v-if="qf.enabled">
+              <UiSwitch v-model="qf.start" :label="$t('الكاشير يفتح على خانة المبلغ على طول')" :hint="$t('لو مقفول، الكاشير بيفتح عادي وتكتب 1 وEnter عشان تفتح البيع السريع.')" />
+              <span class="label">{{ $t('الأقسام') }}</span>
+              <p class="caption t-3">{{ $t('كل قسم له رقم من 1 لـ 9 واسم بيطلع في الفاتورة والتقارير. في الكاشير ↑ و↓ بينقلوا بينهم.') }}</p>
+              <div v-for="(d, i) in qf.departments" :key="i" class="row" style="align-items:flex-end;gap:10px;flex-wrap:nowrap">
+                <UiField :label="$t('الرقم')" v-slot="x" style="width:96px;flex:none"><UiSelect :id="x.id" v-model="d.code" :options="codeOptions(d)" /></UiField>
+                <UiField :label="$t('الاسم في الفاتورة')" v-slot="x" class="grow"><UiInput :id="x.id" v-model="d.name" :placeholder="$t('زي: مشتريات')" /></UiField>
+                <UiButton v-if="qf.departments.length > 1" variant="ghost" icon="trash" :aria-label="$t('حذف القسم')" @click="qf.departments.splice(i, 1)" />
+              </div>
+              <div><UiButton v-if="qf.departments.length < 9" variant="outline" icon="plus" @click="addDept">{{ $t('قسم تاني') }}</UiButton></div>
+            </template>
+            <div class="row" v-if="can('settings.manage')"><UiButton variant="primary" :loading="busy" :disabled="!quickOk" @click="saveQuick">{{ $t('احفظ البيع السريع') }}</UiButton></div>
+          </div>
+        </section>
       </template>
     </div>
 
@@ -365,7 +386,23 @@ const slug = (v: string, i: number) => (v.toLowerCase().replace(/[^a-z0-9]+/g, '
 watch(tab, async (v) => { if (v === 'catalog' && !cf.value) { const m = await api.get('/api/v1/catalog/meta'); cf.value = { share_global: m.settings.share_global, scale: { ...m.settings.scale }, product_fields: (m.settings.product_fields || []).map((x: any) => ({ ...x, options: x.options || [], key_locked: true })) }; } }, { immediate: true });
 // ---- till settings
 const posf = ref<any>(null);
-watch(tab, async (v) => { if (v === 'pos' && !posf.value) posf.value = { ...(await api.get('/api/v1/pos/boot')).settings }; }, { immediate: true });
+watch(tab, async (v) => { if (v === 'pos' && !posf.value) { const b = await api.get('/api/v1/pos/boot'); posf.value = { ...b.settings }; fillQuick(b.quick); } }, { immediate: true });
+// ---- quick sale: on or off, where the till opens, the departments (src/modules/pos/quick.ts)
+const qf = ref<any>(null);
+function fillQuick(q: any) {
+  qf.value = { enabled: !!q?.enabled, start: q?.start !== false, departments: (q?.departments || []).map((d: any) => ({ code: String(d.code), name: d.name })) };
+  if (!qf.value.departments.length) qf.value.departments = [{ code: '1', name: t('مشتريات') }];
+}
+const quickOk = computed(() => !!qf.value && (!qf.value.enabled || (qf.value.departments.every((d: any) => d.name.trim()) && new Set(qf.value.departments.map((d: any) => d.code)).size === qf.value.departments.length)));
+const codeOptions = (d: any) => '123456789'.split('').filter((c) => c === d.code || !qf.value.departments.some((x: any) => x.code === c)).map((c) => ({ value: c, label: c }));
+function addDept() { const used = new Set(qf.value.departments.map((d: any) => d.code)); const c = '123456789'.split('').find((x) => !used.has(x)); if (c) qf.value.departments.push({ code: c, name: '' }); }
+async function saveQuick() {
+  busy.value = true;
+  try {
+    fillQuick(await api.put('/api/v1/pos/quick', { enabled: qf.value.enabled, start: qf.value.start, departments: qf.value.departments.map((d: any) => ({ code: d.code, name: d.name.trim() })) }));
+    toast.success(qf.value.enabled ? t('البيع السريع شغال') : t('البيع السريع اتقفل'));
+  } catch (e) { toast.error(errText(e)); } finally { busy.value = false; }
+}
 async function savePos() {
   busy.value = true;
   try {

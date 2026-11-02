@@ -1,4 +1,5 @@
 import { FastifyInstance, FastifyRequest } from 'fastify';
+import { quickView } from './quick';
 import { z } from 'zod';
 import { PoolClient } from 'pg';
 import { row, rows, withTenant } from '../../platform/db';
@@ -120,6 +121,7 @@ export async function posRoutes(app: FastifyInstance) {
         settings: posSettings(t.settings),
         tax: taxConfig(t.settings),
         scale: scaleConfig(t.settings),
+        quick: await quickView(c, t.id, t.settings),
         currency: t.currency,
         modules: ['cash_register', 'crm', 'credit_accounts', 'customer_display', 'weights', 'serials', 'batches_expiry', 'approvals'].filter((m) => t.modules.has(m)),
         can: {
@@ -212,7 +214,8 @@ export async function posRoutes(app: FastifyInstance) {
         if (reg) warehouseId = await registerWarehouse(c, t.id, reg);
       }
       const params: any[] = [t.id, warehouseId];
-      const where = [`v.tenant_id=$1`, `v.status='active'`, `p.status='active'`];
+      // the hidden items (quick-sale departments, the delivery fee, labour…) are added by their own buttons, never found here
+      const where = [`v.tenant_id=$1`, `v.status='active'`, `p.status='active'`, `coalesce(left(p.sku, 2), '') <> '__'`];
       if (f.category_id) { params.push(f.category_id); where.push(`(p.category_id=$${params.length} OR p.category_id IN (SELECT id FROM categories WHERE parent_id=$${params.length} AND tenant_id=p.tenant_id))`); }
       if (f.q) {
         params.push(like(f.q), codeVariants(normalizeCode(f.q)));

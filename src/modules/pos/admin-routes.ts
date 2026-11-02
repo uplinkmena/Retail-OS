@@ -1,4 +1,5 @@
 import { FastifyInstance } from 'fastify';
+import { ensureQuickItems, quickView } from './quick';
 import { z } from 'zod';
 import { row, rows, withTenant } from '../../platform/db';
 import { auditIn, snapshot } from '../../platform/audit';
@@ -169,6 +170,23 @@ export async function salesAdminRoutes(app: FastifyInstance) {
         [t.id, id, b.branch_id, b.warehouse_id ?? null, b.code, b.name, b.layout, b.status, b.offline_enabled]);
       await auditIn(c, { tenantId: t.id, actor: actorOf(req), action: 'register.updated', branchId: b.branch_id, target: { type: 'register', id, label: b.name }, before: snapshot(cur), after: snapshot(r) });
       return r;
+    });
+  });
+
+  /* ---------- quick sale: on or off, where the till opens, the departments (src/modules/pos/quick.ts) ---------- */
+  app.put('/pos/quick', { preHandler: need('settings.manage') }, async (req) => {
+    const t = tenant(req);
+    const b = z.object({
+      enabled: z.boolean(), start: z.boolean(),
+      departments: z.array(z.object({ code: z.string().regex(/^[1-9]$/), name: z.string().trim().min(1).max(40) })).min(1).max(9)
+        .refine((d) => new Set(d.map((x) => x.code)).size === d.length, 'one name per number'),
+    }).parse(req.body);
+    return withTenant(t.id, async (c) => {
+      const r = await row<any>(c, `UPDATE tenants SET settings = jsonb_set(coalesce(settings,'{}'::jsonb), '{quick_sale}', $2::jsonb, true) WHERE id=$1 RETURNING settings`, [t.id, JSON.stringify(b)]);
+      // turned off, every department's item is put away, so nothing can be sold at a typed price any more
+      await ensureQuickItems(c, t.id, b.enabled ? b.departments : []);
+      await auditIn(c, { tenantId: t.id, actor: actorOf(req), action: 'pos.quick_updated', target: { type: 'settings', id: t.id, label: 'quick_sale' }, after: b });
+      return quickView(c, t.id, r!.settings);
     });
   });
 

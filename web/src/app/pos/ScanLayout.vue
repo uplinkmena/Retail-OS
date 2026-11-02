@@ -1,7 +1,22 @@
 <template>
   <div class="pos-body scan">
     <main class="scan-main">
-      <label class="scan-bar" :for="'pos-scan'">
+      <!-- quick sale: the amount, Enter; Enter on the empty box closes and prints; ↑ ↓ change the department -->
+      <template v-if="quick">
+        <div v-if="quick.depts.length > 1" class="quick-depts" role="radiogroup" :aria-label="$t('القسم')">
+          <button v-for="d in quick.depts" :key="d.code" type="button" role="radio" class="quick-dept" :class="{ on: d.code === quick.dept }" :aria-checked="d.code === quick.dept" @click="$emit('quick-dept', d.code); focusBox()">
+            <span class="quick-dept-n num">{{ d.code }}</span>{{ d.name }}
+          </button>
+        </div>
+        <label class="scan-bar quick-bar" :for="'pos-scan'">
+          <span class="quick-name">{{ deptName }}</span>
+          <input id="pos-scan" ref="box" data-pos-scan type="text" inputmode="decimal" v-model="code" :placeholder="$t('اكتب المبلغ')" autocomplete="off" :aria-label="$t('المبلغ')"
+            @keydown.enter.prevent="fireQuick" @keydown.up.prevent="$emit('quick-dept', -1)" @keydown.down.prevent="$emit('quick-dept', 1)" />
+          <kbd class="pos-kbd">Enter</kbd>
+        </label>
+        <p class="caption t-3 quick-help">{{ cart.lines.length ? $t('Enter على الخانة الفاضية: الفاتورة تتقفل وتطبع. أو اكتب مبلغ تاني.') : $t('اكتب المبلغ ودوس Enter، وبعدين Enter تاني تقفل وتطبع.') }}<template v-if="quick.depts.length > 1"> {{ $t('↑ و↓ يغيّروا القسم.') }}</template></p>
+      </template>
+      <label v-else class="scan-bar" :for="'pos-scan'">
         <UiIcon name="barcode" :size="24" />
         <input id="pos-scan" ref="box" data-pos-scan type="text" v-model="code" :placeholder="$t('امسح الباركود أو اكتب اسم الصنف أو كوده')" autocomplete="off" @keydown.enter.prevent="fire" />
         <kbd class="pos-kbd">F2</kbd>
@@ -114,8 +129,10 @@ import ProductThumb from '../components/ProductThumb.vue';
 import { UiButton, UiIcon, UiEmpty, fmtMoney, fmtNum, fmtDec, currencyLabel } from '../../ui';
 import { t } from '../../i18n';
 
-const props = defineProps<{ cart: any; totals: any; paid: number; remaining: number; change: number; boot: any; currency: string; results: any[]; searching: boolean; categories: any[]; busy: boolean; lastAdded: any }>();
-const emit = defineEmits(['scan', 'search', 'add', 'select', 'qty', 'remove', 'pay', 'amount', 'customer', 'discount', 'offer', 'park', 'complete', 'clear']);
+const props = defineProps<{ cart: any; totals: any; paid: number; remaining: number; change: number; boot: any; currency: string; results: any[]; searching: boolean; categories: any[]; busy: boolean; lastAdded: any;
+  /** quick sale on this till: its departments and the one the next amount goes to */
+  quick?: { depts: { code: string; name: string }[]; dept: string } | null }>();
+const emit = defineEmits(['scan', 'search', 'add', 'select', 'qty', 'remove', 'pay', 'amount', 'customer', 'discount', 'offer', 'park', 'complete', 'clear', 'quick', 'quick-dept']);
 // what the shop's own rules took — an automatic offer, a tier, a coupon, points — is already folded into
 // discount_total, so the cashier's own discount is whatever is left of it
 const allowance = computed(() => props.cart.offer?.allowance || null);
@@ -132,10 +149,23 @@ const methods = [
 const active = computed(() => props.cart.payments[0]?.method);
 const methodLabel = (m: string) => methods.find((x) => x.method === m)?.label || m;
 function fire() { emit('scan', code.value); code.value = ''; }
+function fireQuick() { emit('quick', code.value); code.value = ''; }
+const deptName = computed(() => props.quick?.depts.find((d) => d.code === props.quick?.dept)?.name || props.quick?.depts[0]?.name || '');
+function focusBox() { box.value?.focus(); }
 </script>
 <style>
 .pos-pay{width:440px;flex:none;display:flex;flex-direction:column;gap:14px;padding:16px;background:var(--tile);border-inline-start:1px solid var(--line)}
 .scan-bar{height:60px;flex:none;display:flex;align-items:center;gap:12px;padding:0 16px;background:var(--tile);border:2px solid var(--brand);border-radius:var(--r-2);color:var(--brand-text)}
+.quick-bar{height:76px}
+.quick-bar input{font-size:30px;font-weight:700;font-family:var(--mono);direction:ltr;text-align:left}
+.quick-bar input:placeholder-shown{font-family:var(--font);font-weight:400;font-size:20px;direction:rtl;text-align:right}
+.quick-name{flex:none;max-width:40%;padding:6px 12px;border-radius:var(--r-pill);background:var(--brand-soft);color:var(--ink);font-weight:700;font-size:var(--fs-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.quick-depts{display:flex;flex-wrap:wrap;gap:8px}
+.quick-dept{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border:1.5px solid var(--line);border-radius:var(--r-pill);background:var(--tile);color:var(--ink-2);font-size:var(--fs-sm);font-weight:600}
+.quick-dept.on{border-color:var(--brand);background:var(--brand-soft);color:var(--ink)}
+.quick-dept-n{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--tile-2);font-size:12px}
+.quick-dept.on .quick-dept-n{background:var(--brand);color:var(--brand-ink)}
+.quick-help{margin:-4px 0 0}
 .scan-bar input{flex:1;min-width:0;border:0;outline:none;background:transparent;color:var(--ink);font-size:17px;font-family:inherit}
 .scan-added{display:flex;align-items:center;gap:8px;color:var(--ok);font-size:var(--fs-sm)}
 .scan-hits{display:flex;flex-direction:column;gap:4px;padding:8px;background:var(--tile);border:1px solid var(--line);border-radius:var(--r-2)}

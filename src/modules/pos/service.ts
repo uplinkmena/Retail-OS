@@ -1,4 +1,5 @@
 import { PoolClient } from 'pg';
+import { isQuickSku } from './quick';
 import { row, rows } from '../../platform/db';
 import { errors } from '../../platform/errors';
 import { nextCounter } from '../catalog/service';
@@ -161,10 +162,13 @@ export async function priceCart(c: PoolClient, ctx: PriceCtx, input: { lines: Ca
     const choice = ctx.modules.has('modifiers') ? applyModifiers(mods.get(v.product_id), l.modifiers || [], itemLabel(v), !ctx.lenientModifiers) : { delta: 0, chosen: [] };
     // a pack price divided into base units keeps four places, so the pack itself adds up to its own price
     let unit = pk ? Math.round((own.price + choice.delta) * 10000) / 10000 : m2(own.price + choice.delta);
+    // a quick-sale department has no price of its own: the cashier types the amount, which the owner allowed by turning it on
+    const quick = isQuickSku(v.sku);
     if (l.unit_price !== undefined && l.unit_price !== null && m2(l.unit_price) !== unit) {
-      if (!ctx.canOverridePrice) throw errors.forbidden('Price override not allowed', 'pos.price_override');
+      if (!ctx.canOverridePrice && !quick) throw errors.forbidden('Price override not allowed', 'pos.price_override');
       unit = m2(Math.max(0, l.unit_price));
     }
+    if (quick && unit <= 0) throw errors.validation('A quick sale needs an amount', `«${itemLabel(v)}»: اكتب المبلغ`);
     const gross = m2(unit * qty);
     let discount = m2(Math.max(0, l.discount_amount ?? 0));
     if (l.discount_pct) discount = m2(Math.max(discount, (gross * Math.min(100, Math.max(0, l.discount_pct))) / 100));

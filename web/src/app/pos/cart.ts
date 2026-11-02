@@ -137,7 +137,8 @@ export function useCart(tax: () => TaxCfg) {
     // the same dish with different choices is a different line: a large one and a small one are two plates
     const sig = (m: { id: string }[] | undefined) => (m || []).map((x) => x.id).sort().join(',');
     const i = state.lines.findIndex((l) => l.variant_id === item.variant_id && l.serial_kind === 'none' && !l.discount_amount && sig(l.modifiers) === sig(item.modifiers) && (l.pack_id || null) === (item.pack_id || null));
-    if (i >= 0 && item.match !== 'scale') {
+    // a weighed label and a quick-sale amount are each their own line: two amounts of «مشتريات» are never one line of two
+    if (i >= 0 && item.match !== 'scale' && item.match !== 'quick') {
       state.lines[i].qty = q3(state.lines[i].qty + qty);
       state.selected = i;
       return state.lines[i];
@@ -145,7 +146,7 @@ export function useCart(tax: () => TaxCfg) {
     const line: CartLine = {
       variant_id: item.variant_id, product_id: item.product_id, name: item.name,
       unit_label: item.unit_label ?? null, allows_decimal: !!item.allows_decimal,
-      qty: q3(qty), unit_price: Number(item.unit_price ?? item.price ?? 0), list_price: Number(item.unit_price ?? item.price ?? 0),
+      qty: q3(qty), unit_price: Number(item.unit_price ?? item.price ?? 0), list_price: Number(item.list_price ?? item.unit_price ?? item.price ?? 0),
       discount_amount: 0, discount_pct: null, tax_rate: Number(item.tax_rate ?? 0),
       serials: [], serial_kind: item.serial_kind || 'none', track_expiry: !!item.track_expiry,
       thumb: item.thumb ?? null, available: Number(item.available ?? 0), note: item.note ?? null,

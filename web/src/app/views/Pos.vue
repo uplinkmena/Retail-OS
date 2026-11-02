@@ -59,10 +59,11 @@
         @scan="onScan" @search="(q: string, c: string | null) => onSearch(q, c)" @add="addItem" @select="(i: number) => (cart.state.selected = i)"
         @qty="(p: any) => cart.setQty(p.i, p.qty)" @remove="cart.remove" @pay="payWith" @amount="setAmount"
         @customer="customerOpen = true" @discount="openDiscount" @offer="openOffer" @park="park" @complete="complete" @clear="askClear"
+        :quick="quickProp" @quick="onQuick" @quick-dept="moveDept"
       />
 
-      <footer v-if="layout === 'scan'" class="pos-foot">
-        <span v-for="k in keyLegend" :key="k.key" class="pos-key-hint"><kbd class="pos-kbd">{{ k.key }}</kbd>{{ k.label }}</span>
+      <footer v-if="layout === 'scan' || quickProp" class="pos-foot">
+        <span v-for="(k, i) in (quickProp ? quickLegend : keyLegend)" :key="k.key + i" class="pos-key-hint"><kbd class="pos-kbd">{{ k.key }}</kbd>{{ k.label }}</span>
         <div class="grow"></div>
         <span class="caption">{{ $t('المخزن') }}: {{ registerName }}</span>
       </footer>
@@ -273,7 +274,7 @@
 <script setup lang="ts">
 import { devices, drawerReady, support } from '../devices';
 import { afterSale, openDrawer, printSale } from '../printing';
-import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { UiAlert, UiButton, UiDrawer, UiIcon, UiInput, UiField, UiSelect, UiModal, UiEmpty, UiSkeleton, UiStat, fmtMoney, fmtNum, fmtDate, fmtRel, toast, confirm, prompt } from '../../ui';
 import { api, errText, qs } from '../../api';
@@ -282,7 +283,8 @@ import { t } from '../../i18n';
 import { useCart, m2 } from '../pos/cart';
 import { canSellOffline, forget, loadLocalState, localSale, localScan, localSearch, offline, probe, pullSnapshot, queueAction, queued, sync, till, watchConnection } from '../pos/offline';
 import ScanLayout from '../pos/ScanLayout.vue';
-import { alternative, cleanScan, watchScans } from '../pos/scanner';
+import { alternative, cleanScan, latinDigits, watchScans } from '../pos/scanner';
+import { looksLikeCode, parseAmount } from '../pos/quick';
 import GridLayout from '../pos/GridLayout.vue';
 import TouchLayout from '../pos/TouchLayout.vue';
 import ModifierPicker from '../components/ModifierPicker.vue';
@@ -307,7 +309,8 @@ const shift = computed(() => boot.value?.shift || null);
 const registerName = computed(() => boot.value?.registers.find((r: any) => r.id === registerId.value)?.name || '');
 const needShift = computed(() => !!boot.value && boot.value.modules.includes('cash_register') && boot.value.settings.require_shift && (!shift.value || shift.value.register_id !== registerId.value));
 const layout = computed(() => boot.value?.layout || 'scan');
-const layoutComp = computed(() => ({ scan: ScanLayout, grid: GridLayout, touch: TouchLayout } as any)[layout.value] || ScanLayout);
+// quick sale is typed, so it is always the scan till: the amount box, the lines and the payment beside them
+const layoutComp = computed(() => (quickProp.value ? ScanLayout : ({ scan: ScanLayout, grid: GridLayout, touch: TouchLayout } as any)[layout.value] || ScanLayout));
 const elapsed = computed(() => {
   if (!shift.value) return '';
   const s = Math.max(0, Math.floor((now.value - new Date(shift.value.opened_at).getTime()) / 1000));
@@ -318,6 +321,50 @@ const keyLegend = [
   { key: 'F3', label: t('عروض') }, { key: 'F6', label: t('خصم') }, { key: 'F7', label: t('تعليق') }, { key: 'F8', label: t('كاش') },
   { key: 'Del', label: t('حذف سطر') }, { key: 'Enter', label: t('إنهاء') },
 ];
+const quickLegend = [
+  { key: 'Enter', label: t('أضف المبلغ') }, { key: 'Enter', label: t('على الفاضي: اقفل واطبع') }, { key: '↑↓', label: t('القسم') },
+  { key: 'F8', label: t('كاش') }, { key: 'F9', label: t('كارت') }, { key: 'F10', label: t('محفظة') }, { key: 'F11', label: t('آجل') },
+  { key: 'F4', label: t('العميل') }, { key: 'F6', label: t('خصم') }, { key: 'F5', label: t('مرتجع') }, { key: 'Del', label: t('حذف سطر') }, { key: 'Esc', label: t('إلغاء') },
+];
+
+/* ---------- quick sale: an amount, Enter, and Enter again to close and print (src/modules/pos/quick.ts) ---------- */
+const quickCfg = computed(() => boot.value?.quick || null);
+const quickDepts = computed<any[]>(() => (quickCfg.value?.enabled ? (quickCfg.value.departments || []).filter((d: any) => d.variant_id) : []));
+const quickMode = ref(false); const quickDept = ref('1'); let quickOpened = false;
+const quickProp = computed(() => (quickMode.value && quickDepts.value.length ? { depts: quickDepts.value, dept: quickDept.value } : null));
+const focusScan = () => nextTick(() => document.querySelector<HTMLInputElement>('[data-pos-scan]')?.focus());
+function startQuick(code?: string): boolean {
+  if (!quickDepts.value.length) return false;
+  quickMode.value = true;
+  quickDept.value = code && quickDepts.value.some((d) => d.code === code) ? code : quickDepts.value[0].code;
+  focusScan();
+  return true;
+}
+function moveDept(x: number | string) {
+  const ds = quickDepts.value; if (!ds.length) return;
+  if (typeof x === 'string') { quickDept.value = x; return; }
+  const i = Math.max(0, ds.findIndex((d) => d.code === quickDept.value));
+  quickDept.value = ds[(i + x + ds.length) % ds.length].code;
+}
+function onQuick(text: string) {
+  const read = scans?.take();
+  const raw = latinDigits(String(text || '').trim());
+  if (!raw) { if (cart.state.lines.length) complete(); return; }
+  // a barcode scanned into the amount box is a product, never an amount
+  if (read?.scanned || looksLikeCode(raw)) return onScan(text);
+  const amount = parseAmount(raw);
+  if (amount === null || amount <= 0) return toast.error(t('اكتب المبلغ بالأرقام، زي 300 أو 3*25'));
+  const d = quickDepts.value.find((x) => x.code === quickDept.value) || quickDepts.value[0];
+  addItem({ variant_id: d.variant_id, product_id: d.product_id, name: d.name, unit_label: d.unit_label, allows_decimal: true, unit_price: amount, list_price: 0,
+    kind: 'service', track_inventory: false, track_expiry: false, serial_kind: 'none', match: 'quick' }, 1);
+}
+/** After a quick sale: printed, said in a line, and the amount box is ready again (or the usual till, for a one-off). */
+function quickDone(total: number, change: number) {
+  toast.success(change > 0.004 ? t('اتطبعت {0}، والباقي للعميل {1}', [fmtMoney(total, currency.value), fmtMoney(change, currency.value)]) : t('اتطبعت {0}', [fmtMoney(total, currency.value)]));
+  if (!quickCfg.value?.start) quickMode.value = false;
+  else quickDept.value = quickDepts.value[0]?.code || '1';
+  focusScan();
+}
 
 /* ---------- boot ---------- */
 async function load() {
@@ -332,6 +379,8 @@ async function load() {
       if (desk.value && registerId.value) pullSnapshot(registerId.value).then(() => refreshOfflineState()).catch(() => undefined);
       else toast.info(t('نقطة البيع دي شغالة من غير نت — نزّل نسخة من الكتالوج الأول'));
     }
+    // quick sale set to open the till: the amount box is the first thing the cashier sees
+    if (!quickOpened && quickCfg.value?.enabled && quickCfg.value.start && quickDepts.value.length) { quickOpened = true; startQuick(); }
     if (boot.value.layout !== 'scan' && !categories.value.length) {
       try { categories.value = (await api.get('/api/v1/catalog/meta')).categories.filter((c: any) => c.status === 'active'); } catch { /* the grid still works without them */ }
       if (!results.value.length) onSearch('');
@@ -398,6 +447,8 @@ function fromLocal(hit: any) {
 }
 async function onScan(raw: string) {
   if (!raw.trim()) return;
+  // quick sale: a department's number (1, 2 …) typed in the barcode box opens the amount box for it
+  if (!quickMode.value && /^[1-9]$/.test(latinDigits(raw.trim())) && startQuick(latinDigits(raw.trim()))) { scans?.take(); return; }
   // a scanner's burst on a PC set to Arabic is read back from the keys; a code a person typed is tried as it is, then read back last
   const read = scans?.take();
   const code = cleanScan(raw, !!read?.scanned);
@@ -491,7 +542,10 @@ async function complete() {
   busy.value = true;
   try {
     const paidCash = cart.state.payments.some((p: any) => p.method === 'cash');
+    const quickSale = !!quickProp.value;
     const r = await api.post('/api/v1/pos/sales', cart.payload(registerId.value));
+    // a quick sale prints whatever the «اطبع لوحده» box says, and goes straight back to the amount box
+    if (quickSale) { done.value = null; cart.clear(); afterSale(r.id, paidCash, true); quickDone(Number(r.total), Number(r.change_given || 0)); await load(); return; }
     done.value = r;
     cart.clear();
     await load();
@@ -525,6 +579,7 @@ async function completeOffline() {
   try {
     const a = await queueAction('sale', { ...payload, shift_id: shift.value?.id || null }, local);
     pending.value = await queued();
+    if (quickProp.value) { cart.clear(); printLocal(a); quickDone(totals.total, 0); return; }
     done.value = { id: null, code: desk.value ? t('محفوظة على الجهاز') : t('من غير نت'), total: totals.total, offline: true, client_id: a.client_id };
     cart.clear();
     toast.success(desk.value ? t('اتحفظت على الجهاز، وهتتسجّل أول ما النظام يرجع') : t('اتسجلت على الجهاز — هتترفع أول ما النت يرجع'));
@@ -770,7 +825,12 @@ watch(() => [cart.state.lines, cart.totals.value, cart.state.customer], () => {
 /* ---------- keyboard ---------- */
 function onKey(e: KeyboardEvent) {
   const inModal = !!(authAsk.value || serialAsk.value || returnOpen.value || parkOpen.value || customerOpen.value || discountOpen.value || offerOpen.value);
-  if (e.key === 'Escape') { if (!inModal) askClear(); return; }
+  if (e.key === 'Escape') {
+    if (inModal) return;
+    // an empty quick sale steps back to the usual till (1 and Enter opens it again)
+    if (quickMode.value && !cart.state.lines.length) { quickMode.value = false; focusScan(); return; }
+    askClear(); return;
+  }
   if (inModal) return;
   if (done.value) { if (e.key === 'Enter') { e.preventDefault(); done.value = null; } return; }
   // Delete inside a text box erases a character; it must never also drop a line from the basket
