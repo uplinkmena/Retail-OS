@@ -1,3 +1,6 @@
 fn main() {
-    tauri_build::build()
+    // the window's own commands, so a capability can name them: capabilities/devices.json lets only the system's pages
+    // (http://127.0.0.1:7420) call them, and nothing else may
+    tauri_build::try_build(tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(&["printers", "escpos"])))
+        .expect("tauri-build failed");
 }

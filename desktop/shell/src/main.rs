@@ -1,14 +1,18 @@
 // UPLINKO Retail OS — the program's own window.
 //
 // The shop's system is a server that already runs on this PC (http://127.0.0.1:7420). This is the frame it is shown in: a window with
-// its own name and icon instead of a browser's tabs, address bar and menus. It does five things and nothing else:
+// its own name and icon instead of a browser's tabs, address bar and menus. It does six things and nothing else:
 //   · waits for the local server (PostgreSQL and the app start with Windows) and shows it the moment it answers,
 //   · opens a link that leaves the program in the PC's own browser, never inside the window,
 //   · lets a second click on the shortcut bring the window forward instead of opening another one,
 //   · lives beside the clock: closing the window only hides it (the shop's system keeps running either way), the icon there opens it
 //     again or closes the program for real,
-//   · when this PC has no WebView2 (Microsoft's web engine) opens Edge in app mode instead, so no PC is left unable to open the system.
+//   · when this PC has no WebView2 (Microsoft's web engine) opens Edge in app mode instead, so no PC is left unable to open the system,
+//   · prints for the system's own pages: the receipt and the cash drawer go straight to the Windows printer the owner picked, with
+//     no print dialog (printing.rs). Only the system at 127.0.0.1:7420 may ask (capabilities/devices.json).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod printing;
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -107,6 +111,22 @@ fn open_in_edge() {
     open_outside(HOME);
 }
 
+/// This PC's printers, as Windows knows them.
+#[tauri::command]
+async fn printers() -> Result<Vec<printing::Printer>, String> {
+    tauri::async_runtime::spawn_blocking(printing::list).await.map_err(|e| format!("task:{e}"))?
+}
+
+/// Print these bytes (ESC/POS, made by the page) on that printer, as they are.
+#[tauri::command]
+async fn escpos(printer: String, data: Vec<u8>, title: Option<String>) -> Result<(), String> {
+    if printer.trim().is_empty() || data.is_empty() || data.len() > 8 * 1024 * 1024 {
+        return Err("args:0".to_string());
+    }
+    let title = title.unwrap_or_else(|| "UPLINKO".to_string());
+    tauri::async_runtime::spawn_blocking(move || printing::print_raw(&printer, &title, &data)).await.map_err(|e| format!("task:{e}"))?
+}
+
 /// Bring the window back: from the icon beside the clock, or from a second click on the shortcut.
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
@@ -125,6 +145,7 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
+        .invoke_handler(tauri::generate_handler![printers, escpos])
         // the X hides the window: a cashier who closes it by mistake has not stopped anything, and opening it again is instant
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {

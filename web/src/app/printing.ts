@@ -27,7 +27,9 @@ export async function drawReceipt(d: any, rs: any, W: number): Promise<HTMLCanva
     if (line) out.push(line); return out;
   };
   const center = (text: string, size: number, bold = false) => { setF(size, bold); c.textAlign = 'center'; for (const l of wrap(text, W - pad * 2)) { c.fillText(l, W / 2, y); y += size * 1.35; } };
-  const pair = (r: string, l: string, size = base, bold = false) => { setF(size, bold); c.textAlign = 'right'; c.fillText(r, W - pad, y); c.textAlign = 'left'; c.direction = 'ltr'; c.fillText(l, pad, y); c.direction = 'rtl'; y += size * 1.4; };
+  // the value on the left reads in its own direction: a number left to right, a date or a name in Arabic right to left (an
+  // Arabic date drawn left to right comes out as «نوفمبر 2026، 10:58 ص 2»)
+  const pair = (r: string, l: string, size = base, bold = false) => { setF(size, bold); c.textAlign = 'right'; c.fillText(r, W - pad, y); c.textAlign = 'left'; c.direction = /[\u0600-\u06FF]/.test(l) ? 'rtl' : 'ltr'; c.fillText(l, pad, y); c.direction = 'rtl'; y += size * 1.4; };
   const rule = (dash = true) => { c.save(); c.strokeStyle = '#000'; c.lineWidth = dash ? 1 : 2; if (dash) c.setLineDash([5, 4]); c.beginPath(); c.moveTo(pad, y + 4); c.lineTo(W - pad, y + 4); c.stroke(); c.restore(); y += 12; };
 
   if (rs.show_logo && d.store.logo_url) {
@@ -79,6 +81,42 @@ export async function drawReceipt(d: any, rs: any, W: number): Promise<HTMLCanva
     if (rs.qr_label) center(rs.qr_label, base - 3);
   }
   if (rs.thanks) center(rs.thanks, base, true);
+  y += 10;
+  const out = document.createElement('canvas'); out.width = W; out.height = Math.ceil(y);
+  out.getContext('2d')!.drawImage(scratch, 0, 0);
+  return out;
+}
+
+/**
+ * The printer wizard's test page: a frame from one edge of the paper to the other (both sides must show whole, or the picture is
+ * too wide for this printer's head), Arabic and both kinds of digits, a total in large print, and the time.
+ */
+export function drawTestPage(W: number, store: string): HTMLCanvasElement {
+  const scratch = document.createElement('canvas'); scratch.width = W; scratch.height = 900;
+  const c = scratch.getContext('2d')!;
+  const font = getComputedStyle(document.body).fontFamily || 'sans-serif';
+  const base = W >= 512 ? 22 : 17; const pad = 14; let y = 8;
+  c.fillStyle = '#fff'; c.fillRect(0, 0, W, scratch.height); c.fillStyle = '#000'; c.direction = 'rtl'; c.textBaseline = 'top';
+  const line = (s: string, size: number, bold = false) => { c.font = `${bold ? 700 : 400} ${size}px ${font}`; c.textAlign = 'center'; c.fillText(s, W / 2, y); y += size * 1.4; };
+  const pair = (r: string, l: string, bold = false) => { c.font = `${bold ? 700 : 400} ${base}px ${font}`; c.textAlign = 'right'; c.fillText(r, W - pad, y); c.textAlign = 'left'; c.direction = 'ltr'; c.fillText(l, pad, y); c.direction = 'rtl'; y += base * 1.45; };
+  line('UPLINKO', base + 10, true);
+  line(t('ورقة تجربة الطابعة'), base + 2, true);
+  if (store) line(store, base - 2);
+  y += 8;
+  // the frame, edge to edge
+  const top = y; c.fillRect(0, top, W, 4); c.fillRect(0, top + 70, W, 4); c.fillRect(0, top, 10, 74); c.fillRect(W - 10, top, 10, 74);
+  y = top + 16; line(t('الإطار ده لازم يظهر كامل'), base - 2, true); line(t('من الطرفين'), base - 4);
+  y = top + 86;
+  pair(t('قميص قطن أبيض'), '250.00');
+  pair(t('شراب رياضي × 3'), '135.00');
+  pair(t('حزام جلد'), '85.00');
+  c.fillRect(pad, y + 2, W - pad * 2, 2); y += 12;
+  pair(t('الإجمالي'), '470.00', true);
+  y += 4;
+  line('١٢٣٤٥٦٧٨٩٠  ·  1234567890', base - 2);
+  line(new Date().toLocaleString('ar-EG'), base - 4);
+  y += 6;
+  line(t('لو الورقة دي واضحة وكاملة، الطابعة تمام'), base - 2, true);
   y += 10;
   const out = document.createElement('canvas'); out.width = W; out.height = Math.ceil(y);
   out.getContext('2d')!.drawImage(scratch, 0, 0);

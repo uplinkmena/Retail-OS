@@ -1,0 +1,16 @@
+{
+  "identifier": "devices",
+  "description": "The system's own pages (the server on this PC) may list this PC's printers and print on one: the receipt and the cash drawer. Nothing else may.",
+  "windows": [
+    "main"
+  ],
+  "remote": {
+    "urls": [
+      "http://127.0.0.1:7420/*"
+    ]
+  },
+  "permissions": [
+    "allow-printers",
+    "allow-escpos"
+  ]
+}

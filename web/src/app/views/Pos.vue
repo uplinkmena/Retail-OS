@@ -263,6 +263,7 @@
         <UiButton variant="primary" icon="receipt" @click="printReceipt(done.id)">{{ $t('طباعة الإيصال') }}</UiButton>
         <UiButton @click="done = null">{{ $t('فاتورة جديدة') }} <kbd class="pos-kbd">Enter</kbd></UiButton>
         <div class="grow"></div>
+        <router-link v-if="support.windows && devices.printer === 'browser'" to="/devices?wizard=1" class="caption pos-setup-printer">{{ $t('ظبّط الطابعة عشان تطبع على طول') }}</router-link>
         <label class="perm"><input type="checkbox" v-model="autoPrint" @change="rememberAutoPrint" /><span class="caption">{{ $t('اطبع لوحده') }}</span></label>
       </template>
     </UiModal>
@@ -270,7 +271,7 @@
 </template>
 
 <script setup lang="ts">
-import { devices, drawerReady } from '../devices';
+import { devices, drawerReady, support } from '../devices';
 import { afterSale, openDrawer, printSale } from '../printing';
 import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
@@ -856,4 +857,5 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey); clearInterva
 .done-change{font-size:18px;color:var(--ok)}
 .qty input{width:90px;text-align:center}
 @media (max-width:820px){.hide-sm{display:none}}
+.pos-setup-printer{display:inline-flex;align-items:center;min-height:32px;margin-inline-end:12px}
 </style>

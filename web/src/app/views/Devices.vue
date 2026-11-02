@@ -8,14 +8,25 @@
         <section class="panel">
           <div class="panel-head"><h2><UiIcon name="laptop" :size="18" /> {{ $t('الجهاز ده') }}</h2><span class="caption t-3">{{ $t('بيتحفظ على الجهاز ده بس') }}</span></div>
           <div class="panel-body stack">
+            <div v-if="support.windows && devices.printer !== 'windows'" class="dv-wiz">
+              <UiIcon name="printer" :size="26" class="t-brand" />
+              <span class="grow stack" style="gap:2px"><strong>{{ $t('اطبع على طول من غير شاشة ويندوز') }}</strong><span class="caption t-3">{{ $t('المعالج بيختار الطابعة الحرارية ويجرّب الورق والقص والدرج معاك خطوة بخطوة. دقيقتين.') }}</span></span>
+              <UiButton variant="primary" icon="play" @click="wizard = true">{{ $t('ابدأ المعالج') }}</UiButton>
+            </div>
             <div class="dv-label">{{ $t('الطابعة متوصلة إزاي؟') }}</div>
             <div class="dv-picks" role="radiogroup" :aria-label="$t('طريقة الطباعة')">
               <button v-for="m in MODES" :key="m.value" type="button" role="radio" class="dv-pick" :class="{ on: devices.printer === m.value }" :aria-checked="devices.printer === m.value" :disabled="m.off" @click="devices.printer = m.value">
                 <UiIcon :name="m.icon" :size="20" /><strong class="sm">{{ m.label }}</strong><span class="caption t-3">{{ m.hint }}</span>
               </button>
             </div>
-            <UiAlert v-if="!support.usb && !support.serial" tone="info">{{ $t('الطباعة المباشرة والدرج محتاجين Chrome أو Edge على الكمبيوتر. من المتصفح ده هتطبع من شاشة الطباعة العادية.') }}</UiAlert>
+            <UiAlert v-if="!support.usb && !support.serial && !support.windows" tone="info">{{ $t('الطباعة المباشرة والدرج محتاجين Chrome أو Edge على الكمبيوتر. من المتصفح ده هتطبع من شاشة الطباعة العادية.') }}</UiAlert>
 
+            <div v-if="devices.printer === 'windows'" class="dv-conn">
+              <UiIcon name="printer" :size="20" />
+              <span class="grow stack" style="gap:2px"><strong class="sm">{{ devices.windows || $t('مفيش طابعة متختارة لسه') }}</strong>
+                <UiBadge v-if="devices.windows && link !== 'unknown'" :tone="link === 'ok' ? 'success' : 'warning'" dot style="align-self:flex-start">{{ linkText }}</UiBadge></span>
+              <UiButton variant="outline" icon="sliders" @click="wizard = true">{{ $t('شغّل المعالج') }}</UiButton>
+            </div>
             <div v-if="devices.printer === 'usb'" class="dv-conn">
               <span class="grow stack" style="gap:2px"><strong class="sm">{{ devices.usb ? devices.usb.name : $t('مفيش طابعة متوصلة لسه') }}</strong>
                 <UiBadge v-if="devices.usb && link !== 'unknown'" :tone="link === 'ok' ? 'success' : 'warning'" dot style="align-self:flex-start">{{ link === 'ok' ? $t('ظاهرة للمتصفح') : $t('مش ظاهرة — اتأكد من الكابل وإن الطابعة شغالة') }}</UiBadge>
@@ -34,14 +45,23 @@
             </div>
             <UiSwitch v-model="devices.auto_print" :label="$t('اطبع الإيصال لوحده بعد كل فاتورة')" />
             <UiSwitch v-if="direct()" v-model="devices.cut" :label="$t('اقطع الورق بعد الإيصال')" />
+            <details v-if="direct()" class="dv-more">
+              <summary><UiIcon name="chevron-down" :size="16" class="dv-more-i" />{{ $t('ظبط أدق للطابعة') }}</summary>
+              <div class="stack" style="margin-top:10px">
+                <UiSwitch v-model="devices.narrow" :label="$t('اطبع أضيق شوية')" :hint="$t('لو الإيصال طالع مقطوع من الجنب')" />
+                <UiSwitch :model-value="devices.raster === 'columns'" :label="$t('طريقة الطابعات القديمة')" :hint="$t('لو الطابعة بتطلع حروف وعلامات غريبة')" @update:model-value="(v: boolean) => (devices.raster = v ? 'columns' : 'block')" />
+                <UiSwitch v-model="devices.dark" :label="$t('اطبع أغمق')" :hint="$t('لو الكلام باهت')" />
+              </div>
+            </details>
 
             <hr class="sep" />
             <div class="dv-label">{{ $t('درج الفلوس') }}</div>
             <UiSwitch :model-value="devices.drawer === 'printer'" :label="$t('الدرج متوصل بالطابعة (السلك التليفون)')" :hint="$t('الطابعة هي اللي بتفتح الدرج')" @update:model-value="(v: boolean) => (devices.drawer = v ? 'printer' : 'none')" />
             <template v-if="devices.drawer === 'printer'">
               <UiSwitch v-model="devices.open_on_cash" :label="$t('يفتح لوحده لما الدفع يكون كاش')" />
-              <UiField :label="$t('منفذ الدرج في الطابعة')" :hint="$t('لو مافتحش جرّب التاني')" v-slot="x" style="max-width:220px"><UiSelect :id="x.id" v-model="devices.drawer_pin" :options="[{ value: 2, label: $t('المنفذ 2 (الأشهر)') }, { value: 5, label: $t('المنفذ 5') }]" /></UiField>
-              <UiAlert v-if="!direct()" tone="warning">{{ $t('من شاشة الطباعة العادية المتصفح مايقدرش يفتح الدرج. يا إما تختار «طابعة حرارية USB» أو «منفذ COM» فوق، يا إما تفعّل «Open cash drawer» من خصائص درايفر الطابعة في ويندوز.') }}</UiAlert>
+              <UiField :label="$t('منفذ الدرج في الطابعة')" :hint="$t('لو مافتحش جرّب التاني')" v-slot="x" style="max-width:260px"><UiSelect :id="x.id" v-model="devices.drawer_pin" :options="[{ value: 2, label: $t('المنفذ 2 (الأشهر)') }, { value: 5, label: $t('المنفذ 5') }, { value: 0, label: $t('الاتنين مع بعض') }]" /></UiField>
+              <UiSwitch v-model="devices.drawer_long" :label="$t('دفعة أطول للدرج')" :hint="$t('لو الدرج بيتحرك ومايفتحش')" />
+              <UiAlert v-if="!direct()" tone="warning">{{ support.windows ? $t('من شاشة الطباعة العادية البرنامج مايقدرش يفتح الدرج. شغّل «معالج الطابعة والدرج» فوق.') : $t('من شاشة الطباعة العادية المتصفح مايقدرش يفتح الدرج. يا إما تختار «طابعة حرارية USB» أو «منفذ COM» فوق، يا إما تفعّل «Open cash drawer» من خصائص درايفر الطابعة في ويندوز.') }}</UiAlert>
             </template>
             <div class="row" style="gap:8px">
               <UiButton icon="printer" :loading="busy === 'test'" @click="testPrint">{{ $t('اطبع إيصال تجربة') }}</UiButton>
@@ -100,6 +120,7 @@
         <div class="dv-paper rc-print-target"><ReceiptPaper :d="sample" :rs="r" :paper="prevPaper" /></div>
       </aside>
     </div>
+    <PrinterWizard :open="wizard" @close="wizard = false" @done="checkLink" />
   </div>
 </template>
 <script setup lang="ts">
@@ -109,9 +130,11 @@ import { UiAlert, UiBadge, UiButton, UiField, UiIcon, UiInput, UiSelect, UiSkele
 import { api, errText } from '../../api';
 import { can, me } from '../session';
 import { t } from '../../i18n';
-import { devices, direct, kickDrawer, pairSerial, pairUsb, paperPx, printCanvas, support } from '../devices';
+import { devices, direct, kickDrawer, pairSerial, pairUsb, paperPx, printCanvas, support, windowsPrinters, type WinPrinter } from '../devices';
 import { drawReceipt } from '../printing';
 import ReceiptPaper from '../components/ReceiptPaper.vue';
+import PrinterWizard from '../components/PrinterWizard.vue';
+import { useRoute } from 'vue-router';
 import '../bookings.css';
 import '../books.css';
 
@@ -119,11 +142,16 @@ import '../books.css';
 const s = ref<any>(null); const busy = ref('');
 const r = reactive<any>({}); let saved = '';
 const dirty = computed(() => JSON.stringify(r) !== saved);
-const MODES = computed(() => [
+// the program's own window prints to a Windows printer by name; a browser talks to the printer over USB or a COM port itself
+const MODES = computed(() => (support.windows ? [
+  { value: 'windows', icon: 'printer', label: t('الطابعة الحرارية من البرنامج'), hint: t('على طول من غير شاشة ويندوز: قطع الورق وفتح الدرج'), off: false },
+  { value: 'browser', icon: 'file', label: t('من شاشة الطباعة'), hint: t('أي طابعة على ويندوز، A4 أو حرارية'), off: false },
+] : [
   { value: 'browser', icon: 'printer', label: t('من شاشة الطباعة'), hint: t('أي طابعة على ويندوز — A4 أو حرارية'), off: false },
   { value: 'usb', icon: 'link', label: t('طابعة حرارية USB'), hint: t('طباعة على طول من غير أسئلة، قطع الورق، وفتح الدرج'), off: !support.usb },
   { value: 'serial', icon: 'link', label: t('منفذ COM أو بلوتوث'), hint: t('للطابعات اللي بتظهر كمنفذ COM'), off: !support.serial },
-] as any[]);
+]) as any[]);
+const wizard = ref(false);
 const QR = [{ value: 'shop', label: t('رابط المحل (العميل يطلب من موبايله)') }, { value: 'custom', label: t('رابط تختاره') }, { value: 'none', label: t('من غير') }];
 const prevPaper = ref<'58' | '80' | 'a4'>('80');
 
@@ -149,9 +177,21 @@ async function loadQr() {
 
 /** Is the printer the browser was given still there? Looked at when the page opens, when it is paired and when a cable moves. */
 const link = ref<'ok' | 'missing' | 'unknown'>('unknown');
+const winP = ref<WinPrinter | null>(null);
+const linkText = computed(() => {
+  const p = winP.value;
+  if (!p) return t('مش موجودة على الجهاز دلوقتي — شغّل المعالج');
+  if (p.offline) return t('ويندوز شايفها مش متوصلة');
+  if (p.paper) return t('الورق خلص أو اتزنق');
+  if (p.paused || p.problem) return t('فيها مشكلة في ويندوز');
+  return t('جاهزة');
+});
 async function checkLink() {
   try {
-    if (devices.printer === 'usb' && support.usb) { const all = await (navigator as any).usb.getDevices(); link.value = all.some((x: any) => devices.usb && x.vendorId === devices.usb.vendorId && x.productId === devices.usb.productId) ? 'ok' : 'missing'; }
+    if (devices.printer === 'windows' && support.windows) {
+      winP.value = (await windowsPrinters()).find((p) => p.name === devices.windows) || null;
+      link.value = winP.value && !winP.value.offline && !winP.value.paper && !winP.value.paused && !winP.value.problem ? 'ok' : 'missing';
+    } else if (devices.printer === 'usb' && support.usb) { const all = await (navigator as any).usb.getDevices(); link.value = all.some((x: any) => devices.usb && x.vendorId === devices.usb.vendorId && x.productId === devices.usb.productId) ? 'ok' : 'missing'; }
     else if (devices.printer === 'serial' && support.serial) link.value = (await (navigator as any).serial.getPorts()).length ? 'ok' : 'missing';
     else link.value = 'unknown';
   } catch { link.value = 'unknown'; }
@@ -173,7 +213,9 @@ async function save() {
   catch (e) { toast.error(errText(e)); } finally { busy.value = ''; }
 }
 const hw: any = typeof navigator !== 'undefined' ? navigator : {};
+const route = useRoute();
 onMounted(async () => {
+  if (route.query.wizard === '1' && support.windows) wizard.value = true;
   checkLink(); for (const k of ['usb', 'serial']) { try { hw[k]?.addEventListener('connect', checkLink); hw[k]?.addEventListener('disconnect', checkLink); } catch { /* not supported here */ } }
   try { s.value = await api.get('/api/v1/settings'); Object.assign(r, s.value.receipt); saved = JSON.stringify(r); prevPaper.value = r.paper === 'a4' ? 'a4' : (String(devices.width) as any); loadQr(); }
   catch (e) { toast.error(errText(e)); }
@@ -194,6 +236,11 @@ onBeforeUnmount(() => { clearTimeout(qt); for (const k of ['usb', 'serial']) { t
 .dv-pick.on{border-color:var(--brand);background:var(--brand-soft);color:var(--ink)}
 .dv-pick:disabled{opacity:.5}
 .dv-conn{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 14px;border-radius:var(--r-2);background:var(--tile-2)}
+.dv-wiz{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 16px;border-radius:var(--r-2);border:1.5px solid var(--brand);background:var(--brand-soft)}
+.dv-more summary{cursor:pointer;font-weight:600;font-size:var(--fs-sm);color:var(--ink-2);min-height:44px;display:flex;align-items:center;gap:6px;list-style:none}
+.dv-more summary::-webkit-details-marker{display:none}
+.dv-more-i{transition:transform var(--t-fast) var(--ease)}
+.dv-more[open] .dv-more-i{transform:rotate(180deg)}
 .dv-toggles{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 18px}
 .dv-fs{border:0;margin:0;min-width:0}
 .vci-chips{display:flex;flex-wrap:wrap;gap:8px}

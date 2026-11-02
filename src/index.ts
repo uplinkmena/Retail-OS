@@ -107,8 +107,9 @@ import { vetTick } from './modules/vet/ticks';
 import { chatTick } from './modules/chat/service';
 import { assistantRoutes } from './modules/assistant/routes';
 
-// on the Windows program the page may ask the updater, on this PC only, how far an update has got (src/updater/apply.ts)
-const UPDATER_PORT = config.edition === 'desktop' ? ' http://127.0.0.1:7421' : '';
+// on the Windows program the page may ask the updater, on this PC only, how far an update has got (src/updater/apply.ts), and talk to
+// the program's own window (desktop/shell: the printers of this PC), whose door WebView2 serves at ipc.localhost
+const UPDATER_PORT = config.edition === 'desktop' ? ' http://127.0.0.1:7421 http://ipc.localhost' : '';
 
 async function main() {
   const app = Fastify({ logger: { level: config.logLevel }, trustProxy: true, bodyLimit: 512 * 1024, genReqId: (req) => (req.headers['x-request-id'] as string) || randomUUID() });
@@ -287,9 +288,9 @@ async function main() {
   fs.mkdirSync(config.mediaDir, { recursive: true });
   const ran = await migrate();
   if (ran.length) app.log.info({ ran }, 'migrations applied');
-  await syncOwnerRoles();
   // the Windows program: the data folder says which version last ran on it, so an older installer is never run over newer data
   if (config.edition === 'desktop') { try { fs.writeFileSync(path.join(path.dirname(config.backupDir), 'version.txt'), VERSION); } catch { /* the installer just cannot warn */ } }
+  await syncOwnerRoles();
   const seeded = await seedExistingStores(templateByCode);
   if (seeded) app.log.info({ seeded }, 'catalogue basics seeded for existing stores');
   const address = await loadPublicUrl();

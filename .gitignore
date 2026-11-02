@@ -17,3 +17,5 @@ deploy/onprem/*credentials*
 desktop/.cache/
 desktop/.stage/
 desktop/out/
+desktop/shell/gen/
+desktop/shell/icons/

@@ -1,7 +1,7 @@
 /** The bytes a thermal printer is sent: the receipt as raster strips, the cut, and the cash-drawer pulse. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { INIT, FEED_CUT, KICK, raster, concat, type PixelSource } from '../web/src/app/escpos';
+import { INIT, FEED_CUT, KICK, raster, rasterColumns, concat, type PixelSource } from '../web/src/app/escpos';
 
 /** A canvas stand-in: width × height pixels, black where `ink(x, y)` says so, transparent elsewhere (paper). */
 const paper = (w: number, h: number, ink: (x: number, y: number) => boolean): PixelSource => ({
@@ -44,6 +44,25 @@ test('the cut feeds first and cuts partially; the drawer pulse is ESC p with the
   assert.deepEqual(KICK(2), [0x1b, 0x70, 0, 25, 250]);
   assert.deepEqual(KICK(5), [0x1b, 0x70, 1, 25, 250]);
   assert.deepEqual([...concat(INIT, KICK(2))], [0x1b, 0x40, 0x1b, 0x70, 0, 25, 250]);
+});
+
+test('a drawer whose pin is not known gets both pulses, and a stiff latch a longer push', () => {
+  assert.deepEqual(KICK(0), [0x1b, 0x70, 0, 25, 250, 0x1b, 0x70, 1, 25, 250]);
+  assert.deepEqual(KICK(5, true), [0x1b, 0x70, 1, 60, 250], '120 ms instead of 50');
+});
+
+test('the older printers get the same picture as ESC * bands 24 dots high, a column of three bytes at a time', () => {
+  // 2 dots wide, 30 high: two bands; ink at (0,0), (1,9) and (0,24)
+  const out = rasterColumns(paper(2, 30, (x, y) => (x === 0 && y === 0) || (x === 1 && y === 9) || (x === 0 && y === 24)));
+  assert.deepEqual([...out.slice(0, 3)], [0x1b, 0x33, 24], 'line spacing = one band');
+  const band = 5 + 2 * 3 + 1;
+  assert.deepEqual([...out.slice(3, 8)], [0x1b, 0x2a, 33, 2, 0], 'band 1: 24-dot double density, 2 columns');
+  assert.deepEqual([...out.slice(8, 14)], [0x80, 0, 0, 0, 0x40, 0], 'column 0: top dot; column 1: dot 9 = second byte, bit 1');
+  assert.equal(out[14], 0x0a, 'the band is printed and the paper moves one band');
+  assert.deepEqual([...out.slice(3 + band, 3 + band + 5)], [0x1b, 0x2a, 33, 2, 0], 'band 2');
+  assert.deepEqual([...out.slice(3 + band + 5, 3 + band + 11)], [0x80, 0, 0, 0, 0, 0], 'row 24 is the top of band 2; rows past the picture are paper');
+  assert.deepEqual([...out.slice(-2)], [0x1b, 0x32], 'the usual line spacing comes back');
+  assert.equal(out.length, 3 + 2 * band + 2);
 });
 
 test('glued parts keep their order and nothing is lost', () => {

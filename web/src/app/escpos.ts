@@ -6,8 +6,14 @@
 export const INIT = [0x1b, 0x40];
 /** Feed four lines, then (optionally) a partial cut. */
 export const FEED_CUT = (cut: boolean): number[] => [0x1b, 0x64, 4, ...(cut ? [0x1d, 0x56, 0x42, 0x00] : [])];
-/** «ESC p pin on off»: pin 2 is drawer connector pin 2 (m=0), pin 5 is m=1; 50 ms on, 500 ms off. */
-export const KICK = (pin: 2 | 5): number[] => [0x1b, 0x70, pin === 5 ? 1 : 0, 25, 250];
+/**
+ * «ESC p pin on off»: pin 2 is drawer connector pin 2 (m=0), pin 5 is m=1; 50 ms on (120 ms for a drawer whose latch needs a longer
+ * push), 500 ms off. Pin 0 sends both, for a drawer nobody knows the wiring of.
+ */
+export const KICK = (pin: 0 | 2 | 5, long = false): number[] => {
+  const one = (m: number) => [0x1b, 0x70, m, long ? 60 : 25, 250];
+  return pin === 0 ? [...one(0), ...one(1)] : one(pin === 5 ? 1 : 0);
+};
 /** A canvas, or anything that can hand over its pixels the way a canvas does (so the packing can be tested without a browser). */
 export type PixelSource = { width: number; height: number; getContext: (kind: '2d') => { getImageData: (x: number, y: number, w: number, h: number) => { data: ArrayLike<number> } } | null };
 
@@ -36,6 +42,34 @@ export function raster(canvas: PixelSource, threshold = 150): Uint8Array {
       }
     }
   }
+  return out;
+}
+/**
+ * The same picture for the older printers that print `GS v 0` as rows of strange letters: `ESC * 33` bands 24 dots high, each
+ * column three bytes top to bottom, with the line spacing set to the band so the bands meet, and put back after.
+ */
+export function rasterColumns(canvas: PixelSource, threshold = 150): Uint8Array {
+  const w = canvas.width, h = canvas.height; const px = canvas.getContext('2d')!.getImageData(0, 0, w, h).data;
+  const bands = Math.ceil(h / 24);
+  const out = new Uint8Array(3 + bands * (5 + w * 3 + 1) + 2); let n = 0;
+  out.set([0x1b, 0x33, 24], n); n += 3;
+  for (let b = 0; b < bands; b++) {
+    out.set([0x1b, 0x2a, 33, w & 255, w >> 8], n); n += 5;
+    for (let x = 0; x < w; x++) {
+      for (let k = 0; k < 3; k++) {
+        let byte = 0;
+        for (let bit = 0; bit < 8; bit++) {
+          const y = b * 24 + k * 8 + bit; if (y >= h) continue;
+          const i = (y * w + x) * 4; const a = px[i + 3];
+          const lum = a < 128 ? 255 : 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+          if (lum < threshold) byte |= 0x80 >> bit;
+        }
+        out[n++] = byte;
+      }
+    }
+    out[n++] = 0x0a;
+  }
+  out.set([0x1b, 0x32], n); n += 2;
   return out;
 }
 /** Glue pieces of a print job together without ever spreading a big array into a call. */

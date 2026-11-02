@@ -1,28 +1,40 @@
 import { reactive, watch } from 'vue';
 import { t } from '../i18n';
-import { INIT, FEED_CUT, KICK, raster, concat } from './escpos';
+import { INIT, FEED_CUT, KICK, raster, rasterColumns, concat } from './escpos';
 
 /**
  * The devices on THIS computer: the receipt printer and the cash drawer behind it. They belong to the till's
- * computer, not to the store, so they live in this browser. Three ways to print:
+ * computer, not to the store, so they live in this browser. Four ways to print:
  *  - browser: the system print dialog (any printer Windows knows; the drawer then opens from the printer driver)
- *  - usb / serial: straight to a thermal printer in ESC/POS — silent, cuts the paper, and opens the drawer
- * The desktop edition will add its own native way behind the same calls.
+ *  - windows: the program's own window on the shop's PC (desktop/shell) sends the receipt to a Windows printer by its name —
+ *    silent, cuts the paper, and opens the drawer; set up with the printer wizard
+ *  - usb / serial: straight to a thermal printer from Chrome or Edge in ESC/POS, the same way
  */
 export type DeviceCfg = {
-  printer: 'browser' | 'usb' | 'serial';
+  printer: 'browser' | 'usb' | 'serial' | 'windows';
   width: 58 | 80;
   auto_print: boolean;
   cut: boolean;
   baud: number;
   usb: { vendorId: number; productId: number; name: string } | null;
   serial: { usbVendorId?: number; usbProductId?: number } | null;
+  /** the Windows printer's name, for the program's own window */
+  windows: string | null;
+  /** a printer whose head is narrower than its paper (512 dots on 80 mm, 360 on 58): the receipt is drawn that much narrower */
+  narrow: boolean;
+  /** how the picture travels: `GS v 0` (most printers) or `ESC *` columns (older ones that print the first as strange letters) */
+  raster: 'block' | 'columns';
+  /** darker print, for a faint head or thin paper */
+  dark: boolean;
   drawer: 'none' | 'printer';
-  drawer_pin: 2 | 5;
+  /** 0 = both pins, when nobody knows how the drawer is wired */
+  drawer_pin: 0 | 2 | 5;
+  /** a longer push, for a drawer whose latch is stiff */
+  drawer_long: boolean;
   open_on_cash: boolean;
 };
 const KEY = 'ros.devices';
-const DEFAULTS: DeviceCfg = { printer: 'browser', width: 80, auto_print: false, cut: true, baud: 9600, usb: null, serial: null, drawer: 'none', drawer_pin: 2, open_on_cash: true };
+const DEFAULTS: DeviceCfg = { printer: 'browser', width: 80, auto_print: false, cut: true, baud: 9600, usb: null, serial: null, windows: null, narrow: false, raster: 'block', dark: false, drawer: 'none', drawer_pin: 2, drawer_long: false, open_on_cash: true };
 function read(): DeviceCfg {
   let saved: any = {};
   try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { /* private mode */ }
@@ -33,7 +45,9 @@ export const devices = reactive<DeviceCfg>(read());
 watch(devices, (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); localStorage.setItem('ros.pos.autoprint', v.auto_print ? '1' : '0'); } catch { /* private mode */ } }, { deep: true });
 
 const nav: any = typeof navigator !== 'undefined' ? navigator : {};
-export const support = { usb: !!nav.usb, serial: !!nav.serial };
+/** The program's own window on the shop's PC answers here (desktop/shell); a browser has no such thing. */
+const shell = (): any => (typeof window !== 'undefined' ? (window as any).__TAURI_INTERNALS__ || null : null);
+export const support = { usb: !!nav.usb, serial: !!nav.serial, windows: !!shell() };
 export const direct = () => devices.printer !== 'browser';
 export const drawerReady = () => devices.drawer === 'printer' && direct();
 
@@ -49,6 +63,30 @@ export async function pairSerial(): Promise<void> {
   // remembered, so a barcode scanner on another COM port is never mistaken for the printer
   const info = port.getInfo?.() || {}; devices.serial = info.usbVendorId ? { usbVendorId: info.usbVendorId, usbProductId: info.usbProductId } : null;
   devices.printer = 'serial';
+}
+
+/** A printer as Windows knows it (desktop/shell/src/printing.rs). */
+export type WinPrinter = { name: string; port: string; driver: string; default: boolean; offline: boolean; paper: boolean; problem: boolean; paused: boolean; jobs: number };
+/** This PC's printers, from the program's own window. */
+export async function windowsPrinters(): Promise<WinPrinter[]> {
+  if (!shell()) return [];
+  try { return await shell().invoke('printers'); } catch (e) { throw new Error(winError(String(e))); }
+}
+/** Windows' own reason (`step:code` from the window), in the owner's words. */
+export function winError(raw: string): string {
+  const [step, code] = raw.split(':');
+  if (step === 'open' && code === '1801') return t('الطابعة «{0}» مش موجودة على الجهاز ده دلوقتي. اختارها تاني من معالج الطابعة.', [devices.windows || '']);
+  if (code === '5') return t('ويندوز رافض يبعت للطابعة دي. افتح البرنامج تاني وجرّب، ولو فضل كده كلّم الدعم.');
+  if (step === 'doc' && code === '1804') return t('درايفر الطابعة دي مش بيقبل الطباعة المباشرة. سطّب درايفر الطابعة الحرارية من الشركة، أو اختار «Generic / Text Only» كدرايفر ليها.');
+  if (step === 'write') return t('الطابعة وقفت في نص الطباعة. اتأكد إنها شغالة وفيها ورق والكابل داخل كويس.');
+  if (/^(open|doc|page|list)$/.test(step) && /^\d+$/.test(code || '')) return t('الطابعة ماطبعتش (رقم ويندوز {0}). اتأكد إنها شغالة ومتوصلة.', [code]);
+  return t('الطابعة ماطبعتش: {0}', [raw]);
+}
+async function windowsSend(bytes: Uint8Array, printer = devices.windows) {
+  if (!shell()) throw new Error(t('الطباعة المباشرة دي من شباك برنامج UPLINKO على الجهاز بس.'));
+  if (!printer) throw new Error(t('اختار الطابعة الأول من «الطابعة والدرج».'));
+  // a plain list of numbers: it crosses into the window as it is, whatever way the window's door works
+  try { await shell().invoke('escpos', { printer, data: Array.from(bytes), title: 'UPLINKO' }); } catch (e) { throw new Error(winError(String(e))); }
 }
 
 /** Why Windows says no: it holds a USB printer with its own driver, which the browser may not take over. */
@@ -83,21 +121,35 @@ async function serialSend(bytes: Uint8Array) {
 }
 /** One job at a time: an auto-print and a click, or two tills sharing a printer, must not write into each other's receipt. */
 let line: Promise<unknown> = Promise.resolve();
-export function send(bytes: Uint8Array): Promise<void> {
-  const run = () => { if (devices.printer === 'usb') return usbSend(bytes); if (devices.printer === 'serial') return serialSend(bytes); throw new Error('browser'); };
+export function send(bytes: Uint8Array, opts: { printer?: string } = {}): Promise<void> {
+  const run = () => {
+    if (devices.printer === 'windows' || opts.printer) return windowsSend(bytes, opts.printer || devices.windows);
+    if (devices.printer === 'usb') return usbSend(bytes);
+    if (devices.printer === 'serial') return serialSend(bytes);
+    throw new Error('browser');
+  };
   const job = line.then(run, run); line = job.catch(() => undefined); return job as Promise<void>;
 }
 
 /* ---------------------------------------------------------------- the receipt as bytes (see escpos.ts) */
 
+export const inkThreshold = () => (devices.dark ? 190 : 150);
+/** The drawer's pulse as this till is set: which pin, how long. */
+export const kickBytes = () => KICK(devices.drawer_pin, devices.drawer_long);
+
+/** A drawn page as the bytes the printer is set for. */
+export function pictureBytes(canvas: HTMLCanvasElement): Uint8Array {
+  return devices.raster === 'columns' ? rasterColumns(canvas, inkThreshold()) : raster(canvas, inkThreshold());
+}
 export async function printCanvas(canvas: HTMLCanvasElement, copies = 1, kick = false) {
-  const body = raster(canvas);
-  const parts: ArrayLike<number>[] = [INIT, kick && devices.drawer === 'printer' ? KICK(devices.drawer_pin) : []];
+  const body = pictureBytes(canvas);
+  const parts: ArrayLike<number>[] = [INIT, kick && devices.drawer === 'printer' ? kickBytes() : []];
   for (let i = 0; i < copies; i++) parts.push(body, FEED_CUT(devices.cut));
   await send(concat(...parts));
 }
 export async function kickDrawer() {
   if (!drawerReady()) throw new Error(t('الدرج مش متوصل بطابعة مباشرة'));
-  await send(concat(INIT, KICK(devices.drawer_pin)));
+  await send(concat(INIT, kickBytes()));
 }
-export const paperPx = (w: 58 | 80) => (w === 58 ? 384 : 576);
+/** The width of the picture in printer dots: 576 for 80 mm (512 on a narrower head), 384 for 58 mm (360). */
+export const paperPx = (w: 58 | 80, narrow = devices.narrow) => (w === 58 ? (narrow ? 360 : 384) : (narrow ? 512 : 576));

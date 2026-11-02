@@ -1,6 +1,6 @@
 [package]
 name = "uplinko"
-version = "0.36.0"
+version = "0.37.0"
 description = "UPLINKO Retail OS — the program's own window"
 edition = "2021"
 rust-version = "1.77"
@@ -11,6 +11,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-single-instance = "2"
+serde = { version = "1", features = ["derive"] }
 
 [features]
 # `tauri build` switches this on by itself; building with cargo alone has to do it by hand, or the window looks for a dev server
