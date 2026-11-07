@@ -1,5 +1,5 @@
 import { FastifyInstance } from 'fastify';
-import { LOOK_KEYS, LookKey } from '../../catalog/themes';
+import { decorFor, LOOK_KEYS, LookKey } from '../../catalog/themes';
 import { trialLock, subscribeLink } from '../trials/core';
 import { renewLease } from '../../platform/license';
 import { z } from 'zod';
@@ -122,10 +122,10 @@ export async function publicRoutes(app: FastifyInstance) {
   app.get('/store/:slug', async (req, reply) => {
     const { slug } = z.object({ slug: z.string().trim().min(1).max(60) }).parse(req.params);
     if (!(await hit(`rl:storeinfo:${req.ip}`, 120, 60))) throw errors.rateLimited();
-    const t = await pone<any>(`SELECT slug, name, branding, status FROM tenants WHERE lower(slug)=lower($1) OR code=upper($1)`, [slug]);
+    const t = await pone<any>(`SELECT slug, name, business_template, branding, status FROM tenants WHERE lower(slug)=lower($1) OR code=upper($1)`, [slug]);
     if (!t || t.status !== 'active') throw errors.notFound('Store');
     reply.header('Cache-Control', 'public, max-age=60');
-    return { slug: t.slug, name: t.name, look: t.branding?.look, mode: t.branding?.mode, brand: t.branding?.brand, logo_url: mediaUrl(t.branding?.logo_media_id, 'md') };
+    return { slug: t.slug, name: t.name, look: t.branding?.look, mode: t.branding?.mode, brand: t.branding?.brand, decor: decorFor(t.business_template, t.branding?.decor), logo_url: mediaUrl(t.branding?.logo_media_id, 'md') };
   });
 }
 

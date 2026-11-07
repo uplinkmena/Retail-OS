@@ -117,7 +117,7 @@ export async function posRoutes(app: FastifyInstance) {
          WHERE tenant_id=$1 AND status='parked' AND kind='sale' ORDER BY created_at DESC LIMIT 50`, [t.id]);
       return {
         registers, shift, parked,
-        layout: posLayout(t.branding, t.settings, registers.find((r) => r.id === shift?.register_id)),
+        layout: posLayout(t.branding, t.settings, registers.find((r) => r.id === shift?.register_id), t.template),
         settings: posSettings(t.settings),
         tax: taxConfig(t.settings),
         scale: scaleConfig(t.settings),

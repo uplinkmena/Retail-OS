@@ -1,0 +1,132 @@
+/* ===== «شكل نشاطك» (nashat): the decor of the store's trade (docs/DESIGN.md) =====
+   The colours, fonts, drawings and band of each decor come from web/src/ui/decor (paint.ts writes them into <style id="ros-decor">);
+   this sheet is the room they hang in: the floor behind the work, the sidebar's band and drawings, the first screen's picture,
+   the till's header, the login, and seven finishes. Cards stay solid: the decor is around the work, never under its text. */
+
+/* the floor: the trade's drawings over pooled light, fixed behind everything (a layer of its own: scrolling never repaints it) */
+:root[data-look="nashat"] body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+  background:var(--decor-doodle),var(--decor-layer),var(--decor-wash),var(--ground)}
+:root[data-look="nashat"] :is(.pos,.auth){background:transparent}
+
+/* the sidebar: the band along its top, the drawings rising from its foot */
+:root[data-look="nashat"] .side::before{content:"";position:absolute;inset:auto 0 0;height:58%;background:var(--decor-side-doodle);pointer-events:none;
+  -webkit-mask-image:linear-gradient(to top,#000 30%,transparent);mask-image:linear-gradient(to top,#000 30%,transparent)}
+:root[data-look="nashat"] .side::after{content:"";position:absolute;inset:0 0 auto;height:5px;background:var(--decor-band);pointer-events:none}
+:root[data-look="nashat"] .side > *{position:relative;z-index:1}
+:root[data-look="nashat"] .side-brand{padding-top:21px}
+:root[data-look="nashat"] .side-brand strong{font-family:var(--display);font-size:15.5px}
+:root[data-look="nashat"] .side-group{font-family:var(--display)}
+:root[data-look="nashat"] .top{border-bottom-color:color-mix(in srgb,var(--line) 70%,transparent)}
+
+/* the first screen: its title in a framed picture of the trade (web/src/shell/PageHeader.vue) */
+.page-head.hero{position:relative;isolation:isolate;display:grid;grid-template-columns:minmax(0,1fr) minmax(180px,330px);align-items:center;gap:6px 28px;
+  padding:26px 28px 24px;margin-bottom:22px;border:1px solid var(--line);border-radius:var(--r-3);background:var(--tile);box-shadow:var(--shadow-1);overflow:hidden}
+.page-head.hero::before{content:"";position:absolute;inset:0 0 auto;height:5px;background:var(--decor-band)}
+.page-head.hero::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(420px 240px at 18% 58%,var(--hero-1),transparent 72%),var(--decor-doodle)}
+[dir="ltr"] .page-head.hero::after{background:radial-gradient(420px 240px at 82% 58%,var(--hero-1),transparent 72%),var(--decor-doodle)}
+.page-head.hero .page-head-text{grid-column:1;max-width:none;gap:6px}
+.page-head.hero .page-head-actions{grid-column:1;grid-row:2;margin-top:8px}
+.page-head.hero .hero-art{grid-column:2;grid-row:1 / span 2;width:100%;height:auto;max-height:200px}
+.page-head.hero h1{font-family:var(--title);font-size:31px;line-height:1.35}
+.page-head.hero .page-head-desc{font-size:var(--fs-body);line-height:var(--lh-body);max-width:60ch}
+.hero-eyebrow-ic{width:15px;height:15px;flex:none}
+.hero-eyebrow{display:inline-flex;align-items:center;gap:7px;align-self:flex-start;height:26px;padding:0 12px;border-radius:var(--r-pill);
+  background:color-mix(in srgb,var(--brand) 12%,var(--tile));color:var(--brand-text);font-size:var(--fs-caption);font-weight:600}
+@media (max-width:760px){
+  .page-head.hero{grid-template-columns:1fr;padding:20px 18px}
+  .page-head.hero .hero-art{grid-column:1;grid-row:1;max-height:120px;width:auto;justify-self:start}
+  .page-head.hero .page-head-text{grid-row:2}
+  .page-head.hero .page-head-actions{grid-row:3}
+  .page-head.hero h1{font-size:25px}
+}
+
+/* the drawing itself (web/src/ui/decor/DecorArt.vue) */
+.decor-art .da-b1{fill:var(--hero-1)}
+.decor-art .da-b2{fill:var(--hero-2)}
+.decor-art .da-ring{fill:none;stroke:var(--decor-accent);stroke-opacity:.4}
+.decor-art .da-main{stroke:var(--hero-ink);color:var(--hero-ink)}
+.decor-art .da-two{stroke:var(--hero-brand);color:var(--hero-brand)}
+.decor-art .da-three{stroke:var(--decor-accent);color:var(--decor-accent)}
+.decor-art .da-spark{fill:var(--decor-accent);opacity:.8}
+
+/* the till: its header in the sidebar's colours with the band under it */
+:root[data-look="nashat"] .pos-head{position:relative;background:var(--side-bg);color:var(--side-ink);border-bottom:0}
+:root[data-look="nashat"] .pos-head::after{content:"";position:absolute;inset:auto 0 0;height:3px;background:var(--decor-band)}
+:root[data-look="nashat"] .pos-head .pos-store{font-family:var(--display);font-weight:700}
+:root[data-look="nashat"] .pos-head .t-3{color:var(--side-ink-3)}
+:root[data-look="nashat"] .pos-head .pos-chip{background:color-mix(in srgb,var(--side-ink) 8%,transparent);border-color:color-mix(in srgb,var(--side-ink) 18%,transparent);color:var(--side-ink-2)}
+:root[data-look="nashat"] .pos-head .pos-chip:hover{color:var(--side-ink);border-color:color-mix(in srgb,var(--side-ink) 32%,transparent)}
+:root[data-look="nashat"] .pos-head .pos-exit{color:var(--side-ink-2)}
+:root[data-look="nashat"] .pos-head .pos-exit:hover{background:var(--side-hover);color:var(--side-ink)}
+:root[data-look="nashat"] .grid-l .grid-cats{background:color-mix(in srgb,var(--tile) 90%,transparent)}
+:root[data-look="nashat"] :is(.grid-card,.touch-card) strong.num{font-family:var(--display)}
+/* a boutique shows its clothes tall, the way they hang */
+:root[data-decor="boutique"] .grid-cards{grid-template-columns:repeat(auto-fill,minmax(168px,1fr))}
+:root[data-decor="boutique"] .grid-card .pthumb.lg{aspect-ratio:3/4}
+:root[data-decor="boutique"] .grid-card{border-color:color-mix(in srgb,var(--decor-accent) 16%,var(--line))}
+/* a gym's prices read like a scoreboard */
+:root:is([data-decor="gym"],[data-decor="garage"]) :is(.grid-card,.touch-card) strong.num{font-weight:800;font-size:16px;color:var(--brand-text)}
+
+/* the login: the trade's picture beside the card (web/src/app/views/Login.vue) */
+.auth.with-art{display:flex;align-items:center;justify-content:center;gap:56px;flex-wrap:wrap}
+.auth-art{display:flex;flex-direction:column;align-items:center;gap:10px;width:min(420px,100%);text-align:center}
+.auth-art .decor-art{width:100%;height:auto}
+.auth-art-name{font-family:var(--title);font-size:30px;line-height:1.35;color:var(--ink)}
+.auth-art-line{color:var(--ink-2);font-size:var(--fs-sm)}
+@media (max-width:900px){.auth-art{display:none}}
+:root[data-look="nashat"] .auth-card{border-top:0;position:relative;overflow:hidden}
+:root[data-look="nashat"] .auth-card::before{content:"";position:absolute;inset:0 0 auto;height:5px;background:var(--decor-band)}
+
+/* ---------- seven finishes ---------- */
+/* a face that comes in one weight only (Rakkas, Lalezar) is already heavy: never a made-up bold */
+:root:is([data-decor="barber"],[data-decor="diner"],[data-decor="bakery"]) :is(.page-head h1,.auth-art-name){font-weight:400}
+:root[data-look="nashat"] .page-head h1{font-family:var(--title)}
+
+/* elegant (boutique, hall, perfumes): fine hairlines, the display face on every heading, the band's gold under the active link */
+:root[data-finish="elegant"] :is(h1,h2){font-family:var(--display);font-weight:600;letter-spacing:.005em}
+:root[data-finish="elegant"] .panel{border-color:color-mix(in srgb,var(--decor-accent) 18%,var(--line))}
+:root[data-finish="elegant"] .panel > .panel-head{border-bottom-color:color-mix(in srgb,var(--decor-accent) 24%,var(--line))}
+:root[data-finish="elegant"] .panel > .panel-head h2{font-size:16.5px}
+:root[data-finish="elegant"] .ui-btn.primary{background:linear-gradient(180deg,color-mix(in oklab,var(--brand) 86%,#FFFFFF),var(--brand));border-color:color-mix(in oklab,var(--brand) 82%,#000000)}
+:root[data-finish="elegant"] .side-link.on::before{background:var(--decor-band)}
+:root[data-finish="elegant"] .ui-stat-value{font-family:var(--display)}
+
+/* bold (gym, auto parts, print shop): a heavy face, a bar of the store's colour on each title, squared corners */
+:root[data-finish="bold"] :is(h1,h2,.ui-stat-value,.ui-btn,.side-link,.ui-tab,.grid-cat,.touch-pill){font-family:var(--display)}
+:root[data-finish="bold"] h1{font-weight:800}
+:root[data-finish="bold"] h2{font-weight:700}
+:root[data-finish="bold"] .panel > .panel-head{position:relative;padding-inline-start:24px}
+:root[data-finish="bold"] .panel > .panel-head::before{content:"";position:absolute;inset-inline-start:0;top:14px;bottom:14px;width:4px;background:var(--brand)}
+:root[data-finish="bold"] .ui-btn{font-weight:700}
+:root[data-finish="bold"] .ui-stat-value{font-weight:800}
+:root[data-finish="bold"] .side-link{font-weight:600}
+
+/* soft (sweets, nursery, pets, laundry, beauty): big round corners, no hard lines, pill buttons, cards that float */
+:root[data-finish="soft"] .panel{border-color:transparent;box-shadow:var(--shadow-1)}
+:root[data-finish="soft"] .panel > .panel-head{border-bottom-color:color-mix(in srgb,var(--line) 60%,transparent)}
+:root[data-finish="soft"] .ui-btn{border-radius:var(--r-pill)}
+:root[data-finish="soft"] .side-link{border-radius:var(--r-pill)}
+:root[data-finish="soft"] .side-link.on::before{display:none}
+:root[data-finish="soft"] :is(h1,h2,.ui-stat-value){font-family:var(--display);font-weight:700}
+
+/* fresh (market, roastery, diner, bakery, shop): signage headings, each title on a tinted strip */
+:root[data-finish="fresh"] :is(h1,h2,.ui-stat-value){font-family:var(--display);font-weight:800}
+:root[data-finish="fresh"] .panel > .panel-head{background:color-mix(in srgb,var(--brand) 5%,var(--tile))}
+
+/* tech (phones, malls): crisp hairlines, figures in mono, a cool edge on the active link */
+:root[data-finish="tech"] .ui-stat-value > span:first-child{font-family:var(--mono);letter-spacing:-.02em}
+:root[data-finish="tech"] .panel{border-color:color-mix(in srgb,var(--decor-accent) 14%,var(--line))}
+:root[data-finish="tech"] .side-link.on{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--brand) 36%,transparent)}
+
+/* paper (bookshop, workshop, tailor): paper cards with a stitched title line; the tailor's cards are stitched all round */
+:root[data-finish="paper"] :is(h1,h2){font-family:var(--display);font-weight:700}
+:root[data-finish="paper"] .panel > .panel-head{border-bottom-style:dashed;border-bottom-color:var(--line-strong)}
+:root[data-finish="paper"] .panel > .panel-head h2{font-size:17px}
+:root[data-decor="atelier"] .panel{outline:1px dashed color-mix(in srgb,var(--decor-accent) 32%,transparent);outline-offset:-6px}
+
+/* classic (barber): a signage title, solid frames, a tinted strip on each title */
+:root[data-finish="classic"] h2{font-family:var(--display);font-weight:800}
+:root[data-finish="classic"] .panel{border-color:var(--line-strong)}
+:root[data-finish="classic"] .panel > .panel-head{background:color-mix(in srgb,var(--decor-accent) 6%,var(--tile))}
+
+/* a PC that asks for less motion or transparency loses nothing here: the decor never moves and its cards are solid */

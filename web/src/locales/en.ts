@@ -7195,4 +7195,7 @@ export const en: Record<string, string> = {
 "احفظ البيع السريع": "Save quick sale",
 "البيع السريع شغال": "Quick sale is on",
 "البيع السريع اتقفل": "Quick sale is off",
+"الديكور": "Decor",
+"كل ديكور بألوانه وخطه وخلفية مرسومة من حاجات النشاط. اللي عليه «نشاطك» هو اللي على مقاس محلك.": "Each decor has its own colours, font and a background drawn from the trade's things. The one marked “Your trade” is made for your shop.",
+"نشاطك": "Your trade",
 };

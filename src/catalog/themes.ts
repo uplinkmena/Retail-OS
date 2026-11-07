@@ -1,11 +1,15 @@
 /**
  * The looks a store can choose (docs/DESIGN.md). A look = typography + palette + density + POS layout.
  * The store's brand colour is layered on top of whichever look it picks.
+ * «شكل نشاطك» (nashat) is a look of its own kind: the decor of the store's business (web/src/ui/decor) — its colours, fonts,
+ * background drawn from the trade's own things, and the till its business would have had.
  */
-export type LookKey = 'pro' | 'wardiya' | 'raff' | 'souq' | 'ballour' | 'ghroub' | 'neon' | 'bento' | 'anbar';
+export type LookKey = 'nashat' | 'pro' | 'wardiya' | 'raff' | 'souq' | 'ballour' | 'ghroub' | 'neon' | 'bento' | 'anbar';
 export type ThemeMode = 'light' | 'dark' | 'auto';
 
 export const LOOKS: { key: LookKey; ar: string; en: string; desc: string; mode: ThemeMode; brand: string; posLayout: 'scan' | 'grid' | 'touch' }[] = [
+  // mode, brand and till come from the decor (DECORS below and web/src/ui/decor/decors.ts)
+  { key: 'nashat', ar: 'شكل نشاطك', en: 'Your trade', desc: 'ديكور كامل على مقاس نشاطك: الألوان والخط والخلفية مرسومة من حاجات شغلك. البوتيك شكل بوتيك والجيم شكل جيم.', mode: 'light', brand: '#B0174F', posLayout: 'grid' },
   { key: 'pro', ar: 'احترافي', en: 'Professional', desc: 'شكل شركات هادي ومرتب: قايمة جانبية داكنة، خط واضح، وأرقام مصفوفة. يناسب أي نشاط، فاتح أو داكن.', mode: 'light', brand: '#F2B233', posLayout: 'grid' },
   { key: 'wardiya', ar: 'الوردية', en: 'Shift', desc: 'داكن وسريع: خانة باركود كبيرة، جدول كثيف، اختصارات كيبورد. للسوبر ماركت الزحمة والشركات والصيانة.', mode: 'dark', brand: '#F2B233', posLayout: 'scan' },
   { key: 'raff', ar: 'الرف', en: 'Shelf', desc: 'فاتح وهادي والصورة هي البطل: شبكة منتجات بصور كبيرة. للملابس والإلكترونيات والمحلات العامة والصالونات.', mode: 'light', brand: '#0B5FD6', posLayout: 'grid' },
@@ -19,3 +23,41 @@ export const LOOKS: { key: LookKey; ar: string; en: string; desc: string; mode: 
 ];
 export const LOOK_KEYS = LOOKS.map((l) => l.key) as LookKey[];
 export const lookByKey = (k: string) => LOOKS.find((l) => l.key === k) || LOOKS[0];
+
+/**
+ * The decors of «شكل نشاطك»: one per trade, each named for what the shop owner calls it. Every business template has one; a store
+ * may choose another (branding.decor). The drawing itself (colours, fonts, background, art) lives in web/src/ui/decor/decors.ts,
+ * which must list the same keys (tests/decor.test.ts).
+ */
+export type DecorKey = 'boutique' | 'gym' | 'market' | 'roastery' | 'tech' | 'beauty' | 'barber' | 'diner' | 'sweets' | 'kids' | 'wedding'
+  | 'laundry' | 'bakery' | 'oud' | 'garage' | 'library' | 'pets' | 'blueprint' | 'atelier' | 'press' | 'shop' | 'mall';
+export const DECORS: { key: DecorKey; ar: string; en: string; templates: string[] }[] = [
+  { key: 'boutique', ar: 'بوتيك', en: 'Boutique', templates: ['FASHION', 'RENTAL'] },
+  { key: 'gym', ar: 'جيم', en: 'Gym', templates: ['SPORTS_CLUB'] },
+  { key: 'market', ar: 'سوبر ماركت', en: 'Market', templates: ['SUPERMARKET', 'GROCERY'] },
+  { key: 'roastery', ar: 'محمصة', en: 'Roastery', templates: ['ROASTERY'] },
+  { key: 'tech', ar: 'موبايلات وتقنية', en: 'Tech', templates: ['ELECTRONICS', 'MOBILE_REPAIR', 'COMPUTER_SERVICE'] },
+  { key: 'beauty', ar: 'بيوتي وسبا', en: 'Beauty', templates: ['SALON'] },
+  { key: 'barber', ar: 'حلاق', en: 'Barber', templates: ['BARBER'] },
+  { key: 'diner', ar: 'مطعم وكافيه', en: 'Diner', templates: ['RESTAURANT'] },
+  { key: 'sweets', ar: 'حلواني', en: 'Sweets', templates: ['SWEETS'] },
+  { key: 'kids', ar: 'حضانة', en: 'Nursery', templates: ['NURSERY'] },
+  { key: 'wedding', ar: 'قاعة أفراح', en: 'Hall', templates: ['EVENTS_HALL'] },
+  { key: 'laundry', ar: 'مغسلة', en: 'Laundry', templates: ['LAUNDRY'] },
+  { key: 'bakery', ar: 'مخبز', en: 'Bakery', templates: ['BAKERY'] },
+  { key: 'oud', ar: 'عطور وعود', en: 'Perfumes', templates: ['PERFUMES'] },
+  { key: 'garage', ar: 'قطع غيار', en: 'Garage', templates: ['AUTO_PARTS'] },
+  { key: 'library', ar: 'مكتبة', en: 'Library', templates: ['BOOKSHOP'] },
+  { key: 'pets', ar: 'بيطري وبيت شوب', en: 'Pets', templates: ['VET_PETS'] },
+  { key: 'blueprint', ar: 'ورشة', en: 'Workshop', templates: ['WORKSHOP'] },
+  { key: 'atelier', ar: 'ترزي', en: 'Atelier', templates: ['TAILOR'] },
+  { key: 'press', ar: 'مطبعة', en: 'Print shop', templates: ['PRINT_SHOP'] },
+  { key: 'shop', ar: 'محل', en: 'Shop', templates: ['GENERAL_RETAIL', 'CUSTOM'] },
+  { key: 'mall', ar: 'مول وسلسلة', en: 'Mall', templates: ['ENTERPRISE_RETAIL'] },
+];
+export const DECOR_KEYS = DECORS.map((d) => d.key) as DecorKey[];
+/** The decor a store shows: the one it chose, else its business's own, else the plain shop. */
+export function decorFor(template: string | null | undefined, chosen?: string | null): DecorKey {
+  if (chosen && (DECOR_KEYS as string[]).includes(chosen)) return chosen as DecorKey;
+  return DECORS.find((d) => d.templates.includes(String(template || '')))?.key || 'shop';
+}

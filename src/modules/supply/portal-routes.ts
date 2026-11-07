@@ -1,4 +1,5 @@
 import { FastifyInstance, FastifyRequest } from 'fastify';
+import { customerLook } from '../../catalog/templates';
 import { z } from 'zod';
 import { pone, row, rows, withTenant } from '../../platform/db';
 import { errors } from '../../platform/errors';
@@ -36,7 +37,7 @@ export async function purchasePortalRoutes(app: FastifyInstance) {
   /** The order as the supplier sees it: their lines, their total, and the store's name and number. */
   app.get('/:token', async (req, reply) => {
     const ctx = await open(req);
-    const store = await pone<any>(`SELECT name, currency, branding, settings FROM tenants WHERE id=$1 AND status='active'`, [ctx.tenantId]);
+    const store = await pone<any>(`SELECT name, currency, branding, settings, business_template FROM tenants WHERE id=$1 AND status='active'`, [ctx.tenantId]);
     if (!store) throw errors.notFound('Store');
     return withTenant(ctx.tenantId, async (c) => {
       const po = await row<any>(c, `
@@ -51,7 +52,7 @@ export async function purchasePortalRoutes(app: FastifyInstance) {
       const view = supplierFacing(po, lines, { name: store.name, phone: main?.phone || null, currency: store.currency });
       return {
         ...view,
-        branding: { look: store.branding?.look, mode: store.branding?.mode, brand: store.branding?.brand, logo_url: mediaUrl(store.branding?.logo_media_id, 'md') },
+        branding: { look: customerLook(store.branding?.look, store.business_template), mode: store.branding?.mode, brand: store.branding?.brand, logo_url: mediaUrl(store.branding?.logo_media_id, 'md') },
         status_ar: PO_STATUS_AR[po.status as keyof typeof PO_STATUS_AR] || po.status,
         // a door that has already been answered stays readable, so they can see what they agreed to
         can_answer: ['sent', 'confirmed'].includes(po.status),

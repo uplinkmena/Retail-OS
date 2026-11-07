@@ -6,7 +6,7 @@ import { actorOf, hexColor, optText, phone } from '../../platform/http';
 import { need, tenant, staff } from '../../platform/auth';
 import { errors } from '../../platform/errors';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, mediaUrl, storeImage } from '../../platform/media';
-import { LOOK_KEYS, LOOKS } from '../../catalog/themes';
+import { DECOR_KEYS, DECORS, LOOK_KEYS, LOOKS } from '../../catalog/themes';
 import { templateByCode } from '../../catalog/templates';
 import { receiptIn, receiptSettings, qrRows } from '../pos/receipt';
 import { publicUrl } from '../../platform/public-url';
@@ -18,7 +18,7 @@ async function load(tenantId: string) {
 }
 function view(t: any) {
   const tpl = templateByCode(t.business_template);
-  return { ...t, template_name: tpl?.ar ?? t.business_template, branding: { ...t.branding, logo_url: mediaUrl(t.branding?.logo_media_id, 'md') }, looks: LOOKS, receipt: receiptSettings(t.settings, t.branding) };
+  return { ...t, template_name: tpl?.ar ?? t.business_template, branding: { ...t.branding, logo_url: mediaUrl(t.branding?.logo_media_id, 'md') }, looks: LOOKS, decors: DECORS, receipt: receiptSettings(t.settings, t.branding) };
 }
 
 /** Updates a JSON column key-by-key inside one store transaction, auditing the before/after. */
@@ -53,7 +53,7 @@ export async function settingsRoutes(app: FastifyInstance) {
   });
 
   app.put('/settings/branding', { preHandler: need('settings.manage') }, async (req) => {
-    const b = z.object({ look: z.enum(LOOK_KEYS as [string, ...string[]]), mode: z.enum(['light', 'dark', 'auto']), brand: hexColor, side: z.enum(['dark', 'light']).optional(), receipt_header: optText(300), receipt_footer: optText(300) }).parse(req.body);
+    const b = z.object({ look: z.enum(LOOK_KEYS as [string, ...string[]]), mode: z.enum(['light', 'dark', 'auto']), brand: hexColor, side: z.enum(['dark', 'light']).optional(), decor: z.enum(DECOR_KEYS as [string, ...string[]]).nullable().optional(), receipt_header: optText(300), receipt_footer: optText(300) }).parse(req.body);
     await patchStore(req, 'store.branding_updated', (cur) => ({ sql: 'branding=$2', params: [JSON.stringify({ ...cur.branding, ...b })] }), (x) => x.branding);
     return view(await load(tenant(req).id));
   });

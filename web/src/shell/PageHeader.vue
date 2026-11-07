@@ -1,14 +1,29 @@
 <template>
-  <header class="page-head">
+  <header class="page-head" :class="{ hero }">
     <div class="page-head-text">
+      <span v-if="hero" class="hero-eyebrow"><svg class="hero-eyebrow-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" v-html="ICONS[decor.hero[0]]"></svg>{{ locale === 'en' ? decor.en : decor.ar }}</span>
       <div class="page-head-title"><h1>{{ title }}</h1><slot name="status" /></div>
       <p v-if="description" class="page-head-desc">{{ description }}</p>
     </div>
     <div v-if="$slots.actions" class="page-head-actions"><slot name="actions" /></div>
+    <!-- «شكل نشاطك»: the first screen opens on a picture of the trade (web/src/ui/decor) -->
+    <DecorArt v-if="hero" class="hero-art" :decor="theme.decor" />
   </header>
 </template>
 <script setup lang="ts">
+import { computed } from 'vue';
+import { useRoute } from 'vue-router';
+import DecorArt from '../ui/decor/DecorArt.vue';
+import { DECORS } from '../ui/decor/decors';
+import { ICONS } from '../ui/decor/icons';
+import { theme } from '../theme';
+import { locale } from '../i18n';
+
 defineProps<{ title: string; description?: string; crumbs?: { label: string; to?: string }[] }>();
+const route = useRoute();
+const hero = computed(() => theme.look === 'nashat' && route?.path === '/');
+/** the decor's own name over the title (the page already says the day) */
+const decor = computed(() => DECORS[theme.decor] || DECORS.shop);
 </script>
 <style>
 .page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;padding-bottom:16px;margin-bottom:18px;border-bottom:1px solid var(--line)}

@@ -1,5 +1,11 @@
 <template>
-  <div class="auth">
+  <div class="auth" :class="{ 'with-art': decorOn }">
+    <!-- «شكل نشاطك»: the trade's picture beside the card -->
+    <aside v-if="decorOn" class="auth-art" aria-hidden="true">
+      <DecorArt :decor="theme.decor" />
+      <p class="auth-art-name">{{ greeting }}</p>
+      <p class="auth-art-line">{{ locale === 'en' ? DECORS[theme.decor].en : DECORS[theme.decor].ar }}</p>
+    </aside>
     <section class="auth-card settle">
       <header class="auth-head">
         <img v-if="store?.logo_url" :src="store.logo_url" alt="" class="auth-logo" />
@@ -66,7 +72,9 @@ import { useRoute, useRouter } from 'vue-router';
 import { UiField, UiInput, UiTextarea, UiButton, UiAlert, UiModal, toast } from '../../ui';
 import { api, errText } from '../../api';
 import { loadMe, me } from '../session';
-import { applyTheme } from '../../theme';
+import { applyTheme, theme } from '../../theme';
+import DecorArt from '../../ui/decor/DecorArt.vue';
+import { DECORS } from '../../ui/decor/decors';
 import BrandMark from '../../shell/BrandMark.vue';
 import { brand } from '../../brand';
 import { t, locale, switchLocale } from '../../i18n';
@@ -78,12 +86,14 @@ const store = ref<any>(null); const storeError = ref(''); const error = ref('');
 const single = ref(false);
 const storeHint = computed(() => (store.value ? t('«{0}»', [store.value.name]) : t('الكود اللي وصلك من UPLINKO أو من صاحب المكان')));
 let timer: any;
+const decorOn = computed(() => theme.look === 'nashat');
+const greeting = computed(() => { const h = new Date().getHours(); return h < 12 ? t('صباح الخير') : t('مساء الخير'); });
 function lookup() {
   clearTimeout(timer); storeError.value = '';
   const s = form.store.trim();
   if (s.length < 3) { store.value = null; return; }
   timer = setTimeout(async () => {
-    try { store.value = await api.get(`/api/v1/public/store/${encodeURIComponent(s)}`); applyTheme({ look: store.value.look, mode: store.value.mode, brand: store.value.brand }, false); }
+    try { store.value = await api.get(`/api/v1/public/store/${encodeURIComponent(s)}`); applyTheme({ look: store.value.look, mode: store.value.mode, brand: store.value.brand, decor: store.value.decor }, false); }
     catch (e: any) { store.value = null; if (e.status === 404) storeError.value = t('مفيش مكان بالكود ده'); }
   }, 350);
 }

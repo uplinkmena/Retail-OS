@@ -13,11 +13,23 @@
           <p class="caption t-2">{{ $t('ده الشكل الأساسي للمحل كله. أي موظف يقدر يختار شكل تاني لنفسه بس من «حسابي».') }}</p>
           <UiAlert v-if="mineLook" tone="info">{{ $t('انت مختار لنفسك شكل «{0}» من «حسابي»، فده اللي هيفضل ظاهر عندك بعد الحفظ. باقي الموظفين هيشوفوا الشكل اللي هنا.', [mineLook]) }}</UiAlert>
           <div class="grid auto-3">
-            <button v-for="l in s.looks" :key="l.key" type="button" class="pick look-card" :class="{ on: br.look === l.key }" @click="pickLook(l)">
-              <span class="look-prev" :class="'lp-' + l.key" aria-hidden="true"><i></i><i></i><i></i><b></b></span>
-              <strong>{{ L(l) }}</strong>
+            <button v-for="l in s.looks" :key="l.key" type="button" class="pick look-card" :class="{ on: br.look === l.key, 'look-new': l.key === 'nashat' }" @click="pickLook(l)">
+              <DecorSwatch v-if="l.key === 'nashat'" :decor="decorShown" />
+              <span v-else class="look-prev" :class="'lp-' + l.key" aria-hidden="true"><i></i><i></i><i></i><b></b></span>
+              <strong>{{ L(l) }}<span v-if="l.key === 'nashat'" class="look-tag">{{ decorName(decorShown) }}</span></strong>
               <span v-if="locale === 'ar'" class="caption t-2">{{ l.desc }}</span>
             </button>
+          </div>
+          <!-- «شكل نشاطك»: which trade's decor; the store's own comes first -->
+          <div v-if="br.look === 'nashat'" class="stack sm-gap decor-pick">
+            <h3>{{ $t('الديكور') }}</h3>
+            <p class="caption t-2">{{ $t('كل ديكور بألوانه وخطه وخلفية مرسومة من حاجات النشاط. اللي عليه «نشاطك» هو اللي على مقاس محلك.') }}</p>
+            <div class="decor-grid" role="radiogroup" :aria-label="$t('الديكور')">
+              <button v-for="d in decorChoices" :key="d.key" type="button" role="radio" class="pick decor-card" :class="{ on: decorShown === d.key }" :aria-checked="decorShown === d.key" @click="pickDecor(d.key)">
+                <DecorSwatch :decor="d.key" />
+                <span class="decor-card-name"><strong class="sm">{{ locale === 'en' ? d.en : d.ar }}</strong><span v-if="d.key === ownDecor" class="look-tag">{{ $t('نشاطك') }}</span></span>
+              </button>
+            </div>
           </div>
           <div class="form-grid">
             <UiField :label="$t('اللون')" :hint="$t('بيظهر في الأزرار والكاشير وتطبيق العميل')" v-slot="x">
@@ -323,7 +335,9 @@ const WhatsAppSection = defineAsyncComponent(() => import('./WhatsApp.vue'));
 const UpdatesPanel = defineAsyncComponent(() => import('../components/UpdatesPanel.vue'));
 const BackupPanel = defineAsyncComponent(() => import('../components/BackupPanel.vue'));
 import ChipsInput from '../components/ChipsInput.vue';
-import { applyTheme, LOOK_DEFAULTS, LOOK_NAMES, theme } from '../../theme';
+import { applyTheme, decorDefaults, LOOK_DEFAULTS, LOOK_NAMES, theme } from '../../theme';
+import DecorSwatch from '../../ui/decor/DecorSwatch.vue';
+import { DECOR_LIST, DECORS, decorFor, type DecorKey } from '../../ui/decor/decors';
 import { t, L, locale } from '../../i18n';
 
 const route = useRoute(); const router = useRouter();
@@ -340,7 +354,12 @@ async function lockNow() { await lockAdminNow(); toast.info(t('الإدارة ا
 const tab = ref((route.params.section as string) || 'branding');
 watch(tab, (v) => router.replace(`/settings/${v}`));
 const s = ref<any>(null); const loading = ref(true); const error = ref<any>(null); const busy = ref(false); const uploading = ref(false);
-const br = reactive({ look: 'wardiya', mode: 'dark', brand: '#F2B233', side: 'dark', receipt_header: '', receipt_footer: '' });
+const br = reactive({ look: 'wardiya', mode: 'dark', brand: '#F2B233', side: 'dark', decor: null as DecorKey | null, receipt_header: '', receipt_footer: '' });
+/** «شكل نشاطك»: the store's own trade's decor, the one it shows (chosen or its own), and every decor with its own first */
+const ownDecor = computed<DecorKey>(() => decorFor(s.value?.business_template));
+const decorShown = computed<DecorKey>(() => br.decor || ownDecor.value);
+const decorChoices = computed(() => [DECORS[ownDecor.value], ...DECOR_LIST.filter((d) => d.key !== ownDecor.value)]);
+const decorName = (k: DecorKey) => (locale.value === 'en' ? DECORS[k].en : DECORS[k].ar);
 const pf = reactive<any>({}); const lf = reactive<any>({}); const tf = reactive<any>({ enabled: false, rate: 14, inclusive: true });
 const swatches = ['#F2B233', '#0B5FD6', '#0F5C45', '#B4432A', '#6B3FA0', '#0E7490', '#C2410C', '#1C1B19'];
 const currencies = ['EGP', 'SAR', 'AED', 'KWD', 'QAR', 'BHD', 'OMR', 'JOD', 'USD', 'EUR'].map((c) => ({ value: c, label: c }));
@@ -349,7 +368,7 @@ const zones = ['Africa/Cairo', 'Asia/Riyadh', 'Asia/Dubai', 'Asia/Kuwait', 'Asia
 
 function fill(x: any) {
   s.value = x;
-  Object.assign(br, { look: x.branding.look || 'wardiya', mode: x.branding.mode || 'dark', brand: x.branding.brand || '#F2B233', side: x.branding.side || 'dark', receipt_header: x.branding.receipt_header || '', receipt_footer: x.branding.receipt_footer || '' });
+  Object.assign(br, { look: x.branding.look || 'wardiya', mode: x.branding.mode || 'dark', brand: x.branding.brand || '#F2B233', side: x.branding.side || 'dark', decor: x.branding.decor || null, receipt_header: x.branding.receipt_header || '', receipt_footer: x.branding.receipt_footer || '' });
   Object.assign(pf, { name: x.name, legal_name: x.legal_name || '', tax_number: x.tax_number || '', commercial_register: x.commercial_register || '', phone: x.phone || '', email: x.email || '', website: x.website || '', city: x.city || '', address: x.address || '' });
   Object.assign(lf, { currency: x.currency, country: x.country, timezone: x.timezone, locale: x.locale });
   Object.assign(tf, x.settings?.tax || { enabled: false, rate: 14, inclusive: true });
@@ -359,12 +378,25 @@ async function load() { error.value = null; try { fill(await api.get('/api/v1/se
 let dirty = false;
 /** this owner's own look, when they chose one in «حسابي» (it stays on their screen whatever the store's is) */
 const mineLook = computed(() => { const k = me.value?.user.preferences?.look as keyof typeof LOOK_NAMES | undefined; return k && LOOK_NAMES[k] ? (locale.value === 'en' ? LOOK_NAMES[k].en : LOOK_NAMES[k].ar) : ''; });
-function preview() { if (/^#[0-9a-f]{6}$/i.test(br.brand)) { dirty = true; applyTheme({ look: br.look as any, brand: br.brand, side: br.side as any, mode: me.value?.user.preferences?.mode || (br.mode as any) }, false); } }
-function pickLook(l: any) { br.look = l.key; if (!s.value.branding.brand || swatches.includes(br.brand)) br.brand = LOOK_DEFAULTS[l.key as 'wardiya'].brand; br.mode = l.mode; preview(); }
+function preview() { if (/^#[0-9a-f]{6}$/i.test(br.brand)) { dirty = true; applyTheme({ look: br.look as any, brand: br.brand, side: br.side as any, decor: decorShown.value, mode: me.value?.user.preferences?.mode || (br.mode as any) }, false); } }
+/** a colour that came with a look or a decor (not one the owner picked) follows the new choice */
+const isDefaultBrand = (c: string) => swatches.includes(c) || Object.values(LOOK_DEFAULTS).some((x) => x.brand === c) || DECOR_LIST.some((d) => d.brand === c);
+function pickLook(l: any) {
+  br.look = l.key;
+  const def = l.key === 'nashat' ? decorDefaults(decorShown.value) : { brand: LOOK_DEFAULTS[l.key as 'wardiya'].brand, mode: l.mode };
+  if (!s.value.branding.brand || isDefaultBrand(br.brand)) br.brand = def.brand;
+  br.mode = def.mode; preview();
+}
+function pickDecor(k: DecorKey) {
+  br.decor = k === ownDecor.value ? null : k;
+  const def = decorDefaults(k);
+  if (isDefaultBrand(br.brand)) br.brand = def.brand;
+  br.mode = def.mode; preview();
+}
 function resetPreview() { fill(s.value); dirty = false; applyMine(); }
 async function saveBranding() {
   busy.value = true;
-  try { fill(await api.put('/api/v1/settings/branding', { look: br.look, mode: br.mode, brand: br.brand, side: br.side, receipt_header: br.receipt_header || null, receipt_footer: br.receipt_footer || null })); dirty = false; await loadMe(); toast.success(t('تم حفظ الهوية، والشكل الجديد اتطبّق على كل الموظفين')); }
+  try { fill(await api.put('/api/v1/settings/branding', { look: br.look, mode: br.mode, brand: br.brand, side: br.side, decor: br.decor, receipt_header: br.receipt_header || null, receipt_footer: br.receipt_footer || null })); dirty = false; await loadMe(); toast.success(t('تم حفظ الهوية، والشكل الجديد اتطبّق على كل الموظفين')); }
   catch (e) { toast.error(errText(e)); } finally { busy.value = false; }
 }
 async function uploadLogo(e: Event) {
@@ -493,6 +525,13 @@ void theme;
 </script>
 <style>
 .look-card{gap:8px}
+.look-tag{display:inline-flex;align-items:center;height:20px;margin-inline-start:8px;padding:0 8px;border-radius:var(--r-pill);background:var(--brand-soft);color:var(--brand-text);font-size:11px;font-weight:600;vertical-align:2px}
+.decor-pick{padding-top:6px;border-top:1px solid var(--line)}
+.decor-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.decor-card{padding:8px;gap:8px}
+.decor-card .decor-sw{height:70px}
+.decor-card-name{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.decor-card-name .look-tag{margin:0}
 .sw{width:30px;height:30px;border-radius:50%;cursor:pointer;border:2px solid var(--tile);box-shadow:0 0 0 1px var(--line-strong)}
 .sw:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 .logo-row{display:flex;gap:18px;align-items:center;flex-wrap:wrap}

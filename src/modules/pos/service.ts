@@ -1,4 +1,5 @@
 import { PoolClient } from 'pg';
+import { templateByCode } from '../../catalog/templates';
 import { isQuickSku } from './quick';
 import { row, rows } from '../../platform/db';
 import { errors } from '../../platform/errors';
@@ -40,11 +41,13 @@ export function posSettings(settings: any): PosSettings {
   };
 }
 /** The three tills of the design: the store's look picks one unless the register says otherwise. */
-export const LAYOUT_BY_LOOK: Record<string, 'scan' | 'grid' | 'touch'> = { pro: 'grid', wardiya: 'scan', raff: 'grid', souq: 'touch', ballour: 'grid', ghroub: 'grid', neon: 'grid', bento: 'grid', anbar: 'grid' };
-export function posLayout(branding: any, settings: any, register?: { layout?: string } | null): 'scan' | 'grid' | 'touch' {
+export const LAYOUT_BY_LOOK: Record<string, 'scan' | 'grid' | 'touch'> = { nashat: 'grid', pro: 'grid', wardiya: 'scan', raff: 'grid', souq: 'touch', ballour: 'grid', ghroub: 'grid', neon: 'grid', bento: 'grid', anbar: 'grid' };
+export function posLayout(branding: any, settings: any, register?: { layout?: string } | null, template?: string | null): 'scan' | 'grid' | 'touch' {
   if (register?.layout && register.layout !== 'auto') return register.layout as any;
   const s = posSettings(settings);
   if (s.layout !== 'auto') return s.layout;
+  // «شكل نشاطك»: the till of the look the business starts with (a supermarket scans, a boutique shows pictures, a bakery taps)
+  if (branding?.look === 'nashat') return LAYOUT_BY_LOOK[templateByCode(String(template || ''))?.look || 'pro'] || 'grid';
   return LAYOUT_BY_LOOK[branding?.look] || 'scan';
 }
 

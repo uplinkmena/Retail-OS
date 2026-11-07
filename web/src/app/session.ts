@@ -1,6 +1,7 @@
 import { ref, computed } from 'vue';
 import { api } from '../api';
-import { applyTheme } from '../theme';
+import { applyTheme, decorDefaults } from '../theme';
+import { decorFor } from '../ui/decor/decors';
 import { setWords } from '../i18n';
 import { setAdminLock } from './adminLock';
 
@@ -19,7 +20,10 @@ export async function loadMe() {
 export function applyMine() {
   if (!me.value) return;
   const b = me.value.tenant.branding || {}; const p = me.value.user.preferences || {};
-  applyTheme({ look: p.look || b.look, brand: b.brand, mode: p.mode || b.mode, side: b.side });
+  const decor = decorFor(me.value.tenant.template, b.decor);
+  // a staff member who picked «شكل نشاطك» for themselves in a store that shows another look gets the decor's own colour with it
+  const brand = p.look === 'nashat' && b.look !== 'nashat' ? decorDefaults(decor).brand : b.brand;
+  applyTheme({ look: p.look || b.look, brand, mode: p.mode || b.mode, side: b.side, decor });
 }
 export const perms = computed<Set<string>>(() => new Set<string>(me.value?.permissions || []));
 export const mods = computed<Set<string>>(() => new Set<string>(me.value?.modules || []));

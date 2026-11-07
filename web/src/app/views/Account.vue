@@ -29,11 +29,13 @@
             <span class="caption t-3">{{ $t('بيتغيّر عندك انت بس، ومعاك على أي جهاز تدخل منه. الموظفين التانيين بيشوفوا شكل المحل.') }}</span>
             <div class="acc-looks" role="radiogroup" :aria-label="$t('شكل النظام عندي')">
               <button type="button" role="radio" class="pick acc-look" :class="{ on: !myLook }" :aria-checked="!myLook" @click="setLook(null)">
-                <span class="look-prev" :class="'lp-' + storeLook" aria-hidden="true"><i></i><i></i><i></i><b></b></span>
+                <DecorSwatch v-if="storeLook === 'nashat'" :decor="storeDecor" />
+                <span v-else class="look-prev" :class="'lp-' + storeLook" aria-hidden="true"><i></i><i></i><i></i><b></b></span>
                 <strong class="sm">{{ $t('زي المحل') }}</strong><span class="caption t-3">{{ lookName(storeLook) }}</span>
               </button>
               <button v-for="k in lookKeys" :key="k" type="button" role="radio" class="pick acc-look" :class="{ on: myLook === k }" :aria-checked="myLook === k" @click="setLook(k)">
-                <span class="look-prev" :class="'lp-' + k" aria-hidden="true"><i></i><i></i><i></i><b></b></span>
+                <DecorSwatch v-if="k === 'nashat'" :decor="storeDecor" />
+                <span v-else class="look-prev" :class="'lp-' + k" aria-hidden="true"><i></i><i></i><i></i><b></b></span>
                 <strong class="sm">{{ lookName(k) }}</strong>
               </button>
             </div>
@@ -57,6 +59,8 @@ import { UiField, UiInput, UiButton, UiAlert, UiBadge, UiIcon, toast } from '../
 import { api, errText } from '../../api';
 import { me, loadMe, applyMine } from '../session';
 import { theme, applyTheme, Mode, Look, LOOK_NAMES } from '../../theme';
+import DecorSwatch from '../../ui/decor/DecorSwatch.vue';
+import { decorFor } from '../../ui/decor/decors';
 import { t, locale } from '../../i18n';
 
 const route = useRoute(); const router = useRouter();
@@ -83,6 +87,8 @@ function setMode(m: Mode) { applyTheme({ mode: m }); api.put('/api/v1/me/prefere
 /* this staff member's own look over the store's: shown at once, kept with their account */
 const lookKeys = Object.keys(LOOK_NAMES) as Look[];
 const storeLook = computed<Look>(() => (me.value?.tenant.branding?.look || 'pro') as Look);
+/** «شكل نشاطك» shows the store's decor */
+const storeDecor = computed(() => decorFor(me.value?.tenant.template, me.value?.tenant.branding?.decor));
 const myLook = computed<Look | null>(() => (me.value?.user.preferences?.look as Look) || null);
 const lookName = (k: Look) => (locale.value === 'en' ? LOOK_NAMES[k]?.en : LOOK_NAMES[k]?.ar) || k;
 async function setLook(k: Look | null) {
@@ -96,5 +102,5 @@ async function setLook(k: Look | null) {
 <style>
 .acc-looks{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .acc-look{padding:10px;gap:6px}
-.acc-look .look-prev{height:64px}
+.acc-look :is(.look-prev,.decor-sw){height:64px}
 </style>

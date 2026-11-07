@@ -183,3 +183,11 @@ const RAW: BusinessTemplate[] = [
 /** Templates with their module lists closed over dependencies (so a template can never enable a module without what it needs). */
 export const TEMPLATES: BusinessTemplate[] = RAW.map((t) => ({ ...t, modules: withDependencies(t.modules) }));
 export const templateByCode = (c: string) => TEMPLATES.find((t) => t.code === c);
+/**
+ * The look a customer's page shows (the online shop, the kiosk, a supplier's portal): «شكل نشاطك» is the decor of the store's
+ * own screens, so its customers keep seeing the look the business starts with.
+ */
+export function customerLook(look: string | null | undefined, template: string | null | undefined): string | null {
+  if (look !== 'nashat') return look ?? null;
+  return templateByCode(String(template || ''))?.look || 'pro';
+}

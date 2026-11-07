@@ -7,14 +7,20 @@
     "build": "vite build"
   },
   "dependencies": {
-    "vue": "^3.5.17",
-    "vue-router": "^4.5.1",
     "@fontsource/almarai": "^5.2.5",
+    "@fontsource/baloo-bhaijaan-2": "^5.3.0",
+    "@fontsource/changa": "^5.3.0",
+    "@fontsource/el-messiri": "^5.3.0",
     "@fontsource/ibm-plex-mono": "^5.2.5",
     "@fontsource/ibm-plex-sans-arabic": "^5.2.5",
     "@fontsource/jetbrains-mono": "^5.2.5",
     "@fontsource/lalezar": "^5.2.5",
-    "@fontsource/noto-kufi-arabic": "^5.2.5"
+    "@fontsource/markazi-text": "^5.3.0",
+    "@fontsource/noto-kufi-arabic": "^5.2.5",
+    "@fontsource/rakkas": "^5.3.0",
+    "@fontsource/reem-kufi": "^5.3.0",
+    "vue": "^3.5.17",
+    "vue-router": "^4.5.1"
   },
   "devDependencies": {
     "@vitejs/plugin-vue": "^5.2.4",

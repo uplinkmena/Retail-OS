@@ -1,4 +1,5 @@
 import { FastifyInstance, FastifyRequest } from 'fastify';
+import { customerLook } from '../../catalog/templates';
 import { brandView } from '../platform/brand';
 import { z } from 'zod';
 import { wordsFor } from '../../catalog/words';
@@ -53,7 +54,7 @@ function publicStore(t: ShopCtx, branches: any[], zones: any[]) {
     slug: t.slug, name: t.name, currency: t.currency, timezone: t.timezone,
     // the words this business speaks: «الحضانة» and «أولياء الأمور», not «المحل» and «العملاء»
     template: t.business_template, words: wordsFor(t.business_template),
-    branding: { look: t.branding?.look, mode: t.branding?.mode, brand: t.branding?.brand, logo_url: mediaUrl(t.branding?.logo_media_id, 'md') },
+    branding: { look: customerLook(t.branding?.look, t.business_template), mode: t.branding?.mode, brand: t.branding?.brand, logo_url: mediaUrl(t.branding?.logo_media_id, 'md') },
     accepting: cfg.accepting, min_order: cfg.min_order,
     pickup: t.modules.has('pickup'), delivery: t.modules.has('delivery'),
     // what the customer's own app may show them: points, coupons, an invite code, a voice

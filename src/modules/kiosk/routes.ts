@@ -1,4 +1,5 @@
 import { FastifyInstance, FastifyRequest } from 'fastify';
+import { customerLook } from '../../catalog/templates';
 import { z } from 'zod';
 import { pone, pq, row, rows, withTenant } from '../../platform/db';
 import { errors } from '../../platform/errors';
@@ -107,7 +108,7 @@ export async function kioskRoutes(app: FastifyInstance) {
   app.get('/me', async (req) => {
     const d = device(req); const t = d.tenant;
     const branch = await withTenant(t.id, (c) => row<any>(c, `SELECT id, name, address FROM branches WHERE tenant_id=$1 AND id=$2`, [t.id, d.branchId]));
-    return { device: { id: d.id, name: d.name, mode: d.mode }, store: { name: t.name, currency: t.currency, locale: t.locale, branding: { logo_url: mediaUrl(t.branding?.logo_media_id, 'md'), brand: t.branding?.brand ?? null, look: t.branding?.look ?? null } }, branch };
+    return { device: { id: d.id, name: d.name, mode: d.mode }, store: { name: t.name, currency: t.currency, locale: t.locale, branding: { logo_url: mediaUrl(t.branding?.logo_media_id, 'md'), brand: t.branding?.brand ?? null, look: customerLook(t.branding?.look, t.template) } }, branch };
   });
 
   /** A barcode or a few letters → the shelf price, the photo, and whether it is on the shelf here. */
