@@ -10,10 +10,13 @@
 //   · when this PC has no WebView2 (Microsoft's web engine) opens Edge, or else Chrome, in app mode instead (a window with no tabs and
 //     no address bar), so no PC is left unable to open the system,
 //   · prints for the system's own pages: the receipt and the cash drawer go straight to the Windows printer the owner picked, with
-//     no print dialog (printing.rs). Only the system at 127.0.0.1:7420 may ask (capabilities/devices.json).
+//     no print dialog (printing.rs); any other page — an A4 invoice, a contract, a receipt on a printer with its own driver — is
+//     printed by WebView2 on the printer fixed in Settings, again with no dialog (silent.rs). Only the system at 127.0.0.1:7420
+//     may ask (capabilities/devices.json).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod printing;
+mod silent;
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
@@ -156,7 +159,8 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
-        .invoke_handler(tauri::generate_handler![printers, escpos])
+        .manage(silent::Jobs::default())
+        .invoke_handler(tauri::generate_handler![printers, escpos, silent::print_url, silent::print_ready])
         // the X hides the window: a cashier who closes it by mistake has not stopped anything, and opening it again is instant
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {

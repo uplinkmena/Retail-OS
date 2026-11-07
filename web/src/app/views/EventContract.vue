@@ -49,6 +49,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { UiButton, UiSkeleton, fmtDec, fmtMoney, storeDay } from '../../ui';
 import { api, errText } from '../../api';
+import { printIfCopy, printPage } from '../printing';
 import { me } from '../session';
 import { dayText, timeIn } from '../bookings';
 import '../contract.css';
@@ -60,7 +61,7 @@ const cur = computed(() => me.value?.tenant.currency || 'EGP');
 const tz = computed(() => me.value?.tenant.timezone || 'Africa/Cairo');
 const tm = (s: any) => timeIn(s, tz.value);
 const stampDay = computed(() => storeDay(tz.value));
-function print() { window.print(); }
+function print() { void printPage('a4'); }
 onMounted(async () => {
   try {
     const [v, s] = await Promise.all([api.get(`/api/v1/events/bookings/${route.params.id}`), api.get('/api/v1/events/setup')]);
@@ -68,5 +69,6 @@ onMounted(async () => {
     const lines = String(s.settings.terms || '').split('\n').map((x: string) => x.trim()).filter(Boolean);
     terms.value = lines.length ? lines : null;
   } catch (e) { error.value = errText(e); }
+  printIfCopy('a4', { failed: error.value || null });
 });
 </script>

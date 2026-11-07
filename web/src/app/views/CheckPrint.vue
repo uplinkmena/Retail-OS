@@ -20,6 +20,7 @@ import { computed, nextTick, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { fmtDec, fmtMoney, fmtNum } from '../../ui';
 import { api, errText } from '../../api';
+import { printIfCopy, printPage } from '../printing';
 import { me } from '../session';
 
 /** The pre-bill a waiter brings to the table: what is still to pay, the service charge, and nothing that was voided. */
@@ -27,7 +28,7 @@ const route = useRoute();
 const k = ref<any>(null); const error = ref('');
 const lines = computed(() => (k.value?.items || []).filter((i: any) => i.status === 'new' || i.status === 'sent'));
 onMounted(async () => {
-  try { k.value = await api.get(`/api/v1/checks/${route.params.id}`); await nextTick(); setTimeout(() => window.print(), 300); }
+  try { k.value = await api.get(`/api/v1/checks/${route.params.id}`); await nextTick(); if (route.query.silent === '1') printIfCopy('receipt'); else setTimeout(() => void printPage('receipt'), 300); }
   catch (e) { error.value = errText(e); }
 });
 </script>

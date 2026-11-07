@@ -41,6 +41,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { UiButton, UiSkeleton, fmtDec, fmtMoney, storeDay } from '../../ui';
 import { api, errText } from '../../api';
+import { printIfCopy, printPage } from '../printing';
 import { me } from '../session';
 import { dayText } from '../bookings';
 import '../contract.css';
@@ -50,7 +51,7 @@ const route = useRoute();
 const o = ref<any>(null); const error = ref(''); const terms = ref<string[] | null>(null);
 const cur = computed(() => me.value?.tenant.currency || 'EGP');
 const todayDay = computed(() => storeDay(me.value?.tenant.timezone || 'Africa/Cairo'));
-function print() { window.print(); }
+function print() { void printPage('a4'); }
 onMounted(async () => {
   try {
     const [v, s] = await Promise.all([api.get(`/api/v1/rental/orders/${route.params.id}`), api.get('/api/v1/rental/setup')]);
@@ -58,5 +59,6 @@ onMounted(async () => {
     const lines = String(s.settings.terms || '').split('\n').map((x: string) => x.trim()).filter(Boolean);
     terms.value = lines.length ? lines : null;
   } catch (e) { error.value = errText(e); }
+  printIfCopy('a4', { failed: error.value || null });
 });
 </script>

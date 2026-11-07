@@ -1,8 +1,9 @@
 {
   "identifier": "devices",
-  "description": "The system's own pages (the server on this PC) may list this PC's printers and print on one: the receipt and the cash drawer. Nothing else may.",
+  "description": "The system's own pages (the server on this PC) may list this PC's printers and print on one: the receipt and the cash drawer as ESC/POS, any other page through the printer's own driver with no dialog (a copy opens off screen as print-N and prints itself). Nothing else may.",
   "windows": [
-    "main"
+    "main",
+    "print-*"
   ],
   "remote": {
     "urls": [
@@ -11,6 +12,8 @@
   },
   "permissions": [
     "allow-printers",
-    "allow-escpos"
+    "allow-escpos",
+    "allow-print-url",
+    "allow-print-ready"
   ]
 }

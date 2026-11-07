@@ -60,6 +60,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { UiButton, UiSkeleton, fmtMoney, fmtNum, toast } from '../../ui';
 import { api, errText } from '../../api';
+import { printIfCopy, printPage } from '../printing';
 import { me } from '../session';
 import { dayText, stampIn } from '../bookings';
 import { UNIT, measureText, dayIn, fabricText, sizesText, useVertical } from '../jobs';
@@ -75,9 +76,9 @@ const cur = computed(() => me.value?.tenant.currency || 'EGP');
 const tz = computed(() => me.value?.tenant.timezone || 'Africa/Cairo');
 const logo = computed(() => me.value?.tenant.branding?.logo_url);
 const optionText = (l: any) => Object.values(l.options || {}).filter(Boolean).join('، ');
-function print() { window.print(); }
+function print() { void printPage('a4'); }
 function close() { window.close(); }
-onMounted(async () => { try { v.value = await api.get(`/api/v1/jobs/${route.params.id}`); if (route.query.print) setTimeout(print, 450); } catch (e) { toast.error(errText(e)); } });
+onMounted(async () => { try { v.value = await api.get(`/api/v1/jobs/${route.params.id}`); if (route.query.silent === '1') printIfCopy('a4'); else if (route.query.print) setTimeout(print, 450); } catch (e) { toast.error(errText(e)); printIfCopy('a4', { failed: errText(e) }); } });
 </script>
 <style>
 .qp-page{min-height:100vh;background:var(--tile-2);padding:0 0 40px}

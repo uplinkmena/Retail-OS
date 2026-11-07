@@ -45,6 +45,7 @@ import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { UiButton, fmtDec, fmtMoney } from '../../ui';
 import { api, errText } from '../../api';
+import { printIfCopy, printPage } from '../printing';
 import { me } from '../session';
 import { dateLocale } from '../../i18n';
 import { toSvg } from '../../lib/barcode';
@@ -61,10 +62,11 @@ const stamp = (s: any) => stampIn(s, tz.value);
 const dayShort = (s: any) => (s ? new Date(s).toLocaleDateString(dateLocale(), { timeZone: tz.value, weekday: 'short', day: 'numeric', month: 'numeric' }) : '');
 const short = (n: string) => String(n || '').split(/\s+/).slice(0, 2).join(' ');
 const code = (v: string) => toSvg(v, { module: 1.6, height: 38, text: true });
-function print() { window.print(); }
+function print() { void printPage('receipt'); }
 onMounted(async () => {
   try { const r = await api.get(`/api/v1/laundry/orders/${route.params.id}`); o.value = r.order; pieces.value = r.pieces; }
   catch (e) { error.value = errText(e); }
+  printIfCopy('receipt', { failed: error.value || null });
 });
 </script>
 <style>

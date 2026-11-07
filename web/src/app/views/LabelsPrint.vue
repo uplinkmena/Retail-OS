@@ -21,6 +21,7 @@
 import { computed, onMounted, ref } from 'vue';
 import { fmtNum, currencyLabel, toast } from '../../ui';
 import { api, errText } from '../../api';
+import { printPage } from '../printing';
 import { me, loadMe } from '../session';
 import { toSvg } from '../../lib/barcode';
 import { t } from '../../i18n';
@@ -37,7 +38,7 @@ function svg(l: any) {
   const tpl = job.value?.opts.template;
   try { return toSvg(code, { module: tpl === 'shelf' ? 1.4 : 1.6, height: tpl === 'shelf' ? 34 : 44 }); } catch { return `<span class="lp-codetext">${String(code).replace(/[<&>"]/g, '')}</span>`; }
 }
-function doPrint() { window.print(); }
+function doPrint() { if (job.value?.opts.template === 'a4') void printPage('a4'); else window.print(); }
 async function markPrinted() {
   try { await api.post('/api/v1/labels/printed', { variant_ids: Array.from(new Set((job.value?.items || []).map((x: any) => x.variant_id))) }); marked.value = true; toast.success(t('اتسجّل إن اللافتات اتطبعت بالأسعار الحالية')); }
   catch (e) { toast.error(errText(e)); }

@@ -31,6 +31,7 @@ import { onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { UiButton, UiSkeleton, toast } from '../../ui';
 import { api, errText, qs } from '../../api';
+import { printIfCopy, printPage } from '../printing';
 import { me } from '../session';
 import { toSvg } from '../../lib/barcode';
 import { allergyNames, relationText, staffPhoto } from '../nursery';
@@ -39,10 +40,11 @@ import { allergyNames, relationText, staffPhoto } from '../nursery';
 const route = useRoute();
 const items = ref<any[]>([]); const loading = ref(true);
 const code = (c: string) => toSvg(c, { module: 2, height: 46, text: true });
-function print() { window.print(); }
+function print() { void printPage('a4'); }
 onMounted(async () => {
   try { items.value = (await api.get(`/api/v1/nursery/print/cards${qs({ child_ids: route.query.child_ids || undefined, room_id: route.query.room_id || undefined })}`)).items; }
   catch (e) { toast.error(errText(e)); } finally { loading.value = false; }
+  printIfCopy('a4');
 });
 </script>
 <style>

@@ -34,9 +34,19 @@ export type DeviceCfg = {
   open_on_cash: boolean;
   /** a scanner that sends no Enter: its burst is finished by itself (web/src/app/pos/scanner.ts) */
   scan_auto_enter: boolean;
+  /**
+   * In the program's own window, how a receipt reaches the printer above: as dots (a thermal printer: the fastest, cuts the paper,
+   * opens the drawer) or through the printer's own Windows driver, like any page (any printer: a laser, an A4, a thermal one whose
+   * driver will not take dots). Both print with no dialog (Settings › الطابعة).
+   */
+  receipt_via: 'escpos' | 'driver';
+  /** the paper a receipt goes on through the driver */
+  receipt_paper: 'r80' | 'r58' | 'a4';
+  /** the Windows printer for full pages — invoices on A4, contracts, quotes, prescriptions, sheets of labels — printed with no dialog */
+  doc_printer: string | null;
 };
 const KEY = 'ros.devices';
-const DEFAULTS: DeviceCfg = { printer: 'browser', width: 80, auto_print: false, cut: true, baud: 9600, usb: null, serial: null, windows: null, narrow: false, raster: 'block', dark: false, drawer: 'none', drawer_pin: 2, drawer_long: false, open_on_cash: true, scan_auto_enter: true };
+const DEFAULTS: DeviceCfg = { printer: 'browser', width: 80, auto_print: false, cut: true, baud: 9600, usb: null, serial: null, windows: null, narrow: false, raster: 'block', dark: false, drawer: 'none', drawer_pin: 2, drawer_long: false, open_on_cash: true, scan_auto_enter: true, receipt_via: 'escpos', receipt_paper: 'r80', doc_printer: null };
 function read(): DeviceCfg {
   let saved: any = {};
   try { saved = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { /* private mode */ }
@@ -49,7 +59,15 @@ watch(devices, (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); loca
 const nav: any = typeof navigator !== 'undefined' ? navigator : {};
 /** The program's own window on the shop's PC answers here (desktop/shell); a browser has no such thing. */
 const shell = (): any => (typeof window !== 'undefined' ? (window as any).__TAURI_INTERNALS__ || null : null);
-export const support = { usb: !!nav.usb, serial: !!nav.serial, windows: !!shell() };
+/**
+ * The program's door from this page: its own, or — for a page the program opened as a window of its own (a receipt, a contract)
+ * — the one of the window that opened it (the same address, so it may reach it).
+ */
+export function ipc(): any {
+  if (shell()) return shell();
+  try { return (window.opener as any)?.__TAURI_INTERNALS__ || null; } catch { return null; }
+}
+export const support = { usb: !!nav.usb, serial: !!nav.serial, get windows() { return !!ipc(); } };
 export const direct = () => devices.printer !== 'browser';
 export const drawerReady = () => devices.drawer === 'printer' && direct();
 
@@ -71,8 +89,9 @@ export async function pairSerial(): Promise<void> {
 export type WinPrinter = { name: string; port: string; driver: string; default: boolean; offline: boolean; paper: boolean; problem: boolean; paused: boolean; jobs: number };
 /** This PC's printers, from the program's own window. */
 export async function windowsPrinters(): Promise<WinPrinter[]> {
-  if (!shell()) return [];
-  try { return await shell().invoke('printers'); } catch (e) { throw new Error(winError(String(e))); }
+  const door = ipc();
+  if (!door) return [];
+  try { return await door.invoke('printers'); } catch (e) { throw new Error(winError(String(e))); }
 }
 /** Windows' own reason (`step:code` from the window), in the owner's words. */
 export function winError(raw: string): string {
@@ -85,10 +104,12 @@ export function winError(raw: string): string {
   return t('الطابعة ماطبعتش: {0}', [raw]);
 }
 async function windowsSend(bytes: Uint8Array, printer = devices.windows) {
-  if (!shell()) throw new Error(t('الطباعة المباشرة دي من شباك برنامج UPLINKO على الجهاز بس.'));
+  // a receipt the program opened as a window of its own prints through the window that opened it
+  const door = ipc();
+  if (!door) throw new Error(t('الطباعة المباشرة دي من شباك برنامج UPLINKO على الجهاز بس.'));
   if (!printer) throw new Error(t('اختار الطابعة الأول من «الطابعة والدرج».'));
   // a plain list of numbers: it crosses into the window as it is, whatever way the window's door works
-  try { await shell().invoke('escpos', { printer, data: Array.from(bytes), title: 'UPLINKO' }); } catch (e) { throw new Error(winError(String(e))); }
+  try { await door.invoke('escpos', { printer, data: Array.from(bytes), title: 'UPLINKO' }); } catch (e) { throw new Error(winError(String(e))); }
 }
 
 /** Why Windows says no: it holds a USB printer with its own driver, which the browser may not take over. */

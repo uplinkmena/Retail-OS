@@ -2,11 +2,12 @@ import { api, errText } from '../api';
 import { toast, fmtDec, fmtNum, fmtDate, currencyLabel } from '../ui';
 import { t } from '../i18n';
 import { toSvg } from '../lib/barcode';
-import { devices, direct, drawerReady, kickDrawer, paperPx, printCanvas } from './devices';
+import { devices, direct, drawerReady, ipc, kickDrawer, paperPx, printCanvas } from './devices';
 
 /**
  * Printing a sale. On a direct thermal printer the receipt is drawn here — the browser shapes the Arabic — and sent
- * as dots, with the drawer kicked for cash; otherwise it opens the receipt page and the print dialog.
+ * as dots, with the drawer kicked for cash; on a printer with its own driver the program prints the receipt page with no dialog;
+ * otherwise it opens the receipt page and the print dialog.
  */
 
 const METHODS = (): Record<string, string> => ({ cash: t('كاش'), card: t('كارت'), wallet: t('محفظة'), transfer: t('تحويل'), credit: t('آجل') });
@@ -123,9 +124,92 @@ export function drawTestPage(W: number, store: string): HTMLCanvasElement {
   return out;
 }
 
+/* ---------------------------------------------------------------- pages printed with no dialog (desktop/shell/src/silent.rs) */
+
+/** The paper of a page, in millimetres: a sheet, or a roll (no height: as long as the page). */
+export type Paper = { widthMm: number; heightMm?: number; marginMm?: number };
+export const PAPER = {
+  a4: { widthMm: 210, heightMm: 297, marginMm: 10 } as Paper,
+  a5: { widthMm: 148, heightMm: 210, marginMm: 0 } as Paper,
+  r80: { widthMm: 80 } as Paper,
+  r58: { widthMm: 58 } as Paper,
+};
+/** a full page (an invoice on A4, a contract, a quote, a prescription) or a page the size of a receipt (a bill, a ticket) */
+export type PageKind = 'a4' | 'a5' | 'receipt';
+/** The printer fixed in Settings for this kind of page on this PC, and its paper; none when nothing is fixed. */
+export function fixedPrinter(kind: PageKind): { printer: string; paper: Paper } | null {
+  if (kind === 'receipt') {
+    if (devices.printer !== 'windows' || !devices.windows) return null;
+    const paper = devices.receipt_via === 'driver' ? PAPER[devices.receipt_paper] : devices.width === 58 ? PAPER.r58 : PAPER.r80;
+    return { printer: devices.windows, paper };
+  }
+  return devices.doc_printer ? { printer: devices.doc_printer, paper: PAPER[kind] } : null;
+}
+/** Windows' answer (`step:code` from the program) in the owner's words. */
+function silentError(raw: string, printer: string): string {
+  const step = raw.split(':')[0];
+  if (step === 'unavailable') return t('الطابعة «{0}» مش متاحة دلوقتي. اتأكد إنها شغالة ومتوصلة، أو اختار غيرها من الإعدادات.', [printer]);
+  if (step === 'old') return t('WebView2 على الجهاز ده قديم ومش بيطبع من غير سؤال. حدّث ويندوز وجرّب تاني.');
+  if (step === 'timeout') return t('الصفحة اتأخرت ومتطبعتش. جرّب تاني.');
+  if (step === 'printer') return t('ويندوز مش لاقي الطابعة «{0}». اختارها تاني من الإعدادات.', [printer]);
+  if (step === 'page') return t('الصفحة ماتفتحتش عشان تتطبع: {0}', [raw.slice(5)]);
+  return t('الطابعة ماطبعتش ({0}).', [raw]);
+}
+/** Ask the program to print one of the system's pages on that printer, with no dialog; resolves once it has printed. */
+export async function printPath(path: string, printer: string, paper: Paper, copies = 1): Promise<void> {
+  const door = ipc();
+  if (!door) throw new Error(t('الطباعة من غير سؤال من برنامج UPLINKO على الويندوز بس.'));
+  try { await door.invoke('print_url', { path, printer, paper, copies }); }
+  catch (e) { throw new Error(silentError(String((e as any)?.message ?? e), printer)); }
+}
+/** Is this page the copy the program opened off screen to print? It prints itself and is closed. */
+const isPrintCopy = () => new URLSearchParams(location.search).get('silent') === '1' && !!(window as any).__TAURI_INTERNALS__;
+/** fonts and pictures in, two frames drawn: what would show is what prints */
+async function settled() {
+  try { await (document as any).fonts?.ready; } catch { /* drawn with what there is */ }
+  await Promise.all([...document.images].map((i) => (i.complete ? null : new Promise((r) => { i.addEventListener('load', r, { once: true }); i.addEventListener('error', r, { once: true }); setTimeout(r, 4000); }))));
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+}
+async function printThisCopy(measure?: () => number, failed?: string | null) {
+  const door = (window as any).__TAURI_INTERNALS__;
+  // a copy that could not load its page says so at once, rather than leave the till waiting
+  if (failed) { try { await door.invoke('print_ready', { heightMm: 0, failed: String(failed).slice(0, 200) }); } catch { /* closed either way */ } return; }
+  await settled();
+  const px = measure ? measure() : document.documentElement.scrollHeight;
+  try { await door.invoke('print_ready', { heightMm: Math.ceil((px * 25.4) / 96), failed: null }); } catch { /* the program closes this copy either way */ }
+}
+/** This page's address for its off-screen copy. */
+function copyPath() { const u = new URL(location.href); u.searchParams.delete('print'); u.searchParams.set('silent', '1'); return u.pathname + u.search; }
+/**
+ * A page of the system that prints itself (a bill, an invoice, a contract…): on the printer fixed for its kind in Settings with no
+ * dialog in the program's own window; the print dialog anywhere else, or when nothing is fixed. `measure` is the printed height
+ * in CSS px, for a page on a roll.
+ */
+export async function printPage(kind: PageKind = 'a4', measure?: () => number): Promise<void> {
+  if (isPrintCopy()) return printThisCopy(measure);
+  const fixed = fixedPrinter(kind);
+  if (fixed && ipc()) {
+    try { await printPath(copyPath(), fixed.printer, fixed.paper); toast.success(t('اتبعت للطابعة «{0}»', [fixed.printer])); return; }
+    catch (e) { toast.error(errText(e)); }
+  }
+  window.print();
+}
+/** Called by a print page once it has loaded (or failed to): the program's off-screen copy prints itself; any other page does nothing. */
+export function printIfCopy(kind: PageKind = 'a4', opts: { measure?: () => number; failed?: string | null } = {}) {
+  if (isPrintCopy()) setTimeout(() => void printThisCopy(opts.measure, opts.failed), 60);
+}
+
 /** Print a finished sale on this computer's printer; cash opens the drawer when the till is set to. */
 export async function printSale(id: string, opts: { cash?: boolean } = {}) {
-  if (direct()) {
+  // a printer with its own driver: the receipt page, printed by the program with no dialog
+  if (devices.printer === 'windows' && devices.receipt_via === 'driver' && devices.windows && ipc()) {
+    try {
+      const d = await api.get(`/api/v1/pos/sales/${id}/receipt`);
+      await printPath(`/receipt/${id}?silent=1`, devices.windows, PAPER[devices.receipt_paper], Math.max(1, Math.min(3, Number(d.receipt?.copies) || 1)));
+      if (opts.cash && devices.open_on_cash && drawerReady()) kickDrawer().catch(() => undefined);
+      return;
+    } catch (e) { toast.error(errText(e)); }
+  } else if (direct()) {
     try {
       const d = await api.get(`/api/v1/pos/sales/${id}/receipt`);
       await printCanvas(await drawReceipt(d, d.receipt, paperPx(devices.width)), d.receipt.copies || 1, !!opts.cash && devices.open_on_cash);

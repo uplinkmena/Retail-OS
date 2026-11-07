@@ -26,6 +26,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import { UiButton, fmtDec, fmtMoney, fmtNum, storeDay } from '../../ui';
 import { api, errText } from '../../api';
+import { printIfCopy, printPage } from '../printing';
 import { me } from '../session';
 import { t } from '../../i18n';
 import { dayText } from '../bookings';
@@ -41,8 +42,8 @@ const groups = computed(() => {
   for (const r of (d.value?.runs || []).filter((x: any) => x.status !== 'skipped')) { const k = r.route || t('بدون خط'); const g = m.get(k) || { route: k, runs: [] }; g.runs.push(r); m.set(k, g); }
   return [...m.values()];
 });
-function print() { window.print(); }
-onMounted(async () => { try { d.value = await api.get(`/api/v1/supply/day?day=${day.value}`); } catch (e) { error.value = errText(e); } });
+function print() { void printPage('a4'); }
+onMounted(async () => { try { d.value = await api.get(`/api/v1/supply/day?day=${day.value}`); } catch (e) { error.value = errText(e); } printIfCopy('a4', { failed: error.value || null }); });
 </script>
 <style>
 .sp-sheet{min-height:0;page-break-after:always}

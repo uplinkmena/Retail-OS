@@ -60,6 +60,7 @@ import { computed, onMounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { UiButton } from '../../ui';
 import { api, errText } from '../../api';
+import { printIfCopy, printPage } from '../printing';
 import { me } from '../session';
 import { dayText } from '../bookings';
 import { SEX, SPECIES, ageText, kg } from '../vet';
@@ -73,11 +74,12 @@ const dayOf = (s: string) => new Date(s).toLocaleDateString('en-CA', { timeZone:
 const v = computed(() => d.value?.visit || {});
 const pet = computed(() => d.value?.pet || {});
 const given = computed(() => (d.value?.vaccinations || []).filter((x: any) => x.status === 'given').slice().reverse());
-function print() { window.print(); }
+function print() { void printPage('a5'); }
 function back() { if (window.history.length > 1) router.back(); else router.push(kind.value === 'card' ? `/pets/${route.params.id}` : `/visits/${route.params.id}`); }
 onMounted(async () => {
   try { d.value = await api.get(kind.value === 'card' ? `/api/v1/vet/pets/${route.params.id}` : `/api/v1/vet/visits/${route.params.id}`); }
   catch (e) { error.value = errText(e); }
+  printIfCopy('a5', { failed: error.value || null });
 });
 </script>
 <style>

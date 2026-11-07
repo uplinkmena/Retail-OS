@@ -162,6 +162,7 @@ const routes = [
   { path: '/pos', component: () => import('./views/Pos.vue'), meta: { bare: true } },
   { path: '/pos/display', component: () => import('./views/CustomerDisplay.vue'), meta: { bare: true } },
   { path: '/receipt/:id', component: () => import('./views/Receipt.vue'), meta: { bare: true } },
+  { path: '/print-test', component: () => import('./views/PrintTest.vue'), meta: { bare: true, public: true } },
   { path: '/sales', component: () => import('./views/Sales.vue') },
   { path: '/shifts', component: () => import('./views/Shifts.vue') },
   { path: '/offline', component: () => import('./views/OfflineLog.vue') },

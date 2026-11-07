@@ -264,7 +264,7 @@
         <UiButton variant="primary" icon="receipt" @click="printReceipt(done.id)">{{ $t('طباعة الإيصال') }}</UiButton>
         <UiButton @click="done = null">{{ $t('فاتورة جديدة') }} <kbd class="pos-kbd">Enter</kbd></UiButton>
         <div class="grow"></div>
-        <router-link v-if="support.windows && devices.printer === 'browser'" to="/devices?wizard=1" class="caption pos-setup-printer">{{ $t('ظبّط الطابعة عشان تطبع على طول') }}</router-link>
+        <router-link v-if="support.windows && devices.printer === 'browser'" to="/settings/printing" class="caption pos-setup-printer">{{ $t('ظبّط الطابعة عشان تطبع على طول') }}</router-link>
         <label class="perm"><input type="checkbox" v-model="autoPrint" @change="rememberAutoPrint" /><span class="caption">{{ $t('اطبع لوحده') }}</span></label>
       </template>
     </UiModal>
