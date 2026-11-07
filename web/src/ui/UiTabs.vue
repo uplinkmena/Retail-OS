@@ -6,11 +6,18 @@
   </div>
 </template>
 <script setup lang="ts">
-import { nextTick } from 'vue';
+import { nextTick, onMounted, watch } from 'vue';
 import { isRtl } from '../i18n';
 const props = defineProps<{ tabs: { key: string; label: string; count?: number }[]; modelValue: string }>();
 const emit = defineEmits(['update:modelValue']);
 const refs: HTMLElement[] = [];
+// a long row scrolls with no scrollbar showing: the open tab is brought into view, never left half hidden at the edge
+function reveal() {
+  const el = refs[props.tabs.findIndex((t) => t.key === props.modelValue)];
+  el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+}
+onMounted(() => nextTick(reveal));
+watch(() => props.modelValue, () => nextTick(reveal));
 function move(i: number, d: number) {
   const step = isRtl.value ? d : -d;
   const n = (i + step + props.tabs.length) % props.tabs.length;

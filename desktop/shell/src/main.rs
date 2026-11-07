@@ -7,8 +7,9 @@
 //   · lets a second click on the shortcut bring the window forward instead of opening another one,
 //   · lives beside the clock: closing the window only hides it (the shop's system keeps running either way), the icon there opens it
 //     again or closes the program for real,
-//   · when this PC has no WebView2 (Microsoft's web engine) opens Edge, or else Chrome, in app mode instead (a window with no tabs and
-//     no address bar), so no PC is left unable to open the system,
+//   · opens on the WebView2 engine it carries with it (<program>\webview2), so it needs no internet and no Edge to open; only a PC
+//     updated before that engine came uses Windows' own, and with neither it opens Edge, or else Chrome, in app mode instead (a window
+//     with no tabs and no address bar), so no PC is left unable to open the system,
 //   · prints for the system's own pages: the receipt and the cash drawer go straight to the Windows printer the owner picked, with
 //     no print dialog (printing.rs); any other page — an A4 invoice, a contract, a receipt on a printer with its own driver — is
 //     printed by WebView2 on the printer fixed in Settings, again with no dialog (silent.rs). Only the system at 127.0.0.1:7420
@@ -89,6 +90,15 @@ fn open_outside(url: &str) {
             .creation_flags(0x0800_0000) // no console window
             .spawn();
     }
+}
+
+/// The WebView2 engine the program carries (the installer puts it in <program>\webview2, beside the launcher folder): the window
+/// opens on any PC, with no internet, and whatever Edge or Windows Update did to the engine in Windows.
+#[cfg(windows)]
+fn carried_engine() -> Option<std::path::PathBuf> {
+    let exe = std::env::current_exe().ok()?;
+    let dir = exe.parent()?.parent()?.join("webview2");
+    dir.join("msedgewebview2.exe").is_file().then_some(dir)
 }
 
 /// Is Microsoft's WebView2 runtime installed? It is on Windows 11 and on a Windows 10 that has been updated, but not on every PC.
@@ -172,9 +182,19 @@ fn show_main(app: &AppHandle) {
 
 fn main() {
     #[cfg(windows)]
-    if !webview2_present() {
-        open_in_app_mode();
-        return;
+    {
+        // asked to leave the carried engine aside (it would not start on this PC, guard::relaunch_with): Windows' own, as before
+        let system_engine = std::env::args().any(|a| a == "--system-engine");
+        match carried_engine() {
+            Some(dir) if !system_engine => std::env::set_var("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER", dir),
+            _ => {
+                std::env::remove_var("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER");
+                if !webview2_present() {
+                    open_in_app_mode();
+                    return;
+                }
+            }
+        }
     }
 
     tauri::Builder::default()
@@ -188,7 +208,8 @@ fn main() {
             silent::print_ready,
             guard::page_ready,
             guard::retry_open,
-            guard::open_logs
+            guard::open_logs,
+            guard::start_services
         ])
         // the X hides the window: a cashier who closes it by mistake has not stopped anything, and opening it again is instant
         .on_window_event(|window, event| {
@@ -250,6 +271,11 @@ fn main() {
                 Ok(w) => w,
                 Err(e) => {
                     guard::log(app.handle(), format!("the window could not open: {e}"));
+                    // the carried engine would not start on this PC: the program opens again on Windows' own engine
+                    #[cfg(windows)]
+                    if std::env::var_os("WEBVIEW2_BROWSER_EXECUTABLE_FOLDER").is_some() {
+                        guard::relaunch_with(app.handle(), "--system-engine");
+                    }
                     return Err(e.into());
                 }
             };

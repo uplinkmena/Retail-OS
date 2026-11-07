@@ -41,7 +41,6 @@ VIAddVersionKey "LegalCopyright" "UPLINKO"
 !define PLACE_CHARS "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 _-.\"
 !define PS '"$SYSDIR\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File'
 ; Microsoft's WebView2 runtime, the engine of the program's own window
-!define WV2_GUID "{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 
 Var OldProg   ; the program folder of the installation already on this PC, or ""
 Var OldData   ; the data that installation (or a first version) runs on, or ""
@@ -290,24 +289,6 @@ Function FirstLine
   Pop $1
 FunctionEnd
 
-; is Microsoft's WebView2 runtime on this PC (for every user, or for this one)? $0 = 1 or 0
-Function HasWebView2
-  StrCpy $0 0
-  SetRegView 32
-  ReadRegStr $1 HKLM "SOFTWARE\Microsoft\EdgeUpdate\Clients\${WV2_GUID}" "pv"
-  SetRegView 64
-  ${If} $1 == ""
-    ReadRegStr $1 HKLM "SOFTWARE\Microsoft\EdgeUpdate\Clients\${WV2_GUID}" "pv"
-  ${EndIf}
-  ${If} $1 == ""
-    ReadRegStr $1 HKCU "Software\Microsoft\EdgeUpdate\Clients\${WV2_GUID}" "pv"
-  ${EndIf}
-  ${If} $1 != ""
-  ${AndIf} $1 != "0.0.0.0"
-    StrCpy $0 1
-  ${EndIf}
-FunctionEnd
-
 ; is $INSTDIR the folder on the stack, or inside it? $0 = 1 or 0
 Function PlaceInside
   Exch $1
@@ -447,17 +428,10 @@ Section "UPLINKO Retail OS"
     DetailPrint "بيتأكد من مكتبات ويندوز المطلوبة…"
     ExecWait '"$ProgDir\setup\vc_redist.x64.exe" /install /quiet /norestart' $1
   ${EndIf}
-  ; the program's own window runs on Microsoft's WebView2: Windows 11 has it, a Windows 10 that was never updated may not. The small
-  ; installer downloads it, so it needs the line now; without it the program still opens, in a window with no address bar
-  Call HasWebView2
-  ${If} $0 == 0
-  ${AndIf} ${FileExists} "$ProgDir\setup\MicrosoftEdgeWebview2Setup.exe"
-    DetailPrint "بيسطّب محرك شباك البرنامج من مايكروسوفت (WebView2)… محتاج نت دقيقة أو اتنين"
-    ExecWait '"$ProgDir\setup\MicrosoftEdgeWebview2Setup.exe" /silent /install' $1
-    Call HasWebView2
-    ${If} $0 == 0
-      DetailPrint "WebView2 ماتسطّبش (غالبًا مفيش نت). البرنامج هيفتح في شباك من غير شريط عنوان، ولما الجهاز يتوصل بالنت شغّل التسطيب تاني."
-    ${EndIf}
+  ; the program's own window carries its WebView2 engine (<program>\webview2): nothing to download, it opens with no internet and no
+  ; Edge. (Up to 0.40 a small installer downloaded the engine here, so a PC with no internet ended up in Edge instead of the window.)
+  ${If} ${FileExists} "$ProgDir\webview2\msedgewebview2.exe"
+    DetailPrint "محرك شباك البرنامج جاهز جوه البرنامج نفسه، من غير نت"
   ${EndIf}
   StrCpy $1 ""
   ${If} $OldData != ""

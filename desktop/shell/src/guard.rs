@@ -360,6 +360,96 @@ pub async fn open_logs(window: WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
+/// «حاول تاني» when the server or its database is not running: the people signed in at the PC may start the two services (the
+/// installer gave them that right); on a PC set up before that, Windows asks for an administrator once. `restart` stops the server
+/// first (it is running, but could not get ready).
+#[tauri::command]
+pub async fn start_services(window: WebviewWindow, restart: Option<bool>) -> Result<String, String> {
+    let app = window.app_handle().clone();
+    let restart = restart.unwrap_or(false);
+    let said = tauri::async_runtime::spawn_blocking(move || services::start(restart)).await.map_err(|e| format!("task:{e}"))?;
+    log(&app, format!("«حاول تاني» on the waiting screen{}: {said}", if restart { " (restart)" } else { "" }));
+    Ok(said)
+}
+
+#[cfg(windows)]
+mod services {
+    use std::os::windows::process::CommandExt;
+    use std::process::Command;
+    use std::time::Duration;
+
+    const NO_WINDOW: u32 = 0x0800_0000;
+    const DB: &str = "UPLINKO-RetailOS-DB";
+    const APP: &str = "UPLINKO-RetailOS";
+
+    /// sc.exe, its exit code (Windows' own error number: 5 = not allowed) and what it printed.
+    fn sc(args: &[&str]) -> (i32, String) {
+        match Command::new("sc.exe").args(args).creation_flags(NO_WINDOW).output() {
+            Ok(o) => (o.status.code().unwrap_or(-1), String::from_utf8_lossy(&o.stdout).into_owned()),
+            Err(e) => (-1, e.to_string()),
+        }
+    }
+
+    fn state(name: &str) -> &'static str {
+        let (_, out) = sc(&["query", name]);
+        let code = out.lines().find(|l| l.contains("STATE")).and_then(|l| l.split(':').nth(1)).and_then(|v| v.split_whitespace().next()).unwrap_or("");
+        match code {
+            "1" => "stopped",
+            "2" => "starting",
+            "3" => "stopping",
+            "4" => "running",
+            _ => "missing",
+        }
+    }
+
+    pub fn start(restart: bool) -> String {
+        let mut said = Vec::new();
+        let mut denied = false;
+        for name in [DB, APP] {
+            if restart && name == APP && state(name) == "running" {
+                let (code, _) = sc(&["stop", name]);
+                denied |= code == 5;
+                for _ in 0..20 {
+                    if state(name) == "stopped" {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_secs(1));
+                }
+            }
+            match state(name) {
+                "stopped" => {
+                    let (code, out) = sc(&["start", name]);
+                    denied |= code == 5;
+                    said.push(match code {
+                        0 => format!("{name} started"),
+                        5 => format!("{name} not allowed"),
+                        _ => format!("{name} failed {code}: {}", out.split_whitespace().collect::<Vec<_>>().join(" ").chars().take(120).collect::<String>()),
+                    });
+                }
+                s => said.push(format!("{name} {s}")),
+            }
+        }
+        if denied {
+            // one question from Windows, then both services, in a window nobody sees
+            let first = if restart { format!("sc stop {APP} & ping -n 6 127.0.0.1 >nul & ") } else { String::new() };
+            let script = format!("{first}sc start {DB} & sc start {APP}");
+            let _ = Command::new("powershell.exe")
+                .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &format!("Start-Process -Verb RunAs -WindowStyle Hidden -FilePath cmd.exe -ArgumentList '/c {script}'")])
+                .creation_flags(NO_WINDOW)
+                .spawn();
+            said.push("asked Windows for an administrator".to_string());
+        }
+        said.join(", ")
+    }
+}
+
+#[cfg(not(windows))]
+mod services {
+    pub fn start(_restart: bool) -> String {
+        "os:0".to_string()
+    }
+}
+
 /* ----------------------------------------------------------------------------------------------------------- WebView2's own events */
 
 /// Drop what WebView2 kept of the system's pages (disk cache, the page's caches, service workers), and wait for it, at most 10 s.
@@ -417,6 +507,19 @@ fn on_hung(app: &AppHandle) -> bool {
     }
 }
 
+/// Start this program again a moment after this copy has gone (it lets only one copy of itself run), with one more argument.
+pub fn relaunch_with(app: &AppHandle, arg: &str) {
+    #[cfg(windows)]
+    if let Ok(exe) = std::env::current_exe() {
+        use std::os::windows::process::CommandExt;
+        let _ = std::process::Command::new("cmd.exe")
+            .raw_arg(format!("/c ping -n 3 127.0.0.1 >nul & start \"\" \"{}\" {arg}", exe.display()))
+            .creation_flags(0x0800_0000)
+            .spawn();
+    }
+    log(app, format!("the program opens again ({arg})"));
+}
+
 /// The whole engine went away: the program opens again (once in two minutes at most; a second time it just closes, and the next
 /// click on its icon starts it afresh).
 fn relaunch(app: &AppHandle) {
@@ -424,16 +527,8 @@ fn relaunch(app: &AppHandle) {
     let recent = fs::metadata(&marker).and_then(|m| m.modified()).map(|t| t.elapsed().unwrap_or_default() < Duration::from_secs(120)).unwrap_or(false);
     if !recent {
         let _ = fs::write(&marker, stamp());
-        #[cfg(windows)]
-        if let Ok(exe) = std::env::current_exe() {
-            use std::os::windows::process::CommandExt;
-            // started a moment after this copy has gone: the program lets only one copy of itself run
-            let _ = std::process::Command::new("cmd.exe")
-                .raw_arg(format!("/c ping -n 3 127.0.0.1 >nul & start \"\" \"{}\"", exe.display()))
-                .creation_flags(0x0800_0000)
-                .spawn();
-        }
-        log(app, "WebView2 itself stopped: the program opens again");
+        log(app, "WebView2 itself stopped");
+        relaunch_with(app, "--after-crash");
     } else {
         log(app, "WebView2 itself stopped again within two minutes: the program closes");
     }

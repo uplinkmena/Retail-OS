@@ -1,11 +1,12 @@
 {
   "identifier": "screen",
-  "description": "The window's own waiting screen (inside the program, not the system's pages) may try again to open the system and show the window's log, on its problem screen. Nothing else may.",
+  "description": "The window's own waiting screen (inside the program, not the system's pages) may try again to open the system, start the program's two Windows services when they are stopped, and show the window's log. Nothing else may.",
   "windows": [
     "main"
   ],
   "permissions": [
     "allow-retry-open",
-    "allow-open-logs"
+    "allow-open-logs",
+    "allow-start-services"
   ]
 }

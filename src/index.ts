@@ -1,5 +1,5 @@
 import './envfile';
-import Fastify from 'fastify';
+import Fastify, { type FastifyBaseLogger } from 'fastify';
 import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
 import path from 'node:path';
@@ -53,9 +53,11 @@ import { setupRoutes } from './modules/platform/setup-routes';
 import { supportReportRoutes } from './modules/platform/support-report';
 import { registerWebApp, readBuild } from './platform/web-app';
 import { windowsCare } from './platform/windows-care';
+import { startup, setStage, isReady, waitForDatabase } from './platform/startup';
 import { adminGuard, adminLockRoutes } from './modules/auth/admin-lock';
 import { updatesRoutes } from './modules/platform/updates-routes';
 import { backupOwnerRoutes } from './modules/platform/backup-owner-routes';
+import { resetDataRoutes } from './modules/platform/reset-data';
 import { resetByCodeRoutes } from './modules/auth/reset-by-code';
 import { noteActivity, updateTick } from './platform/updates';
 import { bootstrapPlatform, syncOwnerRoles } from './modules/platform/service';
@@ -152,19 +154,35 @@ async function main() {
 
   // the night-time update waits for a shop where nobody has changed anything for a while
   app.addHook('onRequest', async (req) => { if (req.method !== 'GET' && req.method !== 'HEAD' && req.url.startsWith('/api/')) noteActivity(); });
+  // the server answers before its database is ready (src/platform/startup.ts): until then the API says so, instead of failing half-way
+  app.addHook('onRequest', async (req, reply) => {
+    if (isReady() || !(req.url.startsWith('/api/') || req.url.startsWith('/media/'))) return;
+    reply.code(503).header('Retry-After', '3').send({ error: 'starting', message: 'The system is starting', message_ar: 'النظام لسه بيفتح. ثواني وجرّب تاني.' });
+    return reply;
+  });
 
-  app.get('/health', async (_req, reply) => {
+  app.get('/health', async (req, reply) => {
     let db = false, cache = false, media = false;
-    try { await pool.query('SELECT 1'); db = true; } catch {}
+    // a database that cannot be reached must not hold the answer: the window asks every two seconds and shows what it hears
+    try { await Promise.race([pool.query('SELECT 1'), new Promise((_r, no) => setTimeout(() => no(new Error('timeout')), 2000))]); db = true; } catch {}
     try { cache = (await redis.ping()) === 'PONG'; } catch {}
     try { fs.accessSync(config.mediaDir, fs.constants.W_OK); media = true; } catch {}
-    const ok = db && cache && media;
+    const ready = isReady();
+    const ok = ready && db && cache && media;
     // a backup that quietly stopped happening is the kind of thing only a monitor ever notices
-    const backup = db ? await backupHealth().catch(() => null) : null;
+    const backup = db && ready ? await backupHealth().catch(() => null) : null;
     // a licence about to lapse is worth a warning a week early, not a surprise on the morning it does
-    const license = db ? await licenseHealth().catch(() => null) : null;
+    const license = db && ready ? await licenseHealth().catch(() => null) : null;
     reply.code(ok ? 200 : 503);
-    return { ok, db, redis: cache, media, version: VERSION, build: BUILD, uptime: Math.round(process.uptime()), backup, license };
+    // the program's own waiting screen (served from inside the window) reads how far the server has got, and why it is stuck
+    const desk = config.edition === 'desktop';
+    const origin = String(req.headers.origin || '');
+    if (desk && /^(https?:\/\/tauri\.localhost|tauri:\/\/localhost)$/.test(origin)) reply.header('Access-Control-Allow-Origin', origin).header('Vary', 'Origin');
+    return {
+      ok, stage: startup.stage, stage_seconds: Math.round((Date.now() - startup.since) / 1000),
+      ...(desk ? { detail: startup.detail || null, db_service: startup.dbService || null } : {}),
+      db, redis: cache, media, version: VERSION, build: BUILD, uptime: Math.round(process.uptime()), backup, license,
+    };
   });
 
   await app.register(mediaServeRoutes, { jwtVerify: (t: string) => app.jwt.verify<any>(t) } as any);
@@ -219,6 +237,8 @@ async function main() {
         await admin.register(updatesRoutes);
         // and where its backups go on this PC
         await admin.register(backupOwnerRoutes);
+        // «صفّر بيانات المحل»: the Windows program, owner only, after a backup
+        await admin.register(resetDataRoutes);
       });
       await store.register(async (admin) => {
         admin.addHook('preHandler', adminGuard(app, { reads: true }));
@@ -285,28 +305,50 @@ async function main() {
 
   if (redis.status === 'wait') await redis.connect().catch((e) => app.log.error(e, 'redis connect failed'));
   fs.mkdirSync(config.mediaDir, { recursive: true });
-  const ran = await migrate();
-  if (ran.length) app.log.info({ ran }, 'migrations applied');
-  // the Windows program: the data folder says which version last ran on it, so an older installer is never run over newer data
-  if (config.edition === 'desktop') { try { fs.writeFileSync(path.join(path.dirname(config.backupDir), 'version.txt'), VERSION); } catch { /* the installer just cannot warn */ } }
-  await syncOwnerRoles();
-  const seeded = await seedExistingStores(templateByCode);
-  if (seeded) app.log.info({ seeded }, 'catalogue basics seeded for existing stores');
-  const address = await loadPublicUrl();
-  await licenseState();
-  if (address !== config.publicUrl.replace(/\/+$/, '')) app.log.info({ address }, 'outward links use the address configured in the platform console');
-  const boot = await bootstrapPlatform();
-  if (boot.created) app.log.warn('created the first platform owner from BOOTSTRAP_PLATFORM_* (email: %s). Change its password now.', config.bootstrapPlatformEmail);
 
-  // the only sender in the system, plus the jobs that run on a clock (receipts, the daily report, stock sweeps)
-  startDispatcher(app.log, [pollReceiptsTick, dailyReportTick, stockSweepTick, backInStockTick,
-    appointmentReminderTick, warrantyTick, membershipTick, installmentTick, recurringBasketTick, backupTick,
-    smartAlertTick, automationTick, autoPurchaseTick, licenseTick, supportTick, heartbeatTick, apiSweepTick, webhookTick, etaTick, chatTick, customReminderTick, sportsTick, nurseryTick, eventsTick, rentalTick, laundryTick, vetTick, bookshopTick, trialsTick, updateTick].map((f) => async () => { await f(); }));
-
+  // answer first: the window, a monitor and the API's door hear how far the server has got while it waits for its database
   await app.listen({ port: config.port, host: process.env.HOST || '0.0.0.0' });
-  // the Windows program: the database service restarts by itself and Defender leaves its files alone (once per PC, in the background)
+  // the Windows program: Windows' own settings that keep the database standing (once per PC, in the background)
   void windowsCare(app.log).catch(() => undefined);
   const stop = async () => { app.log.info('shutting down'); stopDispatcher(); await app.close(); await pool.end(); redis.disconnect(); process.exit(0); };
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
+  await prepare(app.log);
+}
+
+/**
+ * Everything that needs the database, done once it answers. A step that fails (the database went away half-way, a migration that
+ * could not run) is tried again a minute later, and /health says why meanwhile; the server itself keeps answering.
+ */
+async function prepare(log: FastifyBaseLogger): Promise<void> {
+  for (;;) {
+    try {
+      await waitForDatabase(log);
+      setStage('preparing');
+      const ran = await migrate();
+      if (ran.length) log.info({ ran }, 'migrations applied');
+      // the Windows program: the data folder says which version last ran on it, so an older installer is never run over newer data
+      if (config.edition === 'desktop') { try { fs.writeFileSync(path.join(path.dirname(config.backupDir), 'version.txt'), VERSION); } catch { /* the installer just cannot warn */ } }
+      await syncOwnerRoles();
+      const seeded = await seedExistingStores(templateByCode);
+      if (seeded) log.info({ seeded }, 'catalogue basics seeded for existing stores');
+      const address = await loadPublicUrl();
+      await licenseState();
+      if (address !== config.publicUrl.replace(/\/+$/, '')) log.info({ address }, 'outward links use the address configured in the platform console');
+      const boot = await bootstrapPlatform();
+      if (boot.created) log.warn('created the first platform owner from BOOTSTRAP_PLATFORM_* (email: %s). Change its password now.', config.bootstrapPlatformEmail);
+
+      // the only sender in the system, plus the jobs that run on a clock (receipts, the daily report, stock sweeps)
+      startDispatcher(log, [pollReceiptsTick, dailyReportTick, stockSweepTick, backInStockTick,
+        appointmentReminderTick, warrantyTick, membershipTick, installmentTick, recurringBasketTick, backupTick,
+        smartAlertTick, automationTick, autoPurchaseTick, licenseTick, supportTick, heartbeatTick, apiSweepTick, webhookTick, etaTick, chatTick, customReminderTick, sportsTick, nurseryTick, eventsTick, rentalTick, laundryTick, vetTick, bookshopTick, trialsTick, updateTick].map((f) => async () => { await f(); }));
+      setStage('ready');
+      log.info({ seconds: Math.round(process.uptime()) }, 'ready');
+      return;
+    } catch (e: any) {
+      log.error(e, 'getting ready failed; trying again in a minute');
+      setStage('failed', String(e?.message || e).slice(0, 300));
+      await new Promise((r) => setTimeout(r, 60_000));
+    }
+  }
 }
 main().catch((e) => { console.error(e); process.exit(1); });

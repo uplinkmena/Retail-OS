@@ -24,7 +24,7 @@ $DbSvc = 'UPLINKO-RetailOS-DB'
 $AppSvc = 'UPLINKO-RetailOS'
 $WinSW = Join-Path $InstallDir 'winsw\RetailOS.exe'
 # who may do what, by well-known SID: the names (Administrators, SYSTEM) are translated on a Windows in another language
-$SYSTEM = '*S-1-5-18'; $ADMINS = '*S-1-5-32-544'; $USERS = '*S-1-5-32-545'; $NETSVC = '*S-1-5-20'; $APPS = '*S-1-15-2-1'
+$SYSTEM = '*S-1-5-18'; $ADMINS = '*S-1-5-32-544'; $USERS = '*S-1-5-32-545'; $NETSVC = '*S-1-5-20'; $APPS = '*S-1-15-2-1'; $RAPPS = '*S-1-15-2-2'
 $Me = '*' + [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 
 function New-Secret([int]$bytes) {
@@ -102,6 +102,12 @@ try {
     & icacls $Place /inheritance:r /grant:r "$($SYSTEM):(OI)(CI)F" "$($ADMINS):(OI)(CI)F" "$($USERS):(OI)(CI)RX" "$($APPS):(OI)(CI)RX" /Q | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "could not lock the program's place $Place" }
   }
+  # the window's own engine (WebView2, carried with the program): its sandboxed processes must be able to read it, wherever it is
+  $Engine = Join-Path $InstallDir 'webview2'
+  if (Test-Path (Join-Path $Engine 'msedgewebview2.exe')) {
+    & icacls $Engine /grant "$($APPS):(OI)(CI)RX" "$($RAPPS):(OI)(CI)RX" /Q | Out-Null
+    Write-Output "the window's engine: WebView2 $((Get-Item (Join-Path $Engine 'msedgewebview2.exe')).VersionInfo.FileVersion), carried with the program"
+  }
   # 2. the data: the system and administrators only (the database service gets its own folder, below)
   foreach ($d in @($Data, "$Data\media", "$Data\backups", "$Data\logs")) { New-Item -ItemType Directory -Force -Path $d | Out-Null }
   & icacls $Data /inheritance:r /grant:r "$($SYSTEM):(OI)(CI)F" "$($ADMINS):(OI)(CI)F" /Q | Out-Null
@@ -168,8 +174,11 @@ try {
   # (the server also sets both on its first start, for a PC that got a version through an automatic update: src/platform/windows-care.ts)
   & sc.exe failure $DbSvc reset= 3600 actions= restart/5000/restart/15000/restart/60000 | Out-Null
   if ($LASTEXITCODE -ne 0) { Write-Warning 'the database service will not restart by itself: sc.exe failure was refused' }
-  try { Add-MpPreference -ExclusionPath $PgData -ErrorAction Stop; Write-Output 'Defender leaves the database files alone' }
-  catch { Write-Warning "no Defender exclusion for the database files (another antivirus, or Defender is off): $($_.Exception.Message)" }
+  # also when it stops "cleanly" with an error, as PostgreSQL does when it cannot start
+  & sc.exe failureflag $DbSvc 1 | Out-Null
+  # Defender skips the program's own files (thousands of small ones read at every start: what made opening slow) and the database's
+  try { Add-MpPreference -ExclusionPath $InstallDir, $PgData -ErrorAction Stop; Write-Output 'Defender leaves the program and its database alone' }
+  catch { Write-Warning "no Defender exclusion (another antivirus, or Defender is off): $($_.Exception.Message)" }
   Start-Service $DbSvc
   Wait-Db $cfg['DB_PORT']
 
@@ -214,6 +223,20 @@ try {
   $text = [IO.File]::ReadAllText($xml)
   [IO.File]::WriteAllText($xml, $text.Replace('__DATA__', [Security.SecurityElement]::Escape($Data)), (New-Object Text.UTF8Encoding($false)))
   if (-not (Test-Svc $AppSvc)) { & $WinSW install; if ($LASTEXITCODE -ne 0) { throw 'could not register the app service' } }
+  # the server no longer waits on the database's service (a database that failed once at boot used to leave the server never started):
+  # it starts on its own, waits for the database and starts its service itself. It restarts after any failure, also a clean one.
+  & sc.exe config $AppSvc depend= / | Out-Null
+  & sc.exe failureflag $AppSvc 1 | Out-Null
+  # the people signed in at this PC may start and stop the two services: the window's «حاول تاني» does it, no administrator needed
+  foreach ($s in @($DbSvc, $AppSvc)) {
+    $sd = ((& sc.exe sdshow $s) | Where-Object { $_ -like 'D:*' } | Select-Object -First 1)
+    if ($sd -and -not ($sd -match '\(A;;[A-Z]*RP[A-Z]*;;;IU\)' -and $sd -match '\(A;;[A-Z]*WP[A-Z]*;;;IU\)')) {
+      $i = $sd.IndexOf('S:')
+      $new = if ($i -ge 0) { $sd.Insert($i, '(A;;RPWPCR;;;IU)') } else { $sd + '(A;;RPWPCR;;;IU)' }
+      & sc.exe sdset $s $new | Out-Null
+      if ($LASTEXITCODE -ne 0) { Write-Warning "the people at this PC cannot restart $s from the window (sc sdset refused)" }
+    }
+  }
   Start-Service $AppSvc
   $ok = $false
   for ($i = 0; $i -lt 90; $i++) {

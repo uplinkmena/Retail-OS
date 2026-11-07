@@ -8,7 +8,7 @@
   :root { color-scheme: dark; }
   html, body { height: 100%; margin: 0; }
   body { display: grid; place-items: center; background: #0e1a2b; color: #e8edf5; font-family: "Segoe UI", Tahoma, Arial, sans-serif; }
-  main { text-align: center; padding: 24px; max-width: 460px; }
+  main { text-align: center; padding: 24px; max-width: 520px; }
   .mark { font-weight: 700; letter-spacing: .08em; font-size: 28px; color: #f2b233; }
   .name { margin-top: 2px; font-size: 14px; color: #9fb0c8; letter-spacing: .04em; }
   .spin { width: 34px; height: 34px; margin: 28px auto 18px; border-radius: 50%; border: 3px solid #27394f; border-top-color: #f2b233; animation: r 1s linear infinite; }
@@ -16,11 +16,13 @@
   p { margin: 0; font-size: 16px; line-height: 1.7; }
   .more { margin-top: 10px; font-size: 14px; color: #9fb0c8; min-height: 3.4em; }
   @media (prefers-reduced-motion: reduce) { .spin { animation-duration: 3s; } }
-  /* the screen did not open even after a clean try (desktop/shell/src/guard.rs): said plainly, with a way out */
+  /* something is stuck (desktop/shell/src/guard.rs, src/platform/startup.ts): said plainly, with a way out */
   .problem { display: none; }
   body.is-problem .problem { display: block; }
   body.is-problem .waiting { display: none; }
   h1 { margin: 26px 0 8px; font-size: 22px; line-height: 1.5; }
+  .detail { margin-top: 10px; font: 13px/1.5 Consolas, "Courier New", monospace; color: #9fb0c8; direction: ltr; overflow-wrap: anywhere; }
+  .detail:empty { display: none; }
   .actions { display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; margin-top: 22px; }
   button { min-height: 44px; padding: 0 22px; border-radius: 10px; font: inherit; font-size: 16px; cursor: pointer; border: 2px solid #f2b233; }
   button.main { background: #f2b233; color: #0e1a2b; font-weight: 700; }
@@ -35,12 +37,13 @@
   <div class="name" dir="ltr">Retail OS</div>
   <div class="waiting">
     <div class="spin" role="status" aria-label="جاري التشغيل"></div>
-    <p id="lead">بيجهّز النظام…</p>
+    <p id="lead">بيشغّل النظام…</p>
     <p class="more" id="more"></p>
   </div>
   <div class="problem" role="alert">
-    <h1>الشاشة مافتحتش</h1>
-    <p>البرنامج حاول يفتح النظام ومانجحش. بيانات المحل محفوظة على الجهاز زي ما هي.</p>
+    <h1 id="ptitle"></h1>
+    <p id="pbody"></p>
+    <p class="detail" id="pdetail"></p>
     <div class="actions">
       <button type="button" class="main" id="retry">حاول تاني</button>
       <button type="button" class="second" id="logs">افتح ملف السجل</button>
@@ -49,51 +52,97 @@
   </div>
 </main>
 <script>
-  var problem = /[?&]problem=1(&|$)/.test(location.search);
+  // The window moves on to the system the moment it answers ready (it asks from outside, and first drops what it kept of an older
+  // version). Meanwhile this page reads how far the server has got (/health lets this page read it) and says it; a step that does
+  // not end becomes a plain problem screen with a way out, instead of a spinner that never stops.
+  var HOME = 'http://127.0.0.1:7420/', HEALTH = HOME + 'health';
   var door = window.__TAURI_INTERNALS__;
-  function ask(cmd) { return door && door.invoke ? Promise.resolve(door.invoke(cmd)) : Promise.reject(new Error('no window')); }
-  if (problem) {
-    document.body.classList.add('is-problem');
-    document.getElementById('retry').focus();
-  }
-  // «حاول تاني»: the window drops what it kept and opens the system again; this page goes back to waiting meanwhile
-  document.getElementById('retry').addEventListener('click', function () {
+  var PROBLEMS = {
+    page: ['الشاشة مافتحتش', 'البرنامج حاول يفتح النظام ومانجحش. بيانات المحل محفوظة على الجهاز زي ما هي.'],
+    server: ['النظام مش شغال على الجهاز', 'خدمة النظام واقفة. دوس «حاول تاني» وهي هتشتغل.'],
+    database: ['قاعدة البيانات مش شغالة', 'النظام بيحاول يشغّلها لوحده. دوس «حاول تاني» عشان تشتغل دلوقتي.'],
+    failed: ['النظام وقف وهو بيفتح', 'حصلت مشكلة وهو بيجهّز البيانات. دوس «حاول تاني».']
+  };
+  var problem = /[?&]problem=1(&|$)/.test(location.search) ? 'page' : '';
+  var t0 = Date.now(), health = null, answered = false, readyAt = 0, updating = false, watching = false;
+
+  function ask(cmd, args) { return door && door.invoke ? Promise.resolve(door.invoke(cmd, args || {})) : Promise.reject(new Error('no window')); }
+  function text(id, s) { document.getElementById(id).textContent = s || ''; }
+  function wait(lead, more) {
     document.body.classList.remove('is-problem');
-    document.getElementById('lead').textContent = 'بيحاول تاني…';
-    t0 = Date.now();
-    ask('retry_open').catch(function () { window.location.replace('http://127.0.0.1:7420/'); });
+    text('lead', lead); text('more', more);
+  }
+  function show(kind, detail) {
+    var focus = !document.body.classList.contains('is-problem');
+    problem = kind;
+    text('ptitle', PROBLEMS[kind][0]); text('pbody', PROBLEMS[kind][1]); text('pdetail', detail);
+    document.body.classList.add('is-problem');
+    if (focus) document.getElementById('retry').focus();
+  }
+
+  function render() {
+    if (problem === 'page') return show('page', '');
+    if (updating) return;
+    var waited = (Date.now() - t0) / 1000, h = health;
+    if (h && h.ok) {
+      wait('بيفتح…', '');
+      // the window's own hand-over normally comes first; this one only makes sure nobody is left on this page
+      if (!readyAt) readyAt = Date.now();
+      else if (Date.now() - readyAt > 8000) window.location.replace(HOME);
+      return;
+    }
+    readyAt = 0;
+    if (h && h.stage === 'failed') return show('failed', h.detail);
+    if (h && h.stage === 'database' && h.stage_seconds > 40 && waited > 40) return show('database', h.detail);
+    if (!h && !answered && waited > 40) return show('server', '');
+    problem = '';
+    if (h && h.stage === 'database') return wait('بيستنى قاعدة البيانات…', 'بتشتغل مع الجهاز، ثواني.');
+    if (h && h.stage === 'preparing') return wait('بيجهّز البيانات…', 'أول تشغيل بعد التحديث بياخد وقت أطول. متقفلش الجهاز.');
+    wait('بيشغّل النظام…', waited > 20 ? 'لسه بيجهّز… أول تشغيل بعد التسطيب بياخد وقت أطول شوية.' : '');
+  }
+
+  function poll() {
+    fetch(HEALTH, { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (h) { health = h; answered = true; })
+      .catch(function () {
+        // an older server does not let this page read its answer: whether it answers at all still tells a stopped one
+        health = null;
+        return fetch(HEALTH, { mode: 'no-cors', cache: 'no-store' }).then(function () { answered = true; }, function () { answered = false; });
+      })
+      .then(render, render);
+  }
+
+  // «حاول تاني»: the page that did not open is loaded again clean; a stopped service is started (a server stuck half-way, restarted)
+  document.getElementById('retry').addEventListener('click', function () {
+    var kind = problem;
+    problem = ''; t0 = Date.now(); health = null; answered = false;
+    wait('بيحاول تاني…', '');
+    if (kind === 'page') ask('retry_open').catch(function () { window.location.replace(HOME); });
+    else ask('start_services', { restart: kind === 'failed' }).catch(function () {});
+    watch();
   });
   document.getElementById('logs').addEventListener('click', function () { ask('open_logs').catch(function () {}); });
 
-  // The program moves on to the system the moment the local server answers (the window asks for it from outside); this page also asks
-  // by itself, so that a hand-over that was missed can never leave the person looking at a spinner.
-  function go() {
-    fetch('http://127.0.0.1:7420/health', { mode: 'no-cors', cache: 'no-store' })
-      .then(function () { window.location.replace('http://127.0.0.1:7420/'); })
-      .catch(function () { setTimeout(go, 1000); });
-  }
-  // the window's own hand-over (which wants a real 200, and first drops what it kept of an older version) gets the first 25 seconds
-  // to itself; the problem screen waits for a press
-  if (!problem) setTimeout(go, 25000);
   // when the PC starts with an update waiting, the updater installs it first and says how far it has got on 127.0.0.1:7421
-  var t0 = Date.now(), updating = false;
   function progress() {
     fetch('http://127.0.0.1:7421/', { cache: 'no-store' })
       .then(function (r) { return r.json(); })
       .then(function (p) {
         updating = !p.done;
-        document.getElementById('lead').textContent = updating ? 'بنركّب تحديث للبرنامج…' : 'بيجهّز النظام…';
-        document.getElementById('more').textContent = (p.message_ar || '') + (updating ? '. متقفلش الجهاز، دقيقة أو اتنين.' : '');
+        if (updating && !problem) wait('بنركّب تحديث للبرنامج…', (p.message_ar || '') + '. متقفلش الجهاز، دقيقة أو اتنين.');
       })
       .catch(function () { updating = false; });
   }
-  setInterval(progress, 2000);
-  setInterval(function () {
-    if (updating) return;
-    var s = (Date.now() - t0) / 1000, more = document.getElementById('more');
-    if (s > 150) more.textContent = 'النظام اتأخر. استنى دقيقة كمان، ولو فضل كده اقفل البرنامج وشغّله تاني، أو كلّم الدعم.';
-    else if (s > 20) more.textContent = 'لسه بيجهّز… أول تشغيل بعد التسطيب بياخد وقت أطول شوية.';
-  }, 1000);
+
+  function watch() {
+    if (watching) return;
+    watching = true;
+    poll(); setInterval(poll, 2000); setInterval(progress, 2000);
+  }
+
+  render();
+  if (problem !== 'page') watch();
 </script>
 </body>
 </html>

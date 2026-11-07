@@ -9,7 +9,7 @@
   <workingdirectory>%BASE%\..\app</workingdirectory>
   <env name="ENV_FILE" value="__DATA__\config.env"/>
   <env name="PATH" value="%BASE%\..\pgsql\bin;%SystemRoot%\System32;%PATH%"/>
-  <depend>UPLINKO-RetailOS-DB</depend>
+  <!-- no <depend> on the database's service: the server starts on its own, waits for the database and starts it (src/platform/startup.ts) -->
   <startmode>Automatic</startmode>
   <onfailure action="restart" delay="5 sec"/>
   <onfailure action="restart" delay="15 sec"/>
