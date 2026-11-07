@@ -16,7 +16,11 @@ docker run --rm -u "$(id -u):$(id -g)" -v "$ROOT:/w" -w /w ros-desktop-tools sh 
   convert desktop/shell/icons/icon.png -define icon:auto-resize=256,128,64,48,32,16 desktop/shell/icons/icon.ico"
 
 say "builder image"
-docker build -q -t uplinko-shell-builder -f desktop/shell/Dockerfile desktop/shell >/dev/null
+# kept once it is there: its base image may be gone from this machine, and building it again downloads and compiles gigabytes.
+# SHELL_REBUILD=1 builds it afresh (after a change to desktop/shell/Dockerfile).
+if [ "${SHELL_REBUILD:-0}" = 1 ] || ! docker image inspect uplinko-shell-builder >/dev/null 2>&1; then
+  docker build -q -t uplinko-shell-builder -f desktop/shell/Dockerfile desktop/shell >/dev/null
+fi
 
 say "compile (the first time takes a while: the Rust crates and the Windows SDK pieces are downloaded)"
 # capped, because this runs on the same machine as the shops' own servers
