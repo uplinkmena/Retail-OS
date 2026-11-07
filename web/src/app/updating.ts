@@ -1,5 +1,6 @@
 import { reactive } from 'vue';
 import { me } from './session';
+import { pageBuild } from './opened';
 
 /**
  * While the Windows program updates itself, the system it shows goes away for a minute. This keeps the window honest about it: a
@@ -20,13 +21,46 @@ export const updating = reactive({
 });
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function health(): Promise<{ ok: boolean; version: string } | null> {
+async function health(): Promise<{ ok: boolean; version: string; build: string } | null> {
   try {
     const r = await fetch('/health', { cache: 'no-store', signal: AbortSignal.timeout(4000) });
     const j = await r.json().catch(() => null);
-    return { ok: r.ok && !!j?.ok, version: String(j?.version || '') };
+    return { ok: r.ok && !!j?.ok, version: String(j?.version || ''), build: String(j?.build || '') };
   } catch { return null; }
 }
+
+/** Is this page a copy from another build than the one the server serves now? Only when both are known (the dev server has none). */
+const outdated = (h: { build: string }) => !!(h.build && pageBuild() && h.build !== pageBuild());
+
+/**
+ * Open this page afresh from the server, at most once for each build of the server: a page that somehow stays old after that is
+ * left alone, so it can never go round in circles.
+ */
+function freshOnce(build: string) {
+  try {
+    if (sessionStorage.getItem('ros.build-reload') === build) return;
+    sessionStorage.setItem('ros.build-reload', build);
+  } catch { return; }
+  location.reload();
+}
+
+/** The build the server serves now, read from its index.html: a quick check with the server (a 304 when nothing changed). */
+async function serverBuild(): Promise<string> {
+  try {
+    const r = await fetch('/index.html', { cache: 'no-cache', signal: AbortSignal.timeout(4000) });
+    return r.ok ? /\/assets\/(index-[\w-]+)\.js/.exec(await r.text())?.[1] || '' : '';
+  } catch { return ''; }
+}
+
+/**
+ * Right after the page opens, in the program and in a browser: a page kept from another version than the server's (a copy the
+ * browser held on to, or the last one a service worker kept) opens again from the server.
+ */
+export async function checkBuild() {
+  const build = await serverBuild();
+  if (build && pageBuild() && build !== pageBuild()) freshOnce(build);
+}
+
 async function progress(): Promise<any | null> {
   try { return await (await fetch('http://127.0.0.1:7421/', { cache: 'no-store', signal: AbortSignal.timeout(2500) })).json(); } catch { return null; }
 }
@@ -78,10 +112,16 @@ export function watchVersion() {
       return;
     }
     misses = 0;
+    if (!h.ok) return;
     const loaded = me.value?.version;
-    if (h.ok && loaded && h.version && h.version !== loaded) {
-      if (location.pathname.startsWith('/pos')) updating.newer = h.version;
+    const till = location.pathname.startsWith('/pos');
+    if (loaded && h.version && h.version !== loaded) {
+      if (till) updating.newer = h.version;
       else location.reload();
+    } else if (outdated(h)) {
+      // the same version number on the server, but not the same page: a copy kept from before
+      if (till) updating.newer = h.version;
+      else freshOnce(h.build);
     }
   }, 30000);
 }

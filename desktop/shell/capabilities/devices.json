@@ -1,6 +1,6 @@
 {
   "identifier": "devices",
-  "description": "The system's own pages (the server on this PC) may list this PC's printers and print on one: the receipt and the cash drawer as ESC/POS, any other page through the printer's own driver with no dialog (a copy opens off screen as print-N and prints itself). Nothing else may.",
+  "description": "The system's own pages (the server on this PC) may list this PC's printers and print on one: the receipt and the cash drawer as ESC/POS, any other page through the printer's own driver with no dialog (a copy opens off screen as print-N and prints itself). They also say when their screen opened, so the window can tell a screen that did not. Nothing else may.",
   "windows": [
     "main",
     "print-*"
@@ -14,6 +14,7 @@
     "allow-printers",
     "allow-escpos",
     "allow-print-url",
-    "allow-print-ready"
+    "allow-print-ready",
+    "allow-page-ready"
   ]
 }

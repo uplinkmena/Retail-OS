@@ -5,7 +5,10 @@
  * still paints. It never caches an API answer — a price, a stock level or an order status that is minutes old
  * is worse than a spinner — and it hands every /api/ request straight to the network.
  */
-const SHELL = 'ros-shell-v2';
+const SHELL = 'ros-shell-v3';
+
+/** Only the right kind of file is kept under a name: the page under '/', never a web page under a script's name. */
+const fits = (path, r) => r.ok && (path === '/') === /text\/html/.test(r.headers.get('content-type') || '');
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(SHELL).then((c) => c.addAll(['/', '/icons/icon.svg'])).then(() => self.skipWaiting()));
@@ -27,7 +30,7 @@ self.addEventListener('fetch', (e) => {
   // Every app route is served by the same index.html, so a till opened cold at /pos with no line still
   // paints from the copy of '/' — which is the whole point of keeping it.
   e.respondWith(fetch(e.request).then((r) => {
-    if (r.ok && (url.pathname === '/' || url.pathname.startsWith('/assets/'))) caches.open(SHELL).then((c) => c.put(e.request, r.clone()));
+    if ((url.pathname === '/' || url.pathname.startsWith('/assets/')) && fits(url.pathname, r)) caches.open(SHELL).then((c) => c.put(e.request, r.clone()));
     return r;
   }).catch(() => caches.match(e.request).then((hit) => hit || caches.match('/'))));
 });

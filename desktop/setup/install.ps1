@@ -163,6 +163,13 @@ try {
     & "$PgBin\pg_ctl.exe" register -N $DbSvc -D $PgData -S auto -U 'NT AUTHORITY\NetworkService' -w
     if ($LASTEXITCODE -ne 0) { throw 'could not register the database service' }
   }
+  # the database service starts again by itself if it ever stops, as the server's own service does (winsw\RetailOS.xml), and Windows
+  # Defender leaves the database's own files alone: a scan holding a file PostgreSQL is writing can stop it. Neither may stop the install
+  # (the server also sets both on its first start, for a PC that got a version through an automatic update: src/platform/windows-care.ts)
+  & sc.exe failure $DbSvc reset= 3600 actions= restart/5000/restart/15000/restart/60000 | Out-Null
+  if ($LASTEXITCODE -ne 0) { Write-Warning 'the database service will not restart by itself: sc.exe failure was refused' }
+  try { Add-MpPreference -ExclusionPath $PgData -ErrorAction Stop; Write-Output 'Defender leaves the database files alone' }
+  catch { Write-Warning "no Defender exclusion for the database files (another antivirus, or Defender is off): $($_.Exception.Message)" }
   Start-Service $DbSvc
   Wait-Db $cfg['DB_PORT']
 

@@ -1,0 +1,11 @@
+{
+  "identifier": "screen",
+  "description": "The window's own waiting screen (inside the program, not the system's pages) may try again to open the system and show the window's log, on its problem screen. Nothing else may.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "allow-retry-open",
+    "allow-open-logs"
+  ]
+}

@@ -12,9 +12,12 @@
 //   · prints for the system's own pages: the receipt and the cash drawer go straight to the Windows printer the owner picked, with
 //     no print dialog (printing.rs); any other page — an A4 invoice, a contract, a receipt on a printer with its own driver — is
 //     printed by WebView2 on the printer fixed in Settings, again with no dialog (silent.rs). Only the system at 127.0.0.1:7420
-//     may ask (capabilities/devices.json).
+//     may ask (capabilities/devices.json),
+//   · makes sure the system really shows: a screen that does not open is opened again clean, a page process that dies is brought
+//     back, and what happened is written in its own log (guard.rs).
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod guard;
 mod printing;
 mod silent;
 
@@ -30,17 +33,34 @@ use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder, WindowEve
 const PORT: u16 = 7420;
 const HOME: &str = "http://127.0.0.1:7420/";
 
+/// The local server's health check when it answers 200: its JSON (version, build, …). None while it is not up.
+fn health() -> Option<String> {
+    let addr: SocketAddr = ([127, 0, 0, 1], PORT).into();
+    let mut s = TcpStream::connect_timeout(&addr, Duration::from_millis(800)).ok()?;
+    let _ = s.set_read_timeout(Some(Duration::from_millis(3000)));
+    let _ = s.set_write_timeout(Some(Duration::from_millis(2000)));
+    s.write_all(b"GET /health HTTP/1.0\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n").ok()?;
+    let mut raw = Vec::new();
+    // the server closes the line when it is done; a slow one still leaves what it sent in `raw`
+    let _ = Read::by_ref(&mut s).take(64 * 1024).read_to_end(&mut raw);
+    let text = String::from_utf8_lossy(&raw);
+    if !(text.starts_with("HTTP/1.1 200") || text.starts_with("HTTP/1.0 200")) {
+        return None;
+    }
+    Some(text.split_once("\r\n\r\n").map(|(_, body)| body.to_string()).unwrap_or_default())
+}
+
 /// Does the local server answer its health check with 200?
 fn server_ready() -> bool {
-    let addr: SocketAddr = ([127, 0, 0, 1], PORT).into();
-    let Ok(mut s) = TcpStream::connect_timeout(&addr, Duration::from_millis(800)) else { return false };
-    let _ = s.set_read_timeout(Some(Duration::from_millis(2000)));
-    let _ = s.set_write_timeout(Some(Duration::from_millis(2000)));
-    if s.write_all(b"GET /health HTTP/1.0\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n").is_err() {
-        return false;
-    }
-    let mut head = [0u8; 12];
-    s.read_exact(&mut head).is_ok() && (&head == b"HTTP/1.1 200" || &head == b"HTTP/1.0 200")
+    health().is_some()
+}
+
+/// One text field of a small JSON object, with no JSON library: `"build":"index-abc"` gives index-abc; null or missing gives None.
+fn field(json: &str, name: &str) -> Option<String> {
+    let key = format!("\"{name}\":\"");
+    let start = json.find(&key)? + key.len();
+    let end = start + json[start..].find('"')?;
+    Some(json[start..end].to_string()).filter(|v| !v.is_empty())
 }
 
 /// Does this address belong to the program (so it stays in the window), or does it lead out of it?
@@ -160,7 +180,16 @@ fn main() {
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .manage(silent::Jobs::default())
-        .invoke_handler(tauri::generate_handler![printers, escpos, silent::print_url, silent::print_ready])
+        .manage(guard::Guard::default())
+        .invoke_handler(tauri::generate_handler![
+            printers,
+            escpos,
+            silent::print_url,
+            silent::print_ready,
+            guard::page_ready,
+            guard::retry_open,
+            guard::open_logs
+        ])
         // the X hides the window: a cashier who closes it by mistake has not stopped anything, and opening it again is instant
         .on_window_event(|window, event| {
             if let WindowEvent::CloseRequested { api, .. } = event {
@@ -192,7 +221,7 @@ fn main() {
                 })
                 .build(app)?;
 
-            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+            let built = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
                 .title("UPLINKO Retail OS")
                 .inner_size(1366.0, 820.0)
                 .min_inner_size(1000.0, 620.0)
@@ -216,20 +245,19 @@ fn main() {
                         NewWindowResponse::Deny
                     }
                 })
-                .build()?;
+                .build();
+            let window = match built {
+                Ok(w) => w,
+                Err(e) => {
+                    guard::log(app.handle(), format!("the window could not open: {e}"));
+                    return Err(e.into());
+                }
+            };
 
-            // the splash shows while the server wakes up; the moment it answers, the window moves on to it by itself.
-            // The first hand-over can land before the splash has finished loading, so it is asked for a few times;
-            // once the window is on the system the guard in the script makes every later one do nothing.
-            std::thread::spawn(move || {
-                while !server_ready() {
-                    std::thread::sleep(Duration::from_millis(700));
-                }
-                for wait in [0u64, 1, 3, 6] {
-                    std::thread::sleep(Duration::from_secs(wait));
-                    let _ = window.eval(format!("if (location.href.indexOf('127.0.0.1:{PORT}') < 0) window.location.replace('{HOME}')"));
-                }
-            });
+            // the waiting screen shows while the server wakes up; the moment it answers, the window moves on to it by itself, and
+            // from then on watches that the system's screen really opens every time it loads (guard.rs)
+            guard::attach(&window);
+            guard::hand_over(app.handle());
             Ok(())
         })
         .run(tauri::generate_context!())

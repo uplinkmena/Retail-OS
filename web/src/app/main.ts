@@ -9,6 +9,8 @@ import { api, setAuthHandlers } from '../api';
 import { bootTheme } from '../theme';
 import { me, loadMe } from './session';
 import { adminOpen, askAdminPassword, isAdminPath, touchAdmin } from './adminLock';
+import { pageOpened } from './opened';
+import { checkBuild } from './updating';
 import { platformMe, loadPlatformMe } from '../platform/session';
 import { loadShop, loadShopper, shopper } from '../shop/store';
 import { loadBrand } from '../brand';
@@ -318,9 +320,20 @@ setAuthHandlers({
  * The same service worker the customer's app uses, registered for the staff app too — because a till that
  * cannot even load its own page when the line drops has nothing to sell from. It keeps the app shell and
  * the photos; it never keeps an API answer.
+ * Not in the program's own window on the shop's PC: the server is on that same PC, so a kept copy there could
+ * only ever show an older version after an update. One that an earlier version registered there is dropped.
  */
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+if ('serviceWorker' in navigator) {
+  if ((window as any).__TAURI_INTERNALS__) {
+    navigator.serviceWorker.getRegistrations().then((all) => all.forEach((r) => r.unregister())).catch(() => undefined);
+    if ('caches' in window) caches.keys().then((keys) => keys.filter((k) => k.startsWith('ros-shell')).forEach((k) => caches.delete(k))).catch(() => undefined);
+  } else navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+}
 
 const app = createApp(App);
 app.config.globalProperties.$t = t;
 app.use(router).mount('#app');
+// the first screen opened: the program's window stops waiting for it (opened.ts). A page kept from another version than the
+// server's opens again from the server (updating.ts).
+router.isReady().then(() => pageOpened(), () => undefined);
+void checkBuild();

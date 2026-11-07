@@ -9,6 +9,13 @@
 <link rel="manifest" href="/app.webmanifest">
 <meta name="robots" content="noindex">
 <title>UPLINKO Retail OS</title>
+<style>
+  /* shown until the app draws itself, instead of a blank page; the app replaces it */
+  .ros-boot { min-height: 100vh; display: grid; place-content: center; justify-items: center; gap: 14px; font: 16px/1.6 system-ui, "Segoe UI", Tahoma, sans-serif; color: #5f6672; }
+  .ros-boot i { width: 30px; height: 30px; border-radius: 50%; border: 3px solid rgba(127, 127, 127, .25); border-top-color: #f2b233; animation: ros-boot 1s linear infinite; }
+  @keyframes ros-boot { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .ros-boot i { animation-duration: 3s; } }
+</style>
 </head>
-<body><div id="app"></div><script type="module" src="/src/app/main.ts"></script></body>
+<body><div id="app"><div class="ros-boot" role="status"><i aria-hidden="true"></i>بيحمّل…</div></div><script type="module" src="/src/app/main.ts"></script></body>
 </html>

@@ -58,6 +58,22 @@ async function tailLines(file: string, maxLines: number): Promise<string[]> {
   } finally { await fh.close(); }
 }
 
+/**
+ * The program window's own log (desktop/shell/src/guard.rs: did the screen open, what it did when it did not), one per Windows user
+ * who opened the program. The server's service account may read every user's folder; only the newest two are taken.
+ */
+async function windowLogs(): Promise<{ file: string; mtime: Date; size: number }[]> {
+  if (process.platform !== 'win32') return [];
+  const users = path.win32.join(process.env.SystemDrive || 'C:', '\\', 'Users');
+  const found: { file: string; mtime: Date; size: number }[] = [];
+  for (const u of await readdir(users).catch(() => [] as string[])) {
+    const file = path.win32.join(users, u, 'AppData', 'Local', 'com.uplinko.retailos', 'logs', 'window.log');
+    const s = await stat(file).catch(() => null);
+    if (s?.isFile()) found.push({ file, mtime: s.mtime, size: s.size });
+  }
+  return found.sort((a, b) => b.mtime.getTime() - a.mtime.getTime()).slice(0, 2);
+}
+
 export async function buildReport(): Promise<string> {
   const out: string[] = [];
   const add = (...l: string[]) => out.push(...l);
@@ -114,6 +130,12 @@ export async function buildReport(): Promise<string> {
       add(...(lines.length ? lines : ['(مفيش تحذيرات ولا أخطاء)']));
     }
   } catch { add('', '== السجلات', 'مقدرناش نفتح مجلد السجلات'); }
+
+  for (const w of await windowLogs()) {
+    add('', `== سجل شباك البرنامج  (${fmtBytes(w.size)}، آخر تعديل ${w.mtime.toISOString()})`);
+    const lines = await tailLines(w.file, 80).catch(() => []);
+    add(...(lines.length ? lines : ['(فاضي)']));
+  }
 
   add('', 'آخر التقرير. ابعته لـ UPLINKO على واتساب.');
   return out.join('\n');

@@ -2,7 +2,6 @@ import './envfile';
 import Fastify from 'fastify';
 import cookie from '@fastify/cookie';
 import jwt from '@fastify/jwt';
-import fstatic from '@fastify/static';
 import path from 'node:path';
 import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
@@ -52,6 +51,8 @@ import { mediaServeRoutes } from './modules/media/routes';
 import { platformRoutes } from './modules/platform/routes';
 import { setupRoutes } from './modules/platform/setup-routes';
 import { supportReportRoutes } from './modules/platform/support-report';
+import { registerWebApp, readBuild } from './platform/web-app';
+import { windowsCare } from './platform/windows-care';
 import { adminGuard, adminLockRoutes } from './modules/auth/admin-lock';
 import { updatesRoutes } from './modules/platform/updates-routes';
 import { backupOwnerRoutes } from './modules/platform/backup-owner-routes';
@@ -110,6 +111,10 @@ import { assistantRoutes } from './modules/assistant/routes';
 // on the Windows program the page may ask the updater, on this PC only, how far an update has got (src/updater/apply.ts), and talk to
 // the program's own window (desktop/shell: the printers of this PC), whose door WebView2 serves at ipc.localhost
 const UPDATER_PORT = config.edition === 'desktop' ? ' http://127.0.0.1:7421 http://ipc.localhost' : '';
+// the web app's files, and the name of its own script in them: /health says it, so a page (and the program's window) can tell a copy
+// kept from an older version (src/platform/web-app.ts)
+const WEB_DIST = path.join(process.cwd(), 'web', 'dist');
+const BUILD = readBuild(WEB_DIST);
 
 async function main() {
   const app = Fastify({ logger: { level: config.logLevel }, trustProxy: true, bodyLimit: 512 * 1024, genReqId: (req) => (req.headers['x-request-id'] as string) || randomUUID() });
@@ -159,7 +164,7 @@ async function main() {
     // a licence about to lapse is worth a warning a week early, not a surprise on the morning it does
     const license = db ? await licenseHealth().catch(() => null) : null;
     reply.code(ok ? 200 : 503);
-    return { ok, db, redis: cache, media, version: VERSION, uptime: Math.round(process.uptime()), backup, license };
+    return { ok, db, redis: cache, media, version: VERSION, build: BUILD, uptime: Math.round(process.uptime()), backup, license };
   });
 
   await app.register(mediaServeRoutes, { jwtVerify: (t: string) => app.jwt.verify<any>(t) } as any);
@@ -272,14 +277,8 @@ async function main() {
   app.all('/api/*', async (_req, reply) => reply.code(404).send({ error: 'not_found', message: 'Unknown API route' }));
 
   // ---- web app (back office + platform console)
-  const webDist = path.join(process.cwd(), 'web', 'dist');
-  if (fs.existsSync(webDist)) {
-    await app.register(fstatic, { root: webDist, prefix: '/', decorateReply: true, wildcard: false, index: false, maxAge: '1h' });
-    app.setNotFoundHandler(async (req, reply) => {
-      if (req.method !== 'GET' || req.url.startsWith('/api/') || req.url.startsWith('/media/')) return reply.code(404).send({ error: 'not_found', message: 'Not found' });
-      reply.header('Cache-Control', 'no-cache');
-      return reply.sendFile('index.html');
-    });
+  if (fs.existsSync(WEB_DIST)) {
+    await registerWebApp(app, WEB_DIST);
   } else {
     app.get('/', async () => ({ name: 'UPLINKO Retail OS', version: VERSION }));
   }
@@ -305,6 +304,8 @@ async function main() {
     smartAlertTick, automationTick, autoPurchaseTick, licenseTick, supportTick, heartbeatTick, apiSweepTick, webhookTick, etaTick, chatTick, customReminderTick, sportsTick, nurseryTick, eventsTick, rentalTick, laundryTick, vetTick, bookshopTick, trialsTick, updateTick].map((f) => async () => { await f(); }));
 
   await app.listen({ port: config.port, host: process.env.HOST || '0.0.0.0' });
+  // the Windows program: the database service restarts by itself and Defender leaves its files alone (once per PC, in the background)
+  void windowsCare(app.log).catch(() => undefined);
   const stop = async () => { app.log.info('shutting down'); stopDispatcher(); await app.close(); await pool.end(); redis.disconnect(); process.exit(0); };
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
 }

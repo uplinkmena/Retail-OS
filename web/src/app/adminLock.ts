@@ -1,6 +1,7 @@
 import { reactive } from 'vue';
 import { api, errText } from '../api';
 import { t } from '../i18n';
+import { pageOpened } from './opened';
 
 /**
  * «قفل الإدارة» on the screen side: the section where the shop is set up asks for the owner's password before it opens, and stays open
@@ -26,6 +27,8 @@ export function askAdminPassword(force = false): Promise<boolean> {
   if (force) adminLock.until = 0;
   if (adminOpen()) return Promise.resolve(true);
   if (!pending) pending = new Promise<boolean>((res) => { settle = res; adminLock.error = ''; adminLock.open = true; });
+  // a screen opened straight on the section (a reload there) waits here for the owner: it is up, not stuck
+  pageOpened();
   return pending;
 }
 function finish(ok: boolean) { adminLock.open = false; settle?.(ok); settle = null; pending = null; }
