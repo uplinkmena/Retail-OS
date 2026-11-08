@@ -12,7 +12,7 @@
         <label class="scan-bar quick-bar" :for="'pos-scan'">
           <span class="quick-name">{{ deptName }}</span>
           <input id="pos-scan" ref="box" data-pos-scan type="text" inputmode="decimal" v-model="code" :placeholder="$t('اكتب المبلغ')" autocomplete="off" :aria-label="$t('المبلغ')"
-            @keydown.enter.prevent="fireQuick(true)" @keydown="plusKey" @keydown.up.prevent="$emit('quick-dept', -1)" @keydown.down.prevent="$emit('quick-dept', 1)" />
+            @keydown.enter.prevent="fireQuick(true)" @keydown="plusKey" @keydown.esc="escAmount" @keydown.up.prevent="$emit('quick-dept', -1)" @keydown.down.prevent="$emit('quick-dept', 1)" />
           <kbd class="pos-kbd">Enter</kbd>
         </label>
         <p class="caption t-3 quick-help">{{ cart.lines.length ? $t('Enter: الفاتورة تتقفل وتطبع. أو اكتب مبلغ تاني ودوس + عشان يدخل في نفس الفاتورة.') : $t('اكتب المبلغ ودوس Enter: الفاتورة تتقفل وتطبع على طول. فيها أكتر من مبلغ؟ دوس + بعد كل مبلغ.') }}<template v-if="quick.depts.length > 1"> {{ $t('↑ و↓ يغيّروا القسم.') }}</template></p>
@@ -153,6 +153,8 @@ function fire() { emit('scan', code.value); code.value = ''; }
 /** Enter (close) puts the amount in and closes the sale; «+» puts it in and waits for another amount in the same invoice. */
 function fireQuick(close: boolean) { emit('quick', code.value, close); code.value = ''; }
 function plusKey(e: KeyboardEvent) { if (e.key === '+') { e.preventDefault(); fireQuick(false); } }
+/** Esc with an amount typed empties the box and stops there; with the box empty the till decides (a new invoice, or leave). */
+function escAmount(e: KeyboardEvent) { if (code.value) { e.preventDefault(); e.stopPropagation(); code.value = ''; } }
 const deptName = computed(() => props.quick?.depts.find((d) => d.code === props.quick?.dept)?.name || props.quick?.depts[0]?.name || '');
 function focusBox() { box.value?.focus(); }
 </script>

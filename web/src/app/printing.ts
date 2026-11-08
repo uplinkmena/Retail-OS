@@ -262,7 +262,8 @@ export async function printSale(id: string, opts: { cash?: boolean } = {}) {
       return;
     } catch (e) { toast.error(t('الطابعة ماطبعتش: {0}', [errText(e)])); }
   }
-  window.open(`/receipt/${id}?print=1`, 'ros-receipt', 'width=420,height=720');
+  // a window of its own per sale: the next quick sale never lands in the window of the one before while it prints and closes itself
+  window.open(`/receipt/${id}?print=1`, `ros-receipt-${id}`, 'width=420,height=720');
 }
 /** After a sale: print if the till prints by itself; otherwise still open the drawer for cash. */
 export async function afterSale(id: string, cash: boolean, autoPrint: boolean) {

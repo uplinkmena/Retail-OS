@@ -404,8 +404,9 @@ function quickDone(total: number, change: number, kept = false) {
   const said = change > 0.004 ? t('اتطبعت {0}، والباقي للعميل {1}', [fmtMoney(total, currency.value), fmtMoney(change, currency.value)]) : `${t('اتطبعت {0}', [fmtMoney(total, currency.value)])}${paid}`;
   // kept on the PC while the system did not answer: said so, and it goes in by itself once it does
   toast.success(kept ? `${said}. ${desk.value ? t('محفوظة على الجهاز لحد ما النظام يرجع') : t('محفوظة على الجهاز لحد ما النت يرجع')}` : said);
-  if (!quickCfg.value?.start) quickMode.value = false;
-  else quickDept.value = quickDepts.value[0]?.code || '1';
+  // the next invoice starts by itself: the amount box again, first department, cash (it used to drop back to the usual till when
+  // «يفتح الكاشير» was off; Ibrahim: «بعد ما يخلص يدخل لوحده على فاتورة جديدة»). Esc on an empty amount box leaves the quick sale.
+  quickDept.value = quickDepts.value[0]?.code || '1';
   quickPay.value = 'cash';
   focusScan();
 }
@@ -459,7 +460,7 @@ async function forgetOne(a: any) {
 }
 /** A receipt the server has not seen yet still has to be printable — the customer is standing there. */
 function printLocal(a: any) {
-  const w = window.open('', 'ros-offline-receipt', 'width=420,height=720');
+  const w = window.open('', `ros-offline-receipt-${a.client_id || Date.now()}`, 'width=420,height=720');
   if (!w || !a.local) return;
   const rows = (a.local.lines || []).map((l: any) => `<tr><td>${l.name}</td><td class="n">${l.qty}</td><td class="n">${l.total.toFixed(2)}</td></tr>`).join('');
   w.document.write(`<!doctype html><html dir="rtl" lang="ar"><head><meta charset="utf-8"><title>${a.local.code || ''}</title>
@@ -468,6 +469,10 @@ function printLocal(a: any) {
     <table>${rows}<tr class="tot"><td>${t('الإجمالي')}</td><td></td><td class="n">${Number(a.local.total || 0).toFixed(2)}</td></tr></table>
     <p class="w">${desk.value ? t('الفاتورة دي اتحفظت على الجهاز، ورقمها هيتسجّل بعد شوية.') : t('الفاتورة دي اتعملت والنت فاصل، ولسه مترفعتش للسيرفر.')}</p></body></html>`);
   w.document.close();
+  // printed, then gone by itself, so the next invoice starts with no click; Esc closes it too
+  w.addEventListener('afterprint', () => setTimeout(() => w.close(), 250));
+  w.document.addEventListener('keydown', (e: KeyboardEvent) => { if (e.key === 'Escape') w.close(); });
+  setTimeout(() => { try { w.focus(); w.print(); } catch { /* the slip stays open to print by hand */ } }, 200);
   w.focus();
   w.print();
 }
@@ -884,12 +889,19 @@ watch(() => [cart.state.lines, cart.totals.value, cart.state.customer], () => {
 }, { deep: true });
 
 /* ---------- keyboard ---------- */
+/** Back from the receipt window (it closes by itself after printing): the keyboard goes straight to the amount box. */
+function onBack() {
+  const inModal = !!(authAsk.value || serialAsk.value || returnOpen.value || parkOpen.value || customerOpen.value || discountOpen.value || offerOpen.value);
+  if (quickMode.value && !inModal) focusScan();
+}
 function onKey(e: KeyboardEvent) {
   const inModal = !!(authAsk.value || serialAsk.value || returnOpen.value || parkOpen.value || customerOpen.value || discountOpen.value || offerOpen.value);
   if (e.key === 'Escape') {
     if (inModal) return;
-    // an empty quick sale steps back to the usual till (1 and Enter opens it again)
-    if (quickMode.value && !cart.state.lines.length) { quickMode.value = false; focusScan(); return; }
+    // a quick sale: amounts already put in are dropped at once, and a new invoice waits (no question: they are only typed amounts);
+    // an empty one steps back to the usual till when the till does not open on the quick sale (1 and Enter opens it again)
+    if (quickMode.value && cart.state.lines.length) { cart.clear(); toast.info(t('فاتورة جديدة')); focusScan(); return; }
+    if (quickMode.value) { if (!quickCfg.value?.start) quickMode.value = false; focusScan(); return; }
     askClear(); return;
   }
   if (inModal) return;
@@ -923,6 +935,7 @@ function onKey(e: KeyboardEvent) {
 let timer: any; let unwatch: (() => void) | null = null;
 onMounted(async () => {
   document.addEventListener('keydown', onKey);
+  window.addEventListener('focus', onBack);
   scans = watchScans({ autoEnter: () => devices.scan_auto_enter !== false });
   try { channel = new BroadcastChannel('ros-pos'); } catch { channel = null; }
   timer = setInterval(() => (now.value = Date.now()), 1000);
@@ -932,7 +945,7 @@ onMounted(async () => {
   await probe();
   if (till.enabled && till.queued) await syncNow();
 });
-onUnmounted(() => { document.removeEventListener('keydown', onKey); clearInterval(timer); channel?.close(); unwatch?.(); scans?.stop(); });
+onUnmounted(() => { document.removeEventListener('keydown', onKey); window.removeEventListener('focus', onBack); clearInterval(timer); channel?.close(); unwatch?.(); scans?.stop(); });
 </script>
 
 <style>
