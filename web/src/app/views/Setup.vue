@@ -48,11 +48,13 @@
         <div class="form-grid">
           <UiField :label="$t('اسم المحل')" v-slot="x"><UiInput :id="x.id" v-model="f.name" :placeholder="$t('قطع غيار السعد')" /></UiField>
           <UiField :label="$t('اسم صاحب المحل')" v-slot="x"><UiInput :id="x.id" v-model="f.owner" /></UiField>
-          <UiField :label="$t('رقم موبايلك')" :hint="$t('ده اللي هتدخل بيه')" v-slot="x"><UiInput :id="x.id" v-model="f.phone" type="tel" dir="ltr" inputmode="tel" placeholder="01xxxxxxxxx" /></UiField>
-          <UiField :label="$t('كلمة السر')" :hint="$t('8 حروف على الأقل')" v-slot="x"><UiInput :id="x.id" v-model="f.password" type="password" autocomplete="new-password" /></UiField>
+          <UiField :label="$t('رقم موبايلك')" :hint="$t('ده اللي هتدخل بيه')" :error="phoneError" v-slot="x"><UiInput :id="x.id" v-model="f.phone" type="tel" dir="ltr" inputmode="tel" placeholder="01xxxxxxxxx" :invalid="x.invalid" :describedby="x.describedby" /></UiField>
+          <UiField :label="$t('كلمة السر')" :hint="$t('أي كلمة سر تفتكرها: أرقام أو حروف أو الاتنين')" v-slot="x"><UiInput :id="x.id" v-model="f.password" type="password" autocomplete="new-password" /></UiField>
           <UiField :label="$t('كلمة السر تاني')" :invalid="!!f.again && f.again !== f.password" v-slot="x"><UiInput :id="x.id" v-model="f.again" type="password" autocomplete="new-password" /></UiField>
         </div>
         <UiButton variant="primary" icon="check" block :disabled="!ok" :loading="busy" @click="createShop">{{ $t('ابدأ') }}</UiButton>
+        <!-- a greyed «ابدأ» with no word why made him blame the password; it says what is still missing -->
+        <p v-if="missing && started" class="caption su-missing" role="status">{{ missing }}</p>
       </section>
     </div>
     <p class="caption t-3 su-foot"><span class="ltr">UPLINKO Retail OS</span> · {{ $t('بياناتك على الجهاز ده بس، ونسخة احتياطية كل يوم.') }}</p>
@@ -96,7 +98,22 @@ async function install() {
 }
 const f = reactive({ template: '', name: '', owner: '', phone: '', password: '', again: '' });
 const phoneDigits = computed(() => f.phone.replace(/\D/g, ''));
-const ok = computed(() => f.template && f.name.trim().length >= 2 && f.owner.trim().length >= 2 && /^0?1[0-25]\d{8}$/.test(phoneDigits.value) && f.password.length >= 8 && f.password === f.again);
+const phoneOk = computed(() => /^0?1[0-25]\d{8}$/.test(phoneDigits.value));
+/** said under the phone once it is long enough to judge: 11 digits starting 01 (10 digits was what kept «ابدأ» grey) */
+const phoneError = computed(() => (phoneDigits.value.length >= 10 && !phoneOk.value ? t('رقم الموبايل 11 رقم ويبدأ بـ 01، زي 01012345678') : ''));
+/** the first thing still missing before «ابدأ» works, in plain words (empty when everything is there) */
+const missing = computed(() => {
+  if (!f.template) return t('اختار نوع النشاط');
+  if (f.name.trim().length < 2) return t('اكتب اسم المحل');
+  if (f.owner.trim().length < 2) return t('اكتب اسم صاحب المحل');
+  if (!phoneOk.value) return t('اكتب رقم موبايلك صح: 11 رقم ويبدأ بـ 01');
+  if (!f.password) return t('اكتب كلمة السر');
+  if (f.password !== f.again) return t('اكتب كلمة السر تاني زي الأولى بالظبط');
+  return '';
+});
+const ok = computed(() => !missing.value);
+/** once the owner has started filling the form, never before */
+const started = computed(() => !!(f.template || f.name || f.owner || f.phone || f.password));
 async function createShop() {
   busy.value = true;
   try {
@@ -122,6 +139,7 @@ onMounted(() => load().catch((e) => toast.error(errText(e))));
 .su-steps li.on span{background:var(--brand);color:var(--brand-ink)}
 .su-steps li.done span{background:var(--ok);color:#fff}
 .su-note{margin:0;text-align:center}
+.su-missing{margin:-8px 0 0;text-align:center;color:var(--warn-text, var(--ink-2))}
 .su-how{margin:0;padding-inline-start:20px;display:flex;flex-direction:column;gap:10px;color:var(--ink-2);font-size:var(--fs-sm)}
 .su-code{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:8px;padding:12px 14px;border-radius:var(--r-2);background:var(--tile-2);border:1px dashed var(--line-strong);font-size:18px;letter-spacing:.06em;color:var(--ink)}
 .su-file{align-self:flex-start;cursor:pointer}

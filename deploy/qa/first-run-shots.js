@@ -7,7 +7,8 @@ const crypto = require('crypto');
 const puppeteer = require('puppeteer');
 const BASE = process.env.BASE || 'http://127.0.0.1:3000';
 const OUT = process.env.OUT || '/out';
-const PW = 'Qa-First-Run-1';
+// the Windows program takes any password (Ibrahim: «ميبقاش في شرط»): a short one proves it
+const PW = '1234';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const say = (s) => { console.log(s); try { fs.appendFileSync(`${OUT}/report.txt`, s + '\n'); } catch {} };
 
@@ -58,9 +59,16 @@ function licence() {
   const types = await page.$$('.su-type');
   if (types.length) await types[0].click();
   const boxes = await page.$$('.form-grid input');
-  const values = ['بقالة أول يوم', 'إبراهيم', '01012345678', PW, PW];
+  // first the way Ibrahim typed it: a mobile of 10 digits. «ابدأ» stays grey, and now says why
+  const values = ['بقالة أول يوم', 'إبراهيم', '0101111001', PW, PW];
   for (let i = 0; i < Math.min(boxes.length, values.length); i++) await boxes[i].type(values[i]);
-  await wait(300);
+  await wait(400);
+  const why = await page.evaluate(() => ({ missing: document.querySelector('.su-missing')?.textContent?.trim() || '', phone: [...document.querySelectorAll('.ui-field-msg.error')].map((e) => e.textContent.trim()).join(' | '), grey: !![...document.querySelectorAll('button')].find((b) => b.textContent.includes('ابدأ'))?.disabled }));
+  say(`10-digit mobile: «ابدأ» grey ${why.grey}; under it: «${why.missing}»; under the phone: «${why.phone}»`);
+  await page.screenshot({ path: `${OUT}/fr-2b-short-phone.png` });
+  await boxes[2].click({ clickCount: 3 }); await page.keyboard.press('Backspace'); await boxes[2].type('01012345678');
+  await wait(400);
+  say(`with 11 digits and the password «${PW}»: «ابدأ» works ${await page.evaluate(() => !([...document.querySelectorAll('button')].find((b) => b.textContent.includes('ابدأ'))?.disabled))}`);
   const start = await btn('ابدأ'); if (start) await start.click();
   await page.waitForFunction(() => location.pathname !== '/setup', { timeout: 20000 }).catch(() => undefined);
   await wait(3000);

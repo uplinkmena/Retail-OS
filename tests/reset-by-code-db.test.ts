@@ -89,8 +89,9 @@ test('the new password is the one that works afterwards, and only an owner accou
 
   const notOwner = await post('/auth/reset/password', { ticket, user_id: cashier.id, password: 'New-Pass-2026' });
   assert.equal(notOwner.statusCode, 400);
-  const short = await post('/auth/reset/password', { ticket, user_id: owner.id, password: 'short' });
-  assert.equal(short.statusCode, 400);
+  // the Windows program takes any password the owner likes (src/platform/http.ts PASSWORD_MIN), but not an empty one
+  const empty = await post('/auth/reset/password', { ticket, user_id: owner.id, password: '' });
+  assert.equal(empty.statusCode, 400);
 
   const set = await post('/auth/reset/password', { ticket, user_id: owner.id, password: 'New-Pass-2026' });
   assert.equal(set.statusCode, 200, set.body);

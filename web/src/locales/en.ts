@@ -7275,4 +7275,12 @@ export const en: Record<string, string> = {
 "اكتب المبلغ ودوس Enter: الفاتورة تتقفل وتطبع على طول. فيها أكتر من مبلغ؟ دوس + بعد كل مبلغ.": "Type the amount and press Enter: the invoice closes and prints straight away. More than one amount? Press + after each.",
 "محفوظة على الجهاز لحد ما النظام يرجع": "Kept on this computer until the system is back",
 "محفوظة على الجهاز لحد ما النت يرجع": "Kept on this computer until the internet is back",
+"أي كلمة سر تفتكرها: أرقام أو حروف أو الاتنين": "Any password you will remember: digits, letters or both",
+"رقم الموبايل 11 رقم ويبدأ بـ 01، زي 01012345678": "The mobile number is 11 digits starting 01, like 01012345678",
+"اختار نوع النشاط": "Pick the kind of shop",
+"اكتب اسم المحل": "Type the shop's name",
+"اكتب اسم صاحب المحل": "Type the owner's name",
+"اكتب رقم موبايلك صح: 11 رقم ويبدأ بـ 01": "Type your mobile number right: 11 digits starting 01",
+"اكتب كلمة السر": "Type a password",
+"اكتب كلمة السر تاني زي الأولى بالظبط": "Type the password again, exactly the same",
 };

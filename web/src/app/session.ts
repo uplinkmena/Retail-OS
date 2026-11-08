@@ -30,6 +30,8 @@ export function applyMine() {
   const brand = p.look === 'nashat' && b.look !== 'nashat' ? decorDefaults(decor).brand : b.brand;
   applyTheme({ look: p.look || b.look, brand, mode: p.mode || b.mode, side: b.side, decor });
 }
+/** The shortest password the server takes (src/platform/http.ts PASSWORD_MIN): any on the Windows program, eight on a server. */
+export const passwordMin = computed(() => (me.value?.edition === 'desktop' ? 1 : 8));
 export const perms = computed<Set<string>>(() => new Set<string>(me.value?.permissions || []));
 export const mods = computed<Set<string>>(() => new Set<string>(me.value?.modules || []));
 export function can(p: string) { return perms.value.has(p); }

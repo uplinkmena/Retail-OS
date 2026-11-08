@@ -7,7 +7,7 @@
         <div class="panel-head"><h2>{{ $t('تغيير كلمة المرور') }}</h2></div>
         <form class="panel-body stack" @submit.prevent="save" novalidate>
           <UiField :label="$t('كلمة المرور الحالية')" v-slot="f"><UiInput :id="f.id" v-model="pw.current" type="password" autocomplete="current-password" /></UiField>
-          <UiField :label="$t('كلمة المرور الجديدة')" :hint="$t('8 حروف على الأقل. استخدم جملة سهلة تفتكرها وصعبة على غيرك.')" :error="tooShort ? $t('كلمة المرور قصيرة') : ''" v-slot="f"><UiInput :id="f.id" v-model="pw.next" type="password" autocomplete="new-password" :invalid="f.invalid" /></UiField>
+          <UiField :label="$t('كلمة المرور الجديدة')" :hint="passwordMin > 1 ? $t('8 حروف على الأقل. استخدم جملة سهلة تفتكرها وصعبة على غيرك.') : $t('أي كلمة سر تفتكرها: أرقام أو حروف أو الاتنين')" :error="tooShort ? $t('كلمة المرور قصيرة') : ''" v-slot="f"><UiInput :id="f.id" v-model="pw.next" type="password" autocomplete="new-password" :invalid="f.invalid" /></UiField>
           <UiField :label="$t('تأكيد كلمة المرور الجديدة')" :error="mismatch ? $t('التأكيد لا يطابق كلمة المرور الجديدة') : ''" v-slot="f"><UiInput :id="f.id" v-model="pw.confirm" type="password" autocomplete="new-password" :invalid="f.invalid" @enter="save" /></UiField>
           <UiAlert v-if="err" tone="danger">{{ err }}</UiAlert>
           <div class="row"><UiButton type="submit" variant="primary" :loading="busy" :disabled="!pw.current || !pw.next || tooShort || mismatch">{{ $t('حفظ كلمة المرور') }}</UiButton></div>
@@ -57,7 +57,7 @@ import { useRoute, useRouter } from 'vue-router';
 import PageHeader from '../../shell/PageHeader.vue';
 import { UiField, UiInput, UiButton, UiAlert, UiBadge, UiIcon, toast } from '../../ui';
 import { api, errText } from '../../api';
-import { me, loadMe, applyMine } from '../session';
+import { me, loadMe, applyMine, passwordMin } from '../session';
 import { theme, applyTheme, Mode, Look, LOOK_NAMES } from '../../theme';
 import DecorSwatch from '../../ui/decor/DecorSwatch.vue';
 import { decorFor } from '../../ui/decor/decors';
@@ -67,7 +67,7 @@ const route = useRoute(); const router = useRouter();
 const forced = computed(() => route.query.force === '1' || me.value?.user.must_change_password);
 const pw = reactive({ current: '', next: '', confirm: '' });
 const busy = ref(false); const err = ref('');
-const tooShort = computed(() => !!pw.next && pw.next.length < 8);
+const tooShort = computed(() => !!pw.next && pw.next.length < passwordMin.value);
 const mismatch = computed(() => !!pw.confirm && pw.confirm !== pw.next);
 const modes = computed(() => [{ key: 'light' as Mode, label: t('فاتح'), icon: 'sun' }, { key: 'dark' as Mode, label: t('داكن'), icon: 'moon' }, { key: 'auto' as Mode, label: t('حسب الجهاز'), icon: 'refresh' }]);
 async function save() {
