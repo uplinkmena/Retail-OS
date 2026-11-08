@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Client } from 'pg';
 import { config } from '../config';
+import { whenDatabaseTroubled } from './db';
 import { DB_SERVICE } from './windows-care';
 
 /**
@@ -121,4 +122,40 @@ export async function waitForDatabase(log: { warn: (o: object, m: string) => voi
       await sleep(2000);
     }
   }
+}
+
+/**
+ * Once the server is ready (the Windows program): the database is looked at every few seconds, and at once when a connection drops.
+ * A database that stopped answering gets a few seconds (Windows may be restarting it itself), then its service is started by the
+ * server, and again every 20 seconds while it stays away. Meanwhile the API answers «db_unavailable» and the till keeps its sales
+ * on the PC; nothing here ever stops the server. `look` and `kick` are for tests.
+ */
+export function watchDatabase(
+  log: { warn: (o: object, m: string) => void },
+  opts: { every?: number; grace?: number; again?: number; look?: () => Promise<void>; kick?: () => Promise<void> } = {},
+): () => void {
+  const every = opts.every ?? 5_000, grace = opts.grace ?? 4_000, again = opts.again ?? 20_000;
+  const look = opts.look ?? (() => probeDatabase(config.databaseUrl, 3_000));
+  // only the Windows program has a database service to start
+  const kick = opts.kick ?? (async () => { if (onPc()) await kickDatabase(log); });
+  let downSince = 0, kicked = 0, busy = false;
+  const check = async () => {
+    if (busy) return;
+    busy = true;
+    try {
+      await look();
+      if (downSince) {
+        log.warn({ seconds: Math.round((Date.now() - downSince) / 1000) }, 'the database answers again');
+        downSince = 0; kicked = 0; startup.dbService = onPc() ? 'running' : startup.dbService;
+      }
+    } catch (e: any) {
+      if (!downSince) { downSince = Date.now(); log.warn({ err: String(e?.code || e?.message || e).slice(0, 120) }, 'the database stopped answering'); }
+      if (Date.now() - downSince >= grace && Date.now() - kicked >= again) { kicked = Date.now(); await kick().catch(() => undefined); }
+    } finally { busy = false; }
+  };
+  const timer = setInterval(() => void check(), every);
+  timer.unref?.();
+  // a dropped connection is looked into straight away (and again a moment later, past the grace, if it is still away)
+  whenDatabaseTroubled(() => { void check(); setTimeout(() => void check(), grace + 200).unref?.(); });
+  return () => { clearInterval(timer); whenDatabaseTroubled(null); };
 }

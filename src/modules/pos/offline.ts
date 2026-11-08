@@ -172,6 +172,12 @@ async function replaySale(
   a: OfflineAction, taken: Date,
   write: (s: 'applied' | 'refused', o: any) => Promise<void>,
 ): Promise<ActionResult> {
+  // the till tried this basket online first, and the database may have saved it just as the line dropped: then it is that sale
+  const made = await row<any>(c, `SELECT id, code FROM sales WHERE tenant_id=$1 AND client_id=$2`, [ctx.tenantId, a.client_id]);
+  if (made) {
+    await write('applied', { entity_id: made.id, code: made.code });
+    return { client_id: a.client_id, status: 'duplicate', id: made.id, code: made.code };
+  }
   const d = a.data || {};
   if (!Array.isArray(d.lines) || !d.lines.length) throw errors.validation('An empty basket', 'الفاتورة فاضية');
   if ((d.payments || []).some((p: any) => p.method === 'credit' || p.method === 'deposit')) {

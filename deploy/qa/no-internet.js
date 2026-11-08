@@ -84,7 +84,7 @@ async function api(jar, method, path, body) {
   all = (await check('the till')) && all;
   const chip = await page.evaluate(() => [...document.querySelectorAll('.pos-chip')].map((c) => c.textContent.trim()).join(' | ') || '(no chip)');
   say(`       the till says: ${chip}`);
-  const box = await page.$('.pos-search input, input[type=search], input[inputmode=search]');
+  const box = await page.$('[data-pos-scan], .pos-search input, input[type=search], input[inputmode=search]');
   if (box) { await box.type(barcode); await page.keyboard.press('Enter'); await wait(2500); }
   say(`       in the basket: ${(await page.evaluate(() => document.body.innerText.includes('مياه معدنية'))) ? 'مياه معدنية' : '(nothing)'}`);
   all = (await check('the till with an item in the basket')) && all;

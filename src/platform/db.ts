@@ -27,8 +27,31 @@ export const pool = new Pool({
 export function connectionDropped(e: any): void {
   console.error(JSON.stringify({ level: 40, time: Date.now(), msg: 'a database connection was closed by the database; a new one opens on the next query', code: e?.code ?? null, err: String(e?.message || e).slice(0, 200) }));
 }
-pool.on('error', connectionDropped);
-pool.on('connect', (client) => { client.on('error', connectionDropped); });
+pool.on('error', (e) => { connectionDropped(e); dbTrouble(); });
+pool.on('connect', (client) => { client.on('error', (e) => { connectionDropped(e); dbTrouble(); }); });
+
+/** Told the moment a connection drops, so the watch on the database (startup.ts) looks at once instead of at its next turn. */
+let onTrouble: (() => void) | null = null;
+export function whenDatabaseTroubled(fn: (() => void) | null): void { onTrouble = fn; }
+function dbTrouble() { try { onTrouble?.(); } catch { /* only a hint */ } }
+
+const DB_PORT = (() => { try { return Number(new URL(config.databaseUrl).port) || 5432; } catch { return 5432; } })();
+const DB_HOST = (() => { try { return new URL(config.databaseUrl).hostname; } catch { return ''; } })();
+/** PostgreSQL's own words for "the connection is gone" (class 08), "shutting down or starting" (57P01-57P03), "too many" (53300). */
+const DOWN_CODES = /^(08\d{3}|57P0[123]|53300)$/;
+/**
+ * Is this error the database being away (stopped, restarting, unreachable), rather than a refusal of the request itself? Such an
+ * error is answered 503 «db_unavailable», which tells the till to keep the sale on the PC and send it when the database is back.
+ */
+export function databaseAway(e: any): boolean {
+  if (!e) return false;
+  const code = String(e.code || '');
+  if (DOWN_CODES.test(code)) return true;
+  if (['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE'].includes(code) && (!e.port || Number(e.port) === DB_PORT)) return true;
+  // the database's host name not found for a moment (a server whose database runs on another machine, or in a container)
+  if (['ENOTFOUND', 'EAI_AGAIN'].includes(code) && (!e.hostname || e.hostname === DB_HOST)) return true;
+  return /Connection terminated|timeout exceeded when trying to connect|Client has encountered a connection error|is not queryable|the database system is (starting up|shutting down)/i.test(String(e.message || ''));
+}
 
 export type Db = PoolClient;
 

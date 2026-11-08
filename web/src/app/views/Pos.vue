@@ -53,13 +53,17 @@
         </button>
       </header>
 
+      <UiAlert v-if="quickProp && devices.printer === 'browser'" tone="warning" class="pos-printer-note">
+        {{ $t('الطابعة لسه مش متظبطة على الجهاز ده، فكل فاتورة هتفتح شباك طباعة. ظبّطها مرة واحدة وهتطبع على طول من غير ما تدوس حاجة.') }}
+        <router-link to="/settings/printing" class="pos-printer-link">{{ $t('ظبّط الطابعة') }}</router-link>
+      </UiAlert>
       <component
         :is="layoutComp" :cart="cart.state" :totals="cart.totals.value" :paid="cart.paid.value" :remaining="cart.remaining.value" :change="cart.change.value"
         :boot="boot" :currency="currency" :results="results" :searching="searching" :categories="categories" :busy="busy" :last-added="lastAdded"
         @scan="onScan" @search="(q: string, c: string | null) => onSearch(q, c)" @add="addItem" @select="(i: number) => (cart.state.selected = i)"
         @qty="(p: any) => cart.setQty(p.i, p.qty)" @remove="cart.remove" @pay="payWith" @amount="setAmount"
         @customer="customerOpen = true" @discount="openDiscount" @offer="openOffer" @park="park" @complete="complete" @clear="askClear"
-        :quick="quickProp" @quick="onQuick" @quick-dept="moveDept"
+        :quick="quickProp" @quick="onQuickKey" @quick-dept="moveDept"
       />
 
       <footer v-if="layout === 'scan' || quickProp" class="pos-foot">
@@ -274,7 +278,7 @@
 
 <script setup lang="ts">
 import { devices, drawerReady, support } from '../devices';
-import { afterSale, openDrawer, printSale } from '../printing';
+import { afterSale, openDrawer, printKept, printSale } from '../printing';
 import { computed, nextTick, onMounted, onUnmounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { UiAlert, UiButton, UiDrawer, UiIcon, UiInput, UiField, UiSelect, UiModal, UiEmpty, UiSkeleton, UiStat, fmtMoney, fmtNum, fmtDate, fmtRel, toast, confirm, prompt } from '../../ui';
@@ -282,7 +286,7 @@ import { api, errText, qs } from '../../api';
 import { me, can, hasModule } from '../session';
 import { t } from '../../i18n';
 import { useCart, m2 } from '../pos/cart';
-import { canSellOffline, forget, loadLocalState, localSale, localScan, localSearch, offline, probe, pullSnapshot, queueAction, queued, sync, till, watchConnection } from '../pos/offline';
+import { canSellOffline, forget, loadLocalState, localSale, localScan, localSearch, newClientId, offline, probe, pullSnapshot, queueAction, queued, sync, till, watchConnection } from '../pos/offline';
 import ScanLayout from '../pos/ScanLayout.vue';
 import { alternative, cleanScan, latinDigits, watchScans } from '../pos/scanner';
 import { looksLikeCode, parseAmount } from '../pos/quick';
@@ -323,15 +327,19 @@ const keyLegend = [
   { key: 'Del', label: t('حذف سطر') }, { key: 'Enter', label: t('إنهاء') },
 ];
 const quickLegend = [
-  { key: 'Enter', label: t('أضف المبلغ') }, { key: 'Enter', label: t('على الفاضي: اقفل واطبع') }, { key: '↑↓', label: t('القسم') },
+  { key: 'Enter', label: t('اقفل واطبع') }, { key: '+', label: t('مبلغ تاني في نفس الفاتورة') }, { key: '↑↓', label: t('القسم') },
   { key: 'F8', label: t('كاش') }, { key: 'F9', label: t('كارت') }, { key: 'F10', label: t('محفظة') }, { key: 'F11', label: t('آجل') },
   { key: 'F4', label: t('العميل') }, { key: 'F6', label: t('خصم') }, { key: 'F5', label: t('مرتجع') }, { key: 'Del', label: t('حذف سطر') }, { key: 'Esc', label: t('إلغاء') },
 ];
 
-/* ---------- quick sale: an amount, Enter, and Enter again to close and print (src/modules/pos/quick.ts) ---------- */
+/* ---------- quick sale: an amount and ONE key, and the sale is closed and printed (src/modules/pos/quick.ts) ----------
+   Enter closes it paid in cash, F9 by card, F10 by wallet, F11 on the customer's account; «+» puts the amount in and waits for
+   another one in the same invoice. A busy counter sells one customer per key press. */
 const quickCfg = computed(() => boot.value?.quick || null);
 const quickDepts = computed<any[]>(() => (quickCfg.value?.enabled ? (quickCfg.value.departments || []).filter((d: any) => d.variant_id) : []));
 const quickMode = ref(false); const quickDept = ref('1'); let quickOpened = false;
+/** how the next quick sale is paid: cash, unless F9/F10/F11 said otherwise */
+const quickPay = ref<'cash' | 'card' | 'wallet' | 'credit'>('cash');
 const quickProp = computed(() => (quickMode.value && quickDepts.value.length ? { depts: quickDepts.value, dept: quickDept.value } : null));
 const focusScan = () => nextTick(() => document.querySelector<HTMLInputElement>('[data-pos-scan]')?.focus());
 function startQuick(code?: string): boolean {
@@ -347,23 +355,56 @@ function moveDept(x: number | string) {
   const i = Math.max(0, ds.findIndex((d) => d.code === quickDept.value));
   quickDept.value = ds[(i + x + ds.length) % ds.length].code;
 }
-function onQuick(text: string) {
+/**
+ * One after the other: an amount typed while the last sale is still on its way (a slow or stopped database can take seconds to say
+ * so) waits for that sale to be closed or kept on the PC, and never joins it. The cashier just keeps typing.
+ */
+let quickTurn: Promise<unknown> = Promise.resolve();
+function inTurn(fn: () => Promise<unknown>) { quickTurn = quickTurn.then(fn, fn).catch(() => undefined); return quickTurn; }
+const onQuickKey = (text: string, close = true) => inTurn(() => onQuick(text, close));
+/** The amount box: Enter (close = true) puts the amount in and closes and prints the sale; «+» (close = false) only puts it in. */
+async function onQuick(text: string, close = true) {
   const read = scans?.take();
   const raw = latinDigits(String(text || '').trim());
-  if (!raw) { if (cart.state.lines.length) complete(); return; }
+  if (!raw) { if (close && cart.state.lines.length) await complete(); return; }
   // a barcode scanned into the amount box is a product, never an amount
   if (read?.scanned || looksLikeCode(raw)) return onScan(text);
-  const amount = parseAmount(raw);
-  if (amount === null || amount <= 0) return toast.error(t('اكتب المبلغ بالأرقام، زي 300 أو 3*25'));
-  const d = quickDepts.value.find((x) => x.code === quickDept.value) || quickDepts.value[0];
-  addItem({ variant_id: d.variant_id, product_id: d.product_id, name: d.name, unit_label: d.unit_label, allows_decimal: true, unit_price: amount, list_price: 0,
-    kind: 'service', track_inventory: false, track_expiry: false, serial_kind: 'none', match: 'quick' }, 1);
+  if (!(await addQuickAmount(raw))) return;
+  if (close) await complete();
 }
+async function addQuickAmount(raw: string): Promise<boolean> {
+  const amount = parseAmount(raw);
+  if (amount === null || amount <= 0) { toast.error(t('اكتب المبلغ بالأرقام، زي 300 أو 3*25')); return false; }
+  const d = quickDepts.value.find((x) => x.code === quickDept.value) || quickDepts.value[0];
+  await addItem({ variant_id: d.variant_id, product_id: d.product_id, name: d.name, unit_label: d.unit_label, allows_decimal: true, unit_price: amount, list_price: 0,
+    kind: 'service', track_inventory: false, track_expiry: false, serial_kind: 'none', match: 'quick' }, 1);
+  return true;
+}
+/** Quick sale, one key: what is typed goes in, paid the way that key says, and the sale closes and prints (in its turn). */
+function quickKey(method: 'cash' | 'card' | 'wallet' | 'credit') {
+  const box = document.querySelector<HTMLInputElement>('[data-pos-scan]');
+  const raw = latinDigits(String(box?.value || '').trim());
+  // the amount is taken off the box at once, so the next one can be typed while this sale goes
+  if (raw && !looksLikeCode(raw) && box) { box.value = ''; box.dispatchEvent(new Event('input')); }
+  return inTurn(() => quickFinish(method, raw && !looksLikeCode(raw) ? raw : ''));
+}
+async function quickFinish(method: 'cash' | 'card' | 'wallet' | 'credit', raw: string) {
+  if (raw && !(await addQuickAmount(raw))) return;
+  quickPay.value = method;
+  // nothing typed yet: the next amount is paid this way
+  if (!cart.state.lines.length) return toast.info(t('الفاتورة الجاية: {0}', [METHOD_LABEL[method]]));
+  if (method === 'credit' && !cart.state.customer) { customerOpen.value = true; return toast.error(t('البيع الآجل لازم يكون على عميل')); }
+  await complete();
+}
+const METHOD_LABEL: Record<string, string> = { cash: t('كاش'), card: t('كارت'), wallet: t('محفظة'), credit: t('آجل') };
 /** After a quick sale: printed, said in a line, and the amount box is ready again (or the usual till, for a one-off). */
-function quickDone(total: number, change: number) {
-  toast.success(change > 0.004 ? t('اتطبعت {0}، والباقي للعميل {1}', [fmtMoney(total, currency.value), fmtMoney(change, currency.value)]) : t('اتطبعت {0}', [fmtMoney(total, currency.value)]));
+function quickDone(total: number, change: number, kept = false) {
+  const said = change > 0.004 ? t('اتطبعت {0}، والباقي للعميل {1}', [fmtMoney(total, currency.value), fmtMoney(change, currency.value)]) : t('اتطبعت {0}', [fmtMoney(total, currency.value)]);
+  // kept on the PC while the system did not answer: said so, and it goes in by itself once it does
+  toast.success(kept ? `${said}. ${desk.value ? t('محفوظة على الجهاز لحد ما النظام يرجع') : t('محفوظة على الجهاز لحد ما النت يرجع')}` : said);
   if (!quickCfg.value?.start) quickMode.value = false;
   else quickDept.value = quickDepts.value[0]?.code || '1';
+  quickPay.value = 'cash';
   focusScan();
 }
 
@@ -536,9 +577,14 @@ function payWith(method: any) {
 function setAmount(p: { i: number; amount: number }) { if (cart.state.payments[p.i]) cart.state.payments[p.i].amount = p.amount; }
 
 async function complete() {
-  if (!cart.state.lines.length) return;
+  // one sale at a time: a second press while this one is on its way does nothing
+  if (busy.value || !cart.state.lines.length) return;
+  // a quick sale is paid all at once, the way its key said (unless the cashier typed what the customer handed over)
+  if (quickProp.value && cart.paid.value + 0.004 < cart.totals.value.total) cart.state.payments = [{ method: quickPay.value, amount: cart.totals.value.total, reference: null }];
   if (!cart.state.payments.length) cart.payAll('cash');
   if (cart.remaining.value > 0.004) return toast.error(t('ناقص {0}', [fmtMoney(cart.remaining.value, currency.value)]));
+  // the basket's own name, made once: sent again, or kept on the PC and sent later, it is still one sale
+  if (!cart.state.clientId) cart.state.clientId = newClientId();
   if (offline.value) return completeOffline();
   busy.value = true;
   try {
@@ -546,15 +592,18 @@ async function complete() {
     const quickSale = !!quickProp.value;
     const r = await api.post('/api/v1/pos/sales', cart.payload(registerId.value));
     // a quick sale prints whatever the «اطبع لوحده» box says, and goes straight back to the amount box
-    if (quickSale) { done.value = null; cart.clear(); afterSale(r.id, paidCash, true); quickDone(Number(r.total), Number(r.change_given || 0)); await load(); return; }
+    // (the till's figures are refreshed behind it: the next customer does not wait for them)
+    if (quickSale) { done.value = null; cart.clear(); afterSale(r.id, paidCash, true); quickDone(Number(r.total), Number(r.change_given || 0)); void load(); return; }
     done.value = r;
     cart.clear();
     await load();
     afterSale(r.id, paidCash, autoPrint.value);
   } catch (e: any) {
     if (needsManager(e)) return;
-    // the line may have dropped between the last check and this basket: keep the sale rather than lose it
-    if (till.enabled && canSellOffline.value && e?.status === 0) { await probe(); if (offline.value) return completeOffline(); }
+    // the server, or its database, did not answer (the line dropped, the database is restarting): the sale is kept on the PC rather
+    // than lost, and sent by itself once the system answers again
+    const away = e?.status === 0 || e?.status === 502 || e?.status === 503 || e?.status === 504;
+    if (till.enabled && canSellOffline.value && away) { await probe(); if (offline.value) { busy.value = false; return completeOffline(); } }
     toast.error(errText(e));
   } finally { busy.value = false; }
 }
@@ -565,6 +614,7 @@ async function complete() {
  * customer walks out with says so.
  */
 async function completeOffline() {
+  if (!cart.state.lines.length) return;
   if (!canSellOffline.value) return toast.error(desk.value ? t('استنى ثواني لحد ما النظام يرجع') : t('مفيش نسخة محفوظة على الجهاز — استنى النت يرجع'));
   const bad = cart.state.payments.find((p: any) => p.method === 'credit');
   if (bad || cart.state.offer.coupon_code || cart.state.offer.redeem_points) {
@@ -574,18 +624,26 @@ async function completeOffline() {
   const totals = cart.totals.value;
   const local = {
     store: me.value?.tenant.name || '', code: desk.value ? t('محفوظة على الجهاز') : t('من غير نت'), total: totals.total,
-    lines: totals.lines.map((b: any) => ({ name: b.line.name, qty: b.line.qty, total: b.total })),
+    subtotal: totals.subtotal, discount_total: totals.discount_total, tax_total: totals.tax_total, change: cart.change.value,
+    lines: totals.lines.map((b: any) => ({ name: b.line.name, qty: b.line.qty, unit_price: b.line.unit_price, total: b.total })),
+    payments: cart.state.payments.filter((p: any) => Number(p.amount) > 0).map((p: any) => ({ method: p.method, amount: Number(p.amount) })),
+    cashier: boot.value?.user?.name || '', note: desk.value ? t('رقم الفاتورة هيتسجّل أول ما النظام يرجع') : t('رقم الفاتورة هيتسجّل أول ما النت يرجع'),
   };
+  const cash = cart.state.payments.some((p: any) => p.method === 'cash');
   busy.value = true;
   try {
-    const a = await queueAction('sale', { ...payload, shift_id: shift.value?.id || null }, local);
+    const a = await queueAction('sale', { ...payload, shift_id: shift.value?.id || null }, local, cart.state.clientId || undefined);
     pending.value = await queued();
-    if (quickProp.value) { cart.clear(); printLocal(a); quickDone(totals.total, 0); return; }
+    if (quickProp.value) { cart.clear(); await printKeptReceipt(a, cash); quickDone(totals.total, Number(local.change) || 0, true); return; }
     done.value = { id: null, code: desk.value ? t('محفوظة على الجهاز') : t('من غير نت'), total: totals.total, offline: true, client_id: a.client_id };
     cart.clear();
     toast.success(desk.value ? t('اتحفظت على الجهاز، وهتتسجّل أول ما النظام يرجع') : t('اتسجلت على الجهاز — هتترفع أول ما النت يرجع'));
-    if (autoPrint.value) printLocal(a);
+    if (autoPrint.value) await printKeptReceipt(a, cash);
   } catch (e) { toast.error(errText(e)); } finally { busy.value = false; }
+}
+/** A sale kept on the PC: printed with no dialog on the till's own printer when it takes dots, else in a print window. */
+async function printKeptReceipt(a: any, cash: boolean) {
+  if (!(await printKept({ ...a.local, at: a.at }, { cash }))) printLocal(a);
 }
 
 /* ---------- manager authorisation ---------- */
@@ -834,6 +892,12 @@ function onKey(e: KeyboardEvent) {
   }
   if (inModal) return;
   if (done.value) { if (e.key === 'Enter') { e.preventDefault(); done.value = null; } return; }
+  // quick sale: a payment key closes the sale paid that way, with whatever amount is typed
+  if (quickProp.value && (e.key === 'F8' || e.key === 'F9' || e.key === 'F10' || e.key === 'F11')) {
+    e.preventDefault();
+    quickKey(({ F8: 'cash', F9: 'card', F10: 'wallet', F11: 'credit' } as const)[e.key]);
+    return;
+  }
   // Delete inside a text box erases a character; it must never also drop a line from the basket
   const typing = /^(INPUT|TEXTAREA)$/.test((e.target as HTMLElement)?.tagName || '') || (e.target as HTMLElement)?.isContentEditable;
   const map: Record<string, () => void> = {
@@ -933,4 +997,6 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey); clearInterva
 .qty input{width:90px;text-align:center}
 @media (max-width:820px){.hide-sm{display:none}}
 .pos-setup-printer{display:inline-flex;align-items:center;justify-content:center;min-height:44px;text-align:center}
+.pos-printer-note{margin:0 0 10px}
+.pos-printer-link{display:inline-flex;align-items:center;min-height:44px;margin-inline-start:10px;font-weight:700;text-decoration:underline}
 </style>

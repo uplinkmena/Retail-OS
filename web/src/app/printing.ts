@@ -199,12 +199,48 @@ export function printIfCopy(kind: PageKind = 'a4', opts: { measure?: () => numbe
   if (isPrintCopy()) setTimeout(() => void printThisCopy(opts.measure, opts.failed), 60);
 }
 
+/**
+ * What every receipt of this shop shares (the shop, the branch, the receipt's own settings), kept from the last one printed: a sale
+ * kept on the PC while the database was away prints with the same header and footer, with no dialog (printKept).
+ */
+const RECEIPT_CTX = 'ros.receipt-ctx';
+function rememberReceipt(d: any) {
+  try { localStorage.setItem(RECEIPT_CTX, JSON.stringify({ store: d.store, branch: d.branch, receipt: d.receipt, footer: d.footer })); } catch { /* the next one tries again */ }
+}
+function keptReceiptContext(): any {
+  try { return JSON.parse(localStorage.getItem(RECEIPT_CTX) || 'null'); } catch { return null; }
+}
+/**
+ * A sale the server has not seen yet (kept on the PC), printed with no dialog on a printer that takes dots — the usual thermal one.
+ * False when it cannot be (no such printer, or no receipt printed here before): the caller opens a print window instead.
+ */
+export async function printKept(local: any, opts: { cash?: boolean } = {}): Promise<boolean> {
+  if (!direct() || (devices.printer === 'windows' && devices.receipt_via === 'driver')) return false;
+  const ctx = keptReceiptContext();
+  if (!ctx?.store) return false;
+  const d = {
+    store: ctx.store, branch: ctx.branch, footer: ctx.footer, qr: null, payments: local.payments || [],
+    sale: {
+      kind: 'sale', code: local.code, completed_at: local.at || new Date().toISOString(), sold_by_name: local.cashier || null, customer_label: null, note: local.note || null,
+      subtotal: local.subtotal ?? local.total, discount_total: local.discount_total ?? 0, tax_total: local.tax_total ?? 0, total: local.total, change_given: local.change ?? 0, credit_total: 0,
+    },
+    lines: (local.lines || []).map((l: any) => ({ name: l.name, qty: l.qty, unit_price: l.unit_price ?? (Number(l.qty) ? Number(l.total) / Number(l.qty) : l.total), total: l.total, discount_amount: 0 })),
+  };
+  // its number comes later from the server: no barcode for a number it does not have yet
+  const rs = { ...(ctx.receipt || {}), show_barcode: false };
+  try {
+    await printCanvas(await drawReceipt(d, rs, paperPx(devices.width)), 1, !!opts.cash && devices.open_on_cash);
+    return true;
+  } catch (e) { toast.error(t('الطابعة ماطبعتش: {0}', [errText(e)])); return false; }
+}
+
 /** Print a finished sale on this computer's printer; cash opens the drawer when the till is set to. */
 export async function printSale(id: string, opts: { cash?: boolean } = {}) {
   // a printer with its own driver: the receipt page, printed by the program with no dialog
   if (devices.printer === 'windows' && devices.receipt_via === 'driver' && devices.windows && ipc()) {
     try {
       const d = await api.get(`/api/v1/pos/sales/${id}/receipt`);
+      rememberReceipt(d);
       await printPath(`/receipt/${id}?silent=1`, devices.windows, PAPER[devices.receipt_paper], Math.max(1, Math.min(3, Number(d.receipt?.copies) || 1)));
       if (opts.cash && devices.open_on_cash && drawerReady()) kickDrawer().catch(() => undefined);
       return;
@@ -212,6 +248,7 @@ export async function printSale(id: string, opts: { cash?: boolean } = {}) {
   } else if (direct()) {
     try {
       const d = await api.get(`/api/v1/pos/sales/${id}/receipt`);
+      rememberReceipt(d);
       await printCanvas(await drawReceipt(d, d.receipt, paperPx(devices.width)), d.receipt.copies || 1, !!opts.cash && devices.open_on_cash);
       return;
     } catch (e) { toast.error(t('الطابعة ماطبعتش: {0}', [errText(e)])); }

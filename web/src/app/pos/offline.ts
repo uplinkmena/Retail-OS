@@ -92,7 +92,8 @@ export const till = reactive({
 
 /** Offline means "the server did not answer", not "the browser says so" — the two disagree more than you'd think. */
 export const offline = computed(() => !till.reachable || !till.online);
-export const canSellOffline = computed(() => till.enabled && till.items > 0);
+// a copy of the catalogue was taken (even an empty one: a shop that sells only through «البيع السريع» has no items to copy)
+export const canSellOffline = computed(() => till.enabled && (till.items > 0 || !!till.taken_at));
 
 /* ------------------------------------------------------------------ the catalogue copy */
 
@@ -165,9 +166,12 @@ export async function localScan(code: string): Promise<{ item: TillItem; qty: nu
 /* ------------------------------------------------------------------ the queue */
 
 const uid = () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`);
+/** A new name for one basket or action, never reused (the server keeps each one once). */
+export const newClientId = uid;
 
-export async function queueAction(kind: QueuedAction['kind'], data: any, local?: any): Promise<QueuedAction> {
-  const a: QueuedAction = { client_id: uid(), kind, at: new Date().toISOString(), data, tries: 0, last_error: null, local: local ?? null };
+/** `clientId`: the name the basket already had when it was tried online first, so the server can tell it is the same sale. */
+export async function queueAction(kind: QueuedAction['kind'], data: any, local?: any, clientId?: string): Promise<QueuedAction> {
+  const a: QueuedAction = { client_id: clientId || uid(), kind, at: new Date().toISOString(), data, tries: 0, last_error: null, local: local ?? null };
   await tx(OUTBOX, 'readwrite', (s) => s.put(a) as IDBRequest<any>);
   await countQueue();
   return a;
@@ -251,10 +255,15 @@ export function watchConnection(registerId: () => string): () => void {
   const down = () => { probe().then((ok) => { till.online = ok; }); };
   window.addEventListener('online', up);
   window.addEventListener('offline', down);
+  // every 20 seconds while all is well; every 5 while the system does not answer or sales wait on the PC, so they are sent within
+  // seconds of it coming back
+  let tick = 0;
   timer = setInterval(async () => {
+    tick++;
+    if (!(offline.value || till.queued) && tick % 4) return;
     const ok = await probe();
     till.online = ok;
     if (ok && till.queued && !till.syncing) await sync(registerId());
-  }, 20000);
+  }, 5000);
   return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down); clearInterval(timer); };
 }

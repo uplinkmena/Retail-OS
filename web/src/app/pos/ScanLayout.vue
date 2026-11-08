@@ -1,7 +1,8 @@
 <template>
   <div class="pos-body scan">
     <main class="scan-main">
-      <!-- quick sale: the amount, Enter; Enter on the empty box closes and prints; ↑ ↓ change the department -->
+      <!-- quick sale: the amount and Enter closes and prints (F9/F10/F11: paid by card, wallet, account); «+» adds it and waits for
+           another amount in the same invoice; ↑ ↓ change the department -->
       <template v-if="quick">
         <div v-if="quick.depts.length > 1" class="quick-depts" role="radiogroup" :aria-label="$t('القسم')">
           <button v-for="d in quick.depts" :key="d.code" type="button" role="radio" class="quick-dept" :class="{ on: d.code === quick.dept }" :aria-checked="d.code === quick.dept" @click="$emit('quick-dept', d.code); focusBox()">
@@ -11,10 +12,10 @@
         <label class="scan-bar quick-bar" :for="'pos-scan'">
           <span class="quick-name">{{ deptName }}</span>
           <input id="pos-scan" ref="box" data-pos-scan type="text" inputmode="decimal" v-model="code" :placeholder="$t('اكتب المبلغ')" autocomplete="off" :aria-label="$t('المبلغ')"
-            @keydown.enter.prevent="fireQuick" @keydown.up.prevent="$emit('quick-dept', -1)" @keydown.down.prevent="$emit('quick-dept', 1)" />
+            @keydown.enter.prevent="fireQuick(true)" @keydown="plusKey" @keydown.up.prevent="$emit('quick-dept', -1)" @keydown.down.prevent="$emit('quick-dept', 1)" />
           <kbd class="pos-kbd">Enter</kbd>
         </label>
-        <p class="caption t-3 quick-help">{{ cart.lines.length ? $t('Enter على الخانة الفاضية: الفاتورة تتقفل وتطبع. أو اكتب مبلغ تاني.') : $t('اكتب المبلغ ودوس Enter، وبعدين Enter تاني تقفل وتطبع.') }}<template v-if="quick.depts.length > 1"> {{ $t('↑ و↓ يغيّروا القسم.') }}</template></p>
+        <p class="caption t-3 quick-help">{{ cart.lines.length ? $t('Enter: الفاتورة تتقفل وتطبع. أو اكتب مبلغ تاني ودوس + عشان يدخل في نفس الفاتورة.') : $t('اكتب المبلغ ودوس Enter: الفاتورة تتقفل وتطبع على طول. فيها أكتر من مبلغ؟ دوس + بعد كل مبلغ.') }}<template v-if="quick.depts.length > 1"> {{ $t('↑ و↓ يغيّروا القسم.') }}</template></p>
       </template>
       <label v-else class="scan-bar" :for="'pos-scan'">
         <UiIcon name="barcode" :size="24" />
@@ -149,7 +150,9 @@ const methods = [
 const active = computed(() => props.cart.payments[0]?.method);
 const methodLabel = (m: string) => methods.find((x) => x.method === m)?.label || m;
 function fire() { emit('scan', code.value); code.value = ''; }
-function fireQuick() { emit('quick', code.value); code.value = ''; }
+/** Enter (close) puts the amount in and closes the sale; «+» puts it in and waits for another amount in the same invoice. */
+function fireQuick(close: boolean) { emit('quick', code.value, close); code.value = ''; }
+function plusKey(e: KeyboardEvent) { if (e.key === '+') { e.preventDefault(); fireQuick(false); } }
 const deptName = computed(() => props.quick?.depts.find((d) => d.code === props.quick?.dept)?.name || props.quick?.depts[0]?.name || '');
 function focusBox() { box.value?.focus(); }
 </script>

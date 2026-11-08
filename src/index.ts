@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { ZodError } from 'zod';
 import { config, VERSION } from './config';
-import { migrate, pool } from './platform/db';
+import { databaseAway, migrate, pool } from './platform/db';
 import { redis } from './platform/redis';
 import { fillWords } from './catalog/words';
 import { ApiError } from './platform/errors';
@@ -53,7 +53,7 @@ import { setupRoutes } from './modules/platform/setup-routes';
 import { supportReportRoutes } from './modules/platform/support-report';
 import { registerWebApp, readBuild } from './platform/web-app';
 import { windowsCare } from './platform/windows-care';
-import { startup, setStage, isReady, waitForDatabase } from './platform/startup';
+import { startup, setStage, isReady, waitForDatabase, watchDatabase } from './platform/startup';
 import { adminGuard, adminLockRoutes } from './modules/auth/admin-lock';
 import { updatesRoutes } from './modules/platform/updates-routes';
 import { backupOwnerRoutes } from './modules/platform/backup-owner-routes';
@@ -147,6 +147,11 @@ async function main() {
     if (err.code === 'FST_ERR_CTP_BODY_TOO_LARGE') return reply.code(413).send({ error: 'too_large', message: 'Request body is too large', message_ar: 'الملف أو الطلب أكبر من المسموح', request_id: rid });
     if (err.code === 'FST_ERR_CTP_INVALID_MEDIA_TYPE') return reply.code(415).send({ error: 'unsupported_media', message: 'Unsupported content type', message_ar: 'نوع الملف غير مدعوم', request_id: rid });
     if (err.code === '23505') return reply.code(409).send({ error: 'conflict', message: 'Duplicate value', message_ar: 'القيمة مكررة', request_id: rid });
+    // the database is away for a moment (stopped, restarting): said so, and the till keeps the sale on the PC until it is back
+    if (databaseAway(err)) {
+      req.log.warn({ code: err.code, msg: String(err.message || '').slice(0, 160) }, 'a request met the database away');
+      return reply.code(503).header('Retry-After', '5').send({ error: 'db_unavailable', message: 'The database is restarting', message_ar: 'قاعدة البيانات بترجع، ثواني وجرّب تاني.', request_id: rid });
+    }
     const status = err.statusCode && err.statusCode >= 400 ? err.statusCode : 500;
     if (status >= 500) req.log.error(err);
     return reply.code(status).send({ error: status === 500 ? 'internal_error' : 'error', message: status === 500 ? 'Internal server error' : err.message, message_ar: status === 500 ? 'خطأ داخلي في الخادم' : undefined, request_id: rid });
@@ -345,6 +350,9 @@ async function prepare(log: FastifyBaseLogger): Promise<void> {
         smartAlertTick, automationTick, autoPurchaseTick, licenseTick, supportTick, heartbeatTick, apiSweepTick, webhookTick, etaTick, chatTick, customReminderTick, sportsTick, nurseryTick, eventsTick, rentalTick, laundryTick, vetTick, bookshopTick, trialsTick, updateTick].map((f) => async () => { await f(); }));
       setStage('ready');
       log.info({ seconds: Math.round(process.uptime()) }, 'ready');
+      // the Windows program: from now on the database is watched, and started again by the server if it stops (the till keeps
+      // selling on the PC meanwhile, and sends those sales once it is back)
+      if (config.edition === 'desktop') watchDatabase(log);
       return;
     } catch (e: any) {
       log.error(e, 'getting ready failed; trying again in a minute');

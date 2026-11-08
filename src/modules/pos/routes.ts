@@ -7,6 +7,7 @@ import { auditIn } from '../../platform/audit';
 import { actorOf, idParam, like, optText, page } from '../../platform/http';
 import { can, need, needAny, needModule, staff, tenant } from '../../platform/auth';
 import { errors } from '../../platform/errors';
+import { config } from '../../config';
 import { verifyPassword } from '../../platform/crypto';
 import { mediaUrl } from '../../platform/media';
 import { codeVariants, decodeScale, normalizeCode } from '../catalog/codes';
@@ -96,6 +97,13 @@ export async function posCtx(app: FastifyInstance, c: PoolClient, req: FastifyRe
   };
 }
 
+/**
+ * The Windows program: every till may sell on its own while the system or its database is down (the sales wait on the PC and are
+ * sent once it is back), whatever the store's modules or the till's own switch say. On a server it stays the store's choice.
+ */
+const DESK = () => config.edition === 'desktop';
+const offlineAllowed = async (req: FastifyRequest) => { if (!DESK()) await needModule('offline_pos')(req); };
+
 export async function posRoutes(app: FastifyInstance) {
   app.addHook('preHandler', needModule('pos'));
 
@@ -104,11 +112,11 @@ export async function posRoutes(app: FastifyInstance) {
     const t = tenant(req); const s = staff(req);
     return withTenant(t.id, async (c) => {
       const registers = await rows<any>(c, `
-        SELECT r.id, r.code, r.name, r.layout, r.branch_id, r.offline_enabled, r.synced_at, b.name AS branch_name,
+        SELECT r.id, r.code, r.name, r.layout, r.branch_id, (r.offline_enabled OR $4::boolean) AS offline_enabled, r.synced_at, b.name AS branch_name,
                (SELECT count(*)::int FROM shifts sh WHERE sh.tenant_id=r.tenant_id AND sh.register_id=r.id AND sh.status='open') AS open_shifts
           FROM registers r JOIN branches b ON b.id=r.branch_id AND b.tenant_id=r.tenant_id
          WHERE r.tenant_id=$1 AND r.status='active' AND ($2::boolean OR r.branch_id = ANY($3::uuid[]))
-         ORDER BY b.name, r.name`, [t.id, s.allBranches, s.branchIds]);
+         ORDER BY b.name, r.name`, [t.id, s.allBranches, s.branchIds, DESK()]);
       const shift = await row<any>(c, `
         SELECT sh.id, sh.code, sh.register_id, sh.opened_at, sh.opening_float, sh.sales_count, sh.sales_total, r.name AS register_name
           FROM shifts sh JOIN registers r ON r.id=sh.register_id AND r.tenant_id=sh.tenant_id
@@ -337,10 +345,17 @@ export async function posRoutes(app: FastifyInstance) {
   /* ---------- selling ---------- */
   app.post('/pos/sales', { preHandler: need('pos.sell') }, async (req, reply) => {
     const t = tenant(req);
-    const b = cartIn.extend({ payments: z.array(paymentIn).min(1).max(6) }).parse(req.body);
+    // client_id: the till's own name for this basket. Sent again (an answer that never reached the till, or a sale it kept on the PC
+    // while the database was away and sends now), it finds the sale already made instead of making a second one
+    const b = cartIn.extend({ payments: z.array(paymentIn).min(1).max(6), client_id: z.string().trim().min(8).max(64).nullish() }).parse(req.body);
     const out = await withTenant(t.id, async (c) => {
+      if (b.client_id) {
+        const had = await row<any>(c, `SELECT * FROM sales WHERE tenant_id=$1 AND client_id=$2`, [t.id, b.client_id]);
+        if (had) return had;
+      }
       const ctx = await posCtx(app, c, req, b.register_id, b.authorization);
       const sale = await completeSale(c, ctx, b);
+      if (b.client_id) await c.query(`UPDATE sales SET client_id=$3 WHERE tenant_id=$1 AND id=$2`, [t.id, sale.id, b.client_id]);
       // a restaurant's counter sale is a takeaway: the kitchen gets it as it is paid
       if (t.modules.has('kitchen')) await ticketForSale(c, t.id, sale);
       return sale;
@@ -453,14 +468,14 @@ export async function posRoutes(app: FastifyInstance) {
    * and deliberately plain: names, barcodes, the price, the tax and what the shelf says — the till works out
    * nothing clever offline, so it is given nothing clever.
    */
-  app.get('/pos/snapshot', { preHandler: [need('pos.sell'), needModule('offline_pos')] }, async (req) => {
+  app.get('/pos/snapshot', { preHandler: [need('pos.sell'), offlineAllowed] }, async (req) => {
     const q = z.object({ register_id: z.string().uuid(), limit: z.coerce.number().int().min(1).max(2000).default(1000), offset: z.coerce.number().int().min(0).default(0) }).parse(req.query || {});
     const t = tenant(req); const s = staff(req);
     return withTenant(t.id, async (c) => {
       const reg = await row<any>(c, `SELECT id, branch_id, warehouse_id, code, name, status, offline_enabled FROM registers WHERE tenant_id=$1 AND id=$2`, [t.id, q.register_id]);
       if (!reg) throw errors.notFound('Register');
       if (!s.allBranches && !s.branchIds.includes(reg.branch_id)) throw errors.forbidden('Register is outside your branches');
-      if (!reg.offline_enabled) throw errors.state('Offline selling is off for this register', 'البيع بدون إنترنت مقفول على نقطة البيع دي — فعّله من صفحة الفروع');
+      if (!reg.offline_enabled && !DESK()) throw errors.state('Offline selling is off for this register', 'البيع بدون إنترنت مقفول على نقطة البيع دي — فعّله من صفحة الفروع');
       const warehouseId = await registerWarehouse(c, t.id, reg);
       const out = await snapshot(c, t.id, { warehouseId, limit: q.limit, offset: q.offset });
       if (!q.offset) await markSynced(c, t.id, reg.id, actorOf(req));
@@ -473,7 +488,7 @@ export async function posRoutes(app: FastifyInstance) {
    * own, so one bad basket never holds up the rest of the day — and an id the server has already seen is
    * answered from the book rather than done again.
    */
-  app.post('/pos/sync', { preHandler: [need('pos.sell'), needModule('offline_pos')] }, async (req) => {
+  app.post('/pos/sync', { preHandler: [need('pos.sell'), offlineAllowed] }, async (req) => {
     const b = z.object({
       register_id: z.string().uuid(),
       actions: z.array(z.object({
@@ -504,7 +519,7 @@ export async function posRoutes(app: FastifyInstance) {
   });
 
   /** The shop reading what its tills did without it. */
-  app.get('/pos/offline-log', { preHandler: [needAny('report.view', 'pos.reprint'), needModule('offline_pos')] }, async (req) => {
+  app.get('/pos/offline-log', { preHandler: [needAny('report.view', 'pos.reprint'), offlineAllowed] }, async (req) => {
     const q = z.object({ register_id: z.string().uuid().nullish(), status: z.enum(['applied', 'refused']).nullish() }).parse(req.query || {});
     const { limit, offset } = page(req.query);
     const t = tenant(req);

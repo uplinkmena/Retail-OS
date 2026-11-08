@@ -100,6 +100,8 @@ export function useCart(tax: () => TaxCfg) {
     discount: { amount: 0, pct: null as number | null, reason: '' },
     payments: [] as PaymentRow[],
     saleId: null as string | null,     // set while a parked basket is being finished
+    /** this basket's own name, made when it is first sent: the same basket sent again (or kept on the PC and sent later) is one sale */
+    clientId: '' as string,
     parkLabel: '' as string,
     note: '' as string,
     authorization: null as { token: string; by: string; actions: string[] } | null,
@@ -170,7 +172,7 @@ export function useCart(tax: () => TaxCfg) {
   function clear() {
     state.lines = []; state.selected = -1; state.customer = null;
     state.discount = { amount: 0, pct: null, reason: '' };
-    state.payments = []; state.saleId = null; state.parkLabel = ''; state.note = ''; state.authorization = null;
+    state.payments = []; state.saleId = null; state.clientId = ''; state.parkLabel = ''; state.note = ''; state.authorization = null;
     state.offer = { coupon_code: '', redeem_points: 0, allowance: null };
     state.quote = null; state.pricing = false;
   }
@@ -188,6 +190,7 @@ export function useCart(tax: () => TaxCfg) {
     return {
       register_id: registerId,
       sale_id: state.saleId,
+      client_id: state.clientId || null,
       customer_id: state.customer?.id ?? null,
       discount_amount: state.discount.amount || null,
       discount_pct: state.discount.pct || null,
