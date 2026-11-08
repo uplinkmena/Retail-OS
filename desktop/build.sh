@@ -12,6 +12,8 @@ CACHE=$ROOT/desktop/.cache STAGE=$ROOT/desktop/.stage OUT=$ROOT/desktop/out
 UIDGID="$(id -u):$(id -g)"
 rm -rf "$STAGE"; mkdir -p "$CACHE" "$OUT" "$STAGE"/payload/{app,node,pgsql,winsw,setup,launcher}
 say() { printf '\n== %s\n' "$*"; }
+# UPDATE_ONLY=1: the signed update file alone, for a small fix shops take from «التحديثات» (no WebView2, no installer: minutes, not 20)
+UPDATE_ONLY=${UPDATE_ONLY:-0}
 
 fetch() { # url name sha256
   local f="$CACHE/$2"
@@ -66,6 +68,7 @@ tools sh -euc "
   cp desktop/service/RetailOS.xml desktop/.stage/payload/winsw/RetailOS.xml
   cp desktop/.cache/vc_redist.x64.exe desktop/.stage/payload/setup/vc_redist.x64.exe"
 
+if [ "$UPDATE_ONLY" != 1 ]; then
 say "the window's engine (WebView2 $WEBVIEW2_FIXED_VERSION, carried with the program)"
 tools sh -euc "
   rm -rf desktop/.stage/wv && mkdir -p desktop/.stage/wv
@@ -73,6 +76,7 @@ tools sh -euc "
   mv desktop/.stage/wv/Microsoft.WebView2.FixedVersionRuntime.$WEBVIEW2_FIXED_VERSION.x64 desktop/.stage/payload/webview2 && rm -rf desktop/.stage/wv
   test -s desktop/.stage/payload/webview2/msedgewebview2.exe"
 echo "   $(du -sh desktop/.stage/payload/webview2 | cut -f1) in $(find desktop/.stage/payload/webview2 -type f | wc -l) files"
+fi
 
 say "licence keys"
 # the public keys this build verifies licences with (desktop/license-keys.pem, kept out of git: a test build and a build for sale carry different ones)
@@ -113,6 +117,9 @@ else
   echo "   !! desktop/.cache/UPLINKO.exe is missing (run desktop/shell/build.sh): the shortcuts will open Edge in app mode instead"
 fi
 
+if [ "$UPDATE_ONLY" = 1 ]; then
+say "installer: skipped (UPDATE_ONLY=1)"
+else
 say "installer"
 # makensis reads a script as UTF-8 only with a BOM; the Arabic in it needs that
 { printf '\357\273\277'; cat desktop/installer/setup.nsi; } > "$STAGE/setup.nsi"
@@ -120,6 +127,7 @@ say "installer"
 tools makensis -V2 $HAVE_SHELL -DVERSION="$VERSION" -DSTAGE=/w/desktop/.stage -DOUTFILE="/w/desktop/out/UPLINKO-Retail-OS-Setup-$VERSION.exe" desktop/.stage/setup.nsi
 ls -la "$OUT/UPLINKO-Retail-OS-Setup-$VERSION.exe"
 du -sh "$STAGE/payload"/* | sort -h
+fi
 
 say "update file (for shops already running the program)"
 # The same signed file goes to UPLINKO Control (the online update) and to a shop with no line (flash drive or WhatsApp).
