@@ -67,6 +67,22 @@ ART = {
            'hero': ['Shopping bags', 'Package', 'Label', ['Coin', 'Receipt', 'Credit card', 'Wrapped gift']]},
   'mall': {'floor': ['Shopping bags', 'Credit card', 'Gem stone', 'Dress', 'Mobile phone', 'Wrapped gift', 'Watch', 'Running shoe', 'perfume'],
            'hero': ['Shopping bags', 'Credit card', 'Gem stone', ['Watch', 'perfume', 'Wrapped gift', 'Running shoe']]},
+  'butcher': {'floor': ['Cut of meat', 'Meat on bone', 'Poultry leg', 'Fish', 'Shrimp', 'Crab', 'Egg', 'Lemon', 'Herb'],
+              'hero': ['Cut of meat', 'Poultry leg', 'Fish', ['Shrimp', 'Lemon', 'Herb', 'Egg']]},
+  'materials': {'floor': ['cement-bag', 'Brick', 'pipe', 'Bucket', 'Hammer', 'Screwdriver', 'Electric plug', 'Light bulb', 'Nut and bolt', 'Shower'],
+                'hero': ['cement-bag', 'Brick', 'pipe', ['Light bulb', 'Electric plug', 'Screwdriver', 'Nut and bolt']]},
+  'timber': {'floor': ['plank', 'Wood', 'Axe', 'Carpentry saw', 'Evergreen tree', 'Deciduous tree', 'Straight ruler', 'Hammer', 'Nut and bolt'],
+             'hero': ['plank', 'Wood', 'Carpentry saw', ['Axe', 'Straight ruler', 'Evergreen tree', 'Hammer']]},
+  'optics': {'floor': ['Glasses', 'Sunglasses', 'eye-chart', 'Eye', 'lens-case', 'Magnifying glass tilted left', 'Goggles', 'Sparkles'],
+             'hero': ['Glasses', 'Sunglasses', 'eye-chart', ['lens-case', 'Eye', 'Magnifying glass tilted left', 'Sparkles']]},
+  'florist': {'floor': ['Bouquet', 'Rose', 'Tulip', 'Sunflower', 'Hibiscus', 'Cherry blossom', 'Wrapped gift', 'Ribbon', 'Balloon', 'Potted plant'],
+              'hero': ['Bouquet', 'Wrapped gift', 'Tulip', ['Rose', 'Ribbon', 'Love letter', 'Sunflower']]},
+  'tutor': {'floor': ['Books', 'Graduation cap', 'Pencil', 'Straight ruler', 'Triangular ruler', 'Abacus', 'Memo', 'Notebook', 'Alarm clock', 'Test tube'],
+            'hero': ['Graduation cap', 'Books', 'Abacus', ['Pencil', 'Triangular ruler', 'Memo', 'Alarm clock']]},
+  'arcade': {'floor': ['Video game', 'Joystick', 'Game die', 'Trophy', 'Headphone', 'Television', 'Cup with straw', 'Popcorn', 'Alien monster'],
+             'hero': ['Video game', 'Headphone', 'Trophy', ['Joystick', 'Popcorn', 'Cup with straw', 'Game die']]},
+  'stays': {'floor': ['Bed', 'Key', 'Bellhop bell', 'Luggage', 'Couch and lamp', 'Bathtub', 'Door', 'Old key', 'Hot beverage'],
+            'hero': ['Bed', 'Bellhop bell', 'Luggage', ['Key', 'Couch and lamp', 'Old key', 'Door']]},
 }
 
 # ------------------------------------------------------------------------------------------------ the goods drawn here
@@ -225,6 +241,41 @@ DRAWN = {
                    + '<rect x="4.4" y="7" width="17.4" height="17.4" rx="5.2" fill="url(#tmc)"/>'
                    + '<circle cx="13.1" cy="15.7" r="4.8" fill="#1F2937"/><circle cx="13.1" cy="15.7" r="2.1" fill="#FACC15"/>'
                    + '<path d="M6.6,10.4C7.6,8.8 9.2,8 11,8" stroke="#fff" stroke-width="1" stroke-linecap="round" fill="none" opacity=".55"/>'),
+  # 2026-11-08: the goods the new trades sell that Fluent does not have
+  'cement-bag': ('<defs>' + g('cbg', [(0, '#ECE5D6'), (1, '#A89D86')]) + g('cbl', [(0, '#F2BE2E'), (1, '#C2700A')]) + '</defs>' + SHADOW.format(rx=10)
+                 + '<path d="M8.4,4.6L10.4,2.6H21.6L23.6,4.6Z" fill="#C9BFA9"/>'
+                 + '<path d="M7,6.2C7,5.2 7.8,4.6 8.8,4.6H23.2C24.2,4.6 25,5.2 25,6.2L26.2,26.6C26.3,27.8 25.4,28.6 24.2,28.6H7.8C6.6,28.6 5.7,27.8 5.8,26.6Z" fill="url(#cbg)"/>'
+                 + '<path d="M7.4,8H24.6" stroke="#8C8270" stroke-width=".7" stroke-dasharray="1.2 1"/>'
+                 + '<path d="M6.5,13.2H25.5L25.9,21.6H6.1Z" fill="url(#cbl)"/>'
+                 + '<path d="M10,16.2H22M11.6,18.8H20.4" stroke="#FFF7E0" stroke-width="1.2" stroke-linecap="round" opacity=".9"/>'
+                 + '<path d="M8.6,9.8L8,26" stroke="#fff" stroke-width="1.2" stroke-linecap="round" opacity=".35"/>'
+                 + '<path d="M7.6,25.6H24.4" stroke="#8C8270" stroke-width=".7" stroke-dasharray="1.2 1"/>'),
+  'pipe': ('<defs>' + g('ppg', [(0, '#F8FAFC'), (.55, '#CBD5E1'), (1, '#8B98AB')], 0, 0, 0, 1) + g('ppv', [(0, '#F8FAFC'), (.55, '#CBD5E1'), (1, '#8B98AB')]) + g('ppf', [(0, '#7DB6FA'), (1, '#1D4ED8')]) + '</defs>' + SHADOW.format(rx=12)
+           + '<rect x="2.6" y="18.2" width="18.6" height="6.6" rx="1.2" fill="url(#ppg)"/>'
+           + '<rect x="21.2" y="3.2" width="6.6" height="13" rx="1.2" fill="url(#ppv)"/>'
+           + '<rect x="19.6" y="15.2" width="9.8" height="11" rx="2.4" fill="url(#ppf)"/>'
+           + '<rect x="19.6" y="2.4" width="9.8" height="2.6" rx="1" fill="url(#ppf)"/>'
+           + '<path d="M4.4,19.8H19.4" stroke="#fff" stroke-width="1.1" stroke-linecap="round" opacity=".8"/>'
+           + '<path d="M22.8,6V14.6" stroke="#fff" stroke-width="1.1" stroke-linecap="round" opacity=".8"/>'
+           + '<path d="M21.2,17.2C22.4,16.6 25,16.6 26.4,17.2" stroke="#fff" stroke-width=".9" stroke-linecap="round" fill="none" opacity=".55"/>'),
+  'plank': ('<defs>' + g('pkw', [(0, '#E9BE82'), (1, '#A86B32')], 0, 0, 0, 1) + rg('pke', [(0, '#F6DDB0'), (1, '#C48A4E')], .5, .5, .7) + '</defs>' + SHADOW.format(rx=13)
+            + ''.join(f'<rect x="{2.6 + o}" y="{y}" width="21.4" height="5.6" rx=".7" fill="url(#pkw)"/>'
+                      f'<path d="M{4.6 + o},{y + 1.8}C{9 + o},{y + 1.2} {14 + o},{y + 2.6} {21 + o},{y + 1.8}M{5.4 + o},{y + 3.8}C{11 + o},{y + 3.2} {16 + o},{y + 4.4} {22.4 + o},{y + 3.6}" stroke="#8A5527" stroke-width=".45" fill="none" opacity=".55"/>'
+                      f'<rect x="{24 + o}" y="{y}" width="5.4" height="5.6" rx=".9" fill="url(#pke)"/>'
+                      f'<ellipse cx="{26.7 + o}" cy="{y + 2.8}" rx="1.6" ry="1.5" fill="none" stroke="#9A6534" stroke-width=".45"/><ellipse cx="{26.7 + o}" cy="{y + 2.8}" rx=".6" ry=".55" fill="#9A6534"/>'
+                      for o, y in ((0, 21.6), (-1.2, 15.6), (0.6, 9.6)))
+            + '<path d="M4,10.6H20" stroke="#fff" stroke-width=".9" stroke-linecap="round" opacity=".45"/>'),
+  'eye-chart': ('<defs>' + g('ecg', [(0, '#FFFFFF'), (1, '#E2E8F0')]) + '</defs>' + SHADOW.format(rx=9)
+                + '<rect x="6.6" y="2.4" width="18.8" height="26.4" rx="1.8" fill="url(#ecg)" stroke="#CBD5E1" stroke-width=".6"/>'
+                + ''.join(f'<g transform="translate({x} {y}) scale({k}) rotate({r} 3.5 3.5)" fill="#111827"><rect width="1.8" height="7"/><rect width="7" height="1.6"/><rect y="2.7" width="6" height="1.6"/><rect y="5.4" width="7" height="1.6"/></g>'
+                          for x, y, k, r in ((12.5, 4.6, 1, 0), (10.4, 13.2, .5, 90), (17.4, 13.2, .5, 180), (9.6, 20.2, .32, 270), (14.8, 20.2, .32, 0), (20, 20.2, .32, 90)))
+                + '<path d="M8.6,18.2H23.4" stroke="#DC2626" stroke-width=".7"/>'
+                + '<path d="M10,25.4H22" stroke="#94A3B8" stroke-width="1" stroke-dasharray="1 1.1" stroke-linecap="round"/>'),
+  'lens-case': ('<defs>' + rg('lcb', [(0, '#DBEAFE'), (1, '#2563EB')]) + rg('lcw', [(0, '#FFFFFF'), (1, '#C3CCD8')]) + '</defs>' + SHADOW.format(rx=12)
+                + '<rect x="9.4" y="13.2" width="13.2" height="5.6" rx="1.8" fill="#94A3B8"/>'
+                + '<circle cx="9" cy="16" r="6.8" fill="url(#lcw)"/><circle cx="23" cy="16" r="6.8" fill="url(#lcb)"/>'
+                + '<circle cx="9" cy="16" r="4.4" fill="none" stroke="#94A3B8" stroke-width=".7"/><circle cx="23" cy="16" r="4.4" fill="none" stroke="#1E40AF" stroke-width=".7"/>'
+                + '<path d="M5.2,13.4C6,11.6 7.6,10.6 9.4,10.6M19.2,13.4C20,11.6 21.6,10.6 23.4,10.6" stroke="#fff" stroke-width="1" stroke-linecap="round" fill="none" opacity=".75"/>'),
   'button': ('<defs>' + rg('btn', [(0, '#FBCFE8'), (.55, '#EC4899'), (1, '#9D174D')], .35, .3, .85) + '</defs>' + SHADOW.format(rx=8)
              + '<circle cx="16" cy="15.6" r="9.4" fill="url(#btn)"/><circle cx="16" cy="15.6" r="7.2" fill="none" stroke="#831843" stroke-width=".7" opacity=".45"/>'
              + ''.join(f'<circle cx="{x}" cy="{y}" r="1.25" fill="#6B0F38"/>' for x, y in ((13.8, 13.4), (18.2, 13.4), (13.8, 17.8), (18.2, 17.8)))
@@ -308,7 +359,8 @@ import type {{ ArtSet }} from '../art-types';
 AR = {'roastery': 'محمصة', 'market': 'سوبر ماركت', 'boutique': 'بوتيك', 'gym': 'جيم', 'tech': 'موبايلات وتقنية', 'beauty': 'بيوتي وسبا',
       'barber': 'حلاق', 'diner': 'مطعم وكافيه', 'sweets': 'حلواني', 'kids': 'حضانة', 'wedding': 'قاعة مناسبات', 'laundry': 'مغسلة',
       'bakery': 'مخبز', 'oud': 'عطور', 'garage': 'قطع غيار', 'library': 'مكتبة', 'pets': 'بيطري وبيت شوب', 'blueprint': 'ورشة',
-      'atelier': 'ترزي', 'press': 'مطبعة', 'shop': 'محل', 'mall': 'مول'}
+      'atelier': 'ترزي', 'press': 'مطبعة', 'shop': 'محل', 'mall': 'مول', 'butcher': 'جزارة', 'materials': 'مواد بناء', 'timber': 'أخشاب',
+      'optics': 'نظارات', 'florist': 'ورد وهدايا', 'tutor': 'سنتر دروس', 'arcade': 'بلايستيشن', 'stays': 'شقق وفندق'}
 
 def main():
     only = set(sys.argv[1:])

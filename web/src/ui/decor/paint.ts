@@ -113,6 +113,12 @@ export function doodle(d: Decor, color: string, strength: number, extra?: string
       bits += k % 2 ? `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${(1.6 + r() * 1.6).toFixed(1)}" fill="${c}"/>` : `<path d="M${x.toFixed(1)} ${y.toFixed(1)}l4 1.5l-1.5 4z" fill="${c}"/>`;
     }
   }
+  if (d.layer === 'petals') {
+    for (let k = 0; k < 12; k++) {
+      const x = r() * TILE, y = r() * TILE, a = Math.floor(r() * 180), c = k % 3 === 0 ? d.brand : extra || color;
+      bits += `<ellipse cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" rx="${(2.2 + r() * 1.8).toFixed(1)}" ry="${(4.6 + r() * 2.6).toFixed(1)}" transform="rotate(${a} ${x.toFixed(1)} ${y.toFixed(1)})" fill="${c}"/>`;
+    }
+  }
   if (d.layer === 'bubbles') {
     for (let k = 0; k < 9; k++) bits += `<circle cx="${(r() * TILE).toFixed(1)}" cy="${(r() * TILE).toFixed(1)}" r="${(3 + r() * 9).toFixed(1)}" fill="none" stroke="${color}" stroke-width="1.2"/>`;
   }
@@ -159,6 +165,14 @@ function layer(d: Decor, p: Palette, dark: boolean): string | null {
     case 'blueprint': return `linear-gradient(${c2} 1px,transparent 1px) 0 0/140px 140px,linear-gradient(90deg,${c2} 1px,transparent 1px) 0 0/140px 140px,linear-gradient(${c} 1px,transparent 1px) 0 0/28px 28px,linear-gradient(90deg,${c} 1px,transparent 1px) 0 0/28px 28px`;
     case 'lines': return `repeating-linear-gradient(180deg,transparent 0 31px,${c2} 31px 32px)`;
     case 'stripes': return `repeating-linear-gradient(120deg,${alpha(p.motif, dark ? 0.045 : 0.035)} 0 2px,transparent 2px 26px)`;
+    // a butcher's white wall: subway tiles, every other row half a tile along
+    case 'tiles': return `${svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="64" height="32" viewBox="0 0 64 32"><g fill="none" stroke="${c2}" stroke-width="1"><path d="M0 .5H64M0 16.5H64M.5 0V16M32.5 0V16M16.5 16V32M48.5 16V32"/></g></svg>`)} 0 0/64px 32px`;
+    // the grain of a sawn plank: long soft waves with a knot now and then
+    case 'grain': return `${svgUrl(`<svg xmlns="http://www.w3.org/2000/svg" width="240" height="96" viewBox="0 0 240 96"><g fill="none" stroke="${c2}" stroke-width="1.1" stroke-linecap="round"><path d="M0 12C40 6 80 18 120 12S200 6 240 12"/><path d="M0 30C50 24 70 40 120 34S190 22 240 30"/><path d="M0 50C30 46 60 56 96 52C120 49 128 40 150 44S210 56 240 50"/><path d="M0 72C60 66 90 80 140 74S200 66 240 72"/><path d="M0 88C40 84 100 92 150 88S210 84 240 88"/><ellipse cx="128" cy="44" rx="9" ry="4.5"/><ellipse cx="128" cy="44" rx="4" ry="2"/></g></svg>`)} 0 0/240px 96px`;
+    // a chalkboard: the soft smudges a duster leaves
+    case 'chalk': return `radial-gradient(ellipse 380px 120px at 18% 22%,${alpha(p.motif, dark ? 0.05 : 0.04)},transparent 70%),radial-gradient(ellipse 300px 90px at 78% 64%,${alpha(p.motif, dark ? 0.045 : 0.035)},transparent 70%),radial-gradient(ellipse 260px 70px at 40% 88%,${alpha(p.motif, dark ? 0.04 : 0.03)},transparent 70%)`;
+    // a screen's scan lines over a fine grid
+    case 'scan': return `repeating-linear-gradient(0deg,${alpha(p.motif, dark ? 0.05 : 0.035)} 0 1px,transparent 1px 4px),linear-gradient(90deg,${c} 1px,transparent 1px) 0 0/48px 48px`;
     default: return null;
   }
 }
@@ -172,6 +186,12 @@ export function band(d: Decor, p: Palette): string {
     case 'tape': return `repeating-linear-gradient(90deg,#1A1A1A 0 1px,transparent 1px 8px),linear-gradient(#F2C230,#F2C230)`;
     case 'stripes': return `repeating-linear-gradient(-55deg,${d.brand} 0 9px,${p.side} 9px 15px)`;
     case 'gold': return `linear-gradient(90deg,transparent,${p.motif} 18%,${mix(p.motif, 60, '#FFF6DA')} 50%,${p.motif} 82%,transparent)`;
+    case 'awning': return `repeating-linear-gradient(90deg,${d.brand} 0 14px,#FFFFFF 14px 28px)`;
+    case 'brick': return `repeating-linear-gradient(90deg,#A2412B 0 22px,#D9CFC2 22px 24px)`;
+    case 'wood': return `linear-gradient(90deg,#6F4724,#A9743F 22%,#8A5A2B 40%,#B98450 63%,#7A4E28 82%,#9C6A38)`;
+    case 'chalk': return `repeating-linear-gradient(90deg,#F4F1E6 0 18px,transparent 18px 26px),linear-gradient(${p.side},${p.side})`;
+    case 'neon': return `linear-gradient(90deg,#22D3EE,${d.brand} 50%,#F43F5E)`;
+    case 'bloom': return `linear-gradient(90deg,#16A34A,${d.brand} 35%,#F472B6 65%,#16A34A)`;
     default: return d.brand;
   }
 }

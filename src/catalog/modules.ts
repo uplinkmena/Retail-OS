@@ -4,7 +4,7 @@
  * has not shipped yet can still be enabled — the choice is stored and takes effect when it ships —
  * but the UI labels it honestly as "under construction" and nothing pretends it works.
  */
-export const BUILT_MILESTONE = 34;
+export const BUILT_MILESTONE = 35;
 
 export type ModuleDef = { key: string; ar: string; en: string; desc: string; group: string; since: number; core?: boolean; requires?: string[] };
 
@@ -72,6 +72,12 @@ export const MODULES: ModuleDef[] = [
   { key: 'bookshop', ar: 'المكتبة: القوايم والتصوير والكتب الخارجية', en: 'Bookshop: school lists, copies & outside books', desc: 'قوايم المدارس بالصف: تتباع بضغطة وتتطلب من التطبيق وتتجهز وحاجتها تتحجز على الرف، وكام شنطة تقدر تجهز. عداد التصوير بالوش واللون والتجليد والورق من المخزون. حجز الكتب الخارجية قبل ما تنزل، ولما توصل بتتوزع على اللي حاجزين بالترتيب.', group: 'sell', since: 28, requires: ['pos', 'inventory', 'crm'] },
   { key: 'vet_clinic', ar: 'العيادة البيطرية', en: 'Vet clinic', desc: 'ملف لكل حيوان بصاحبه، دور اليوم، الكشف بالوزن والحرارة والتشخيص والروشتة، الأدوية والتطعيمات بتتخصم من المخزون، كارنيه تطعيمات بمواعيد وتذكير واتساب، استضافة بالليلة، وتطبيق لصاحب الحيوان.', group: 'sell', since: 27, requires: ['pos', 'inventory', 'crm'] },
   { key: 'perfume_bar', ar: 'تركيب العطور', en: 'Perfume mixing bar', desc: 'تركيبة بضغطة: الريحة والحجم والتركيز، والسعر من جدولك. الزيت والكحول والمثبت والإزازة بيتخصموا من المخزون بالملّي والقطعة، والتكلفة على الفاتورة. تركيبات كل عميل محفوظة «زي آخر مرة»، تعبئة بخصم، وطلب تركيبة من التطبيق.', group: 'sell', since: 26, requires: ['pos', 'inventory', 'crm'] },
+  // 2026-11-08: eight more trades (M35)
+  { key: 'butchery', ar: 'الجزارة: التشفية وأسعار اليوم والهالك', en: 'Butchery: breakdown, daily prices & waste', desc: 'تشفية الذبيحة أو الفراخ أو السمك لقطعيات بالوزن، وتكلفة كيلو كل قطعية بتتحسب لوحدها من سعر الشراء، أسعار النهارده تتعدل في دقيقة وشاشة أسعار للمحل، التنضيف والتتبيل على الكيلو، والهالك آخر اليوم بضغطة.', group: 'sell', since: 35, requires: ['pos', 'inventory', 'weights'] },
+  { key: 'contractors', ar: 'المقاولين والمواقع وعروض الأسعار والنقلات', en: 'Contractors, sites, quotes & site delivery', desc: 'حساب كل مقاول أو نجار بالآجل وبمواقعه، عرض سعر بيتطبع ويتبعت ويتحول فاتورة بضغطة، البيع بالطن والشكارة والمتر والكرتونة، ونقلات للموقع بالعربية والسواق.', group: 'customers', since: 35, requires: ['pos', 'inventory', 'crm', 'credit_accounts'] },
+  { key: 'timber', ar: 'الأخشاب: التكعيب والتقطيع', en: 'Timber: volume calculator & cutting lists', desc: 'الخشب بالمتر المكعب من الطول والعرض والتخانة والعدد، الألواح باللوح، وقايمة تقطيع على المقاس بتتحسب خدمة وبتتطبع للورشة.', group: 'sell', since: 35, requires: ['contractors'] },
+  { key: 'optics', ar: 'النظارات: المقاس والمعمل والاستلام', en: 'Optics: prescriptions, lab & pickup', desc: 'مقاس النظر لكل شخص بتاريخ كل كشف، طلب نظارة بإطار وعدسات، المعمل بمراحل، عربون، وميعاد الاستلام ورسالة «نظارتك جاهزة».', group: 'services', since: 35, requires: ['workshop', 'crm'] },
+  { key: 'florist', ar: 'الورد: التوصيلات والكروت والمناسبات', en: 'Florist: deliveries, cards & occasions', desc: 'طلب ورد بميعاد توصيل وكارت رسالة، لوحة توصيلات اليوم، كارت بيتطبع، ومناسبات العملاء بتذكير قبلها.', group: 'orders', since: 35, requires: ['pos', 'inventory', 'crm', 'recipes'] },
   // sports
   { key: 'sports_club', ar: 'الأعضاء والاستقبال', en: 'Members & front desk', desc: 'اشتراكات بالمدة أو بالحصص لرياضة أو أكتر، كارت عضو على الموبايل بباركود، دخول من الباب يرفض المنتهي، تجميد، ومستويات وأحزمة لكل لاعب.', group: 'sports', since: 20, requires: ['crm', 'memberships', 'pos'] },
   { key: 'facility_booking', ar: 'حجز الملاعب', en: 'Pitch & court booking', desc: 'ملاعب بسعر نهاري وليلي للساعة، لوحة اليوم بالمواعيد، عربون اختياري، حجز من تطبيق العميل وتأكيد وتذكير على واتساب.', group: 'sports', since: 20, requires: ['crm'] },
@@ -80,9 +86,11 @@ export const MODULES: ModuleDef[] = [
   { key: 'nursery', ar: 'الحضانة: الأطفال والبوابة واليوم', en: 'Nursery: children, gate & day book', desc: 'ملف لكل طفل بالحساسية والأدوية، فصول بسعة ونسبة مدرّسات، بوابة دخول وخروج بالكارت مابتسلّمش الطفل غير لحد في قائمته، يوم الطفل بالأكل والنوم والصور، حوادث وأدوية بموافقة ولي الأمر، وتطبيق لولي الأمر.', group: 'education', since: 21, requires: ['crm'] },
   { key: 'nursery_fees', ar: 'مصروفات الحضانة', en: 'Nursery fees', desc: 'مطالبة شهرية لكل طفل بالمصروفات والباص والأنشطة، خصم إخوات، غرامة تأخير الاستلام، تحصيل جزئي أو كامل من الخزنة، وتذكير بالمتأخر على واتساب.', group: 'education', since: 21, requires: ['nursery', 'pos'] },
   { key: 'nursery_bus', ar: 'باص الحضانة', en: 'Nursery bus', desc: 'خطوط بمحطات ومواعيد، مين بيركب منين الصبح والضهر، ومشرفة الباص بتعدّي المحطات من موبايلها ورسالة «الباص قرّب» بتوصل لكل بيت.', group: 'education', since: 21, requires: ['nursery'] },
+  { key: 'tutoring', ar: 'سنتر الدروس', en: 'Tutoring centre', desc: 'مجموعات بالمادة والمدرس والصف ومواعيدها، حضور بكارنيه الطالب، اشتراك شهري بيتحصّل، نسبة المدرس، ورسالة لولي الأمر بالغياب والدرجات.', group: 'education', since: 35, requires: ['pos', 'crm'] },
   // halls and rental
   { key: 'events_hall', ar: 'قاعة المناسبات', en: 'Events hall', desc: 'تقويم القاعات بالفترات، حجز مبدئي بيتفك لوحده، باقات وإضافات بالسعر، عربون ودفعات، عقد للطباعة، وتذكير على واتساب.', group: 'bookings', since: 22, requires: ['crm', 'pos'] },
   { key: 'rental', ar: 'التأجير', en: 'Rental', desc: 'فساتين وبدل ومعدات: كل قطعة بكودها ومقاسها، الحجز مايتكررش على نفس الأيام، تسليم بتأمين، ورجوع بيحسب التأخير والتلف.', group: 'bookings', since: 23, requires: ['crm', 'pos'] },
+  { key: 'stays', ar: 'الشقق المفروشة والفندق', en: 'Furnished stays & small hotel', desc: 'حجز بالليلة على تقويم الوحدات، دخول وخروج، سجل النزلاء ببطاقاتهم، وحالة التنضيف لكل وحدة بين ضيف والتاني.', group: 'bookings', since: 35, requires: ['rental'] },
   // the workshop: a job made to order (M32)
   { key: 'workshop', ar: 'الورشة والشغل بالطلب', en: 'Workshop & made-to-order jobs', desc: 'معاينة ومقاس وعرض سعر بالمتر أو القطعة، عربون محجوز، مراحل تنفيذ لكل حرفة بصور، تركيب أو تسليم بفاتورة واحدة، وأجور الصنايعية بالشغلانة. لورش الألوميتال والحدادة والنجارة وأي ورشة.', group: 'services', since: 32, requires: ['crm', 'pos'] },
   // the tailor and the print shop: two products on the workshop's job engine (M33, M34)
@@ -97,6 +105,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'repairs', ar: 'الصيانة', en: 'Repairs', desc: 'تذكرة بالجهاز والـIMEI، تشخيص وسعر العميل يوافق عليه، قطع بتخرج من المخزن وقت التسليم، وضمان.', group: 'services', since: 9, requires: ['crm'] },
   { key: 'warranty', ar: 'الضمان', en: 'Warranty', desc: 'ضمان رقمي لكل جهاز وتنبيه قبل انتهائه.', group: 'services', since: 9 },
   { key: 'trade_in', ar: 'شراء المستعمل', en: 'Trade-in', desc: 'تقييم بفحص وIMEI، والجهاز بيدخل المخزن برقمه، والدفع كاش من الدرج أو رصيد على حساب العميل.', group: 'services', since: 9, requires: ['inventory'] },
+  { key: 'gaming', ar: 'صالة البلايستيشن', en: 'Gaming lounge', desc: 'عداد بالساعة لكل جهاز بسعر الفردي والزوجي والمالتي، تغيير وسط الوقت، حجز جهاز، والطلبات على حساب الجهاز لحد ما يقفل.', group: 'services', since: 35, requires: ['pos', 'inventory'] },
   // supply
   { key: 'suppliers', ar: 'الموردون', en: 'Suppliers', desc: 'بيانات الموردين ومناديبهم، أصنافهم بأكوادهم وأسعارهم، ودفتر حساب لكل مورد بالسداد والمرتجع.', group: 'supply', since: 8 },
   { key: 'purchasing', ar: 'طلبات الشراء على واتساب', en: 'Purchase requests via WhatsApp', desc: 'طلب مفصل للمورد يوصله واتساب، وبوابة برابط آمن يرد منها بحالة لكل صنف، والاستلام بيدخل المخزن ويتحسب على حساب المورد.', group: 'supply', since: 8, requires: ['suppliers', 'inventory'] },

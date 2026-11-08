@@ -30,7 +30,8 @@ export const lookByKey = (k: string) => LOOKS.find((l) => l.key === k) || LOOKS[
  * which must list the same keys (tests/decor.test.ts).
  */
 export type DecorKey = 'boutique' | 'gym' | 'market' | 'roastery' | 'tech' | 'beauty' | 'barber' | 'diner' | 'sweets' | 'kids' | 'wedding'
-  | 'laundry' | 'bakery' | 'oud' | 'garage' | 'library' | 'pets' | 'blueprint' | 'atelier' | 'press' | 'shop' | 'mall';
+  | 'laundry' | 'bakery' | 'oud' | 'garage' | 'library' | 'pets' | 'blueprint' | 'atelier' | 'press' | 'shop' | 'mall'
+  | 'butcher' | 'materials' | 'timber' | 'optics' | 'florist' | 'tutor' | 'arcade' | 'stays';
 /** each decor's own store colour and side (light or dark): where a store of that trade starts (the page's decors.ts, the same values) */
 export const DECORS: { key: DecorKey; ar: string; en: string; templates: string[]; brand: string; mode: 'light' | 'dark' }[] = [
   { key: 'boutique', ar: 'بوتيك', en: 'Boutique', templates: ['FASHION', 'RENTAL'], brand: '#B0174F', mode: 'light' },
@@ -53,6 +54,14 @@ export const DECORS: { key: DecorKey; ar: string; en: string; templates: string[
   { key: 'blueprint', ar: 'ورشة', en: 'Workshop', templates: ['WORKSHOP'], brand: '#EA580C', mode: 'light' },
   { key: 'atelier', ar: 'ترزي', en: 'Atelier', templates: ['TAILOR'], brand: '#7F1D1D', mode: 'light' },
   { key: 'press', ar: 'مطبعة', en: 'Print shop', templates: ['PRINT_SHOP'], brand: '#D6006F', mode: 'light' },
+  { key: 'butcher', ar: 'جزارة', en: 'Butcher', templates: ['BUTCHER'], brand: '#C8102E', mode: 'light' },
+  { key: 'materials', ar: 'مواد بناء', en: 'Building materials', templates: ['BUILDING_MATERIALS'], brand: '#E3A008', mode: 'light' },
+  { key: 'timber', ar: 'أخشاب', en: 'Timber', templates: ['TIMBER'], brand: '#4D6B2A', mode: 'light' },
+  { key: 'optics', ar: 'نظارات', en: 'Optics', templates: ['OPTICS'], brand: '#0369A1', mode: 'light' },
+  { key: 'florist', ar: 'ورد وهدايا', en: 'Florist', templates: ['FLORIST'], brand: '#A21CAF', mode: 'light' },
+  { key: 'tutor', ar: 'سنتر دروس', en: 'Tutoring', templates: ['TUTORING'], brand: '#F4C430', mode: 'dark' },
+  { key: 'arcade', ar: 'بلايستيشن', en: 'Gaming', templates: ['GAMING'], brand: '#7C3AED', mode: 'dark' },
+  { key: 'stays', ar: 'شقق وفندق', en: 'Stays', templates: ['STAYS'], brand: '#A16207', mode: 'light' },
   { key: 'shop', ar: 'محل', en: 'Shop', templates: ['GENERAL_RETAIL', 'CUSTOM'], brand: '#4F46E5', mode: 'light' },
   { key: 'mall', ar: 'مول وسلسلة', en: 'Mall', templates: ['ENTERPRISE_RETAIL'], brand: '#1F4E8C', mode: 'light' },
 ];

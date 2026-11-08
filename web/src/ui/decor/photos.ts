@@ -38,6 +38,15 @@ export const PHOTOS: Partial<Record<DecorKey, { wide: HeroPhoto[]; login: HeroPh
   sweets: { wide: [w('sweets-1', '1778448563279-e7b39093933c'), w('sweets-2', '1735567430418-5eb0c3069abf')], login: l('sweets-login', '1761828122856-8703baac8e86') },
   tech: { wide: [w('tech-1', '1697545806123-713146e305ff'), w('tech-2', '1697545806136-92d30cb7081e')], login: l('tech-login', '1697545806152-dcbf88b3befb') },
   wedding: { wide: [w('wedding-1', '1783314867628-220ab03cac99'), w('wedding-2', '1780593116478-c46838f86523')], login: l('wedding-login', '1761110787206-2cc164e4913c') },
+  // 2026-11-08: the eight new trades, from the free-licence Unsplash search (no Unsplash+ photo, no brand in frame)
+  butcher: { wide: [w('butcher-1', '1625643269470-5d3e7b69fa34'), w('butcher-2', '1611214774777-3d997a9d0e35')], login: l('butcher-login', '1786812594035-d9ff77d0ecb2') },
+  materials: { wide: [w('materials-1', '1637241612956-b7309005288b'), w('materials-2', '1627882206813-8c1ffd86efec')], login: l('materials-login', '1765744893064-dce3184289ef') },
+  timber: { wide: [w('timber-1', '1634672652995-ee7525bce595'), w('timber-2', '1787422430123-344b233a0626')], login: l('timber-login', '1631325077010-5362410f3a64') },
+  optics: { wide: [w('optics-1', '1759910546772-73e4bb7fdadd'), w('optics-2', '1788347101988-bf40abcbb2c7')], login: l('optics-login', '1758552322632-ba288778c770') },
+  florist: { wide: [w('florist-1', '1589244159943-460088ed5c92'), w('florist-2', '1639696194673-67b86204b885')], login: l('florist-login', '1718568698986-eb9045432622') },
+  tutor: { wide: [w('tutor-1', '1711062717319-393e424a3538'), w('tutor-2', '1561089489-f13d5e730d72')], login: l('tutor-login', '1723877896976-2526130e50c8') },
+  arcade: { wide: [w('arcade-1', '1612287230202-1ff1d85d1bdf'), w('arcade-2', '1552820728-8b83bb6b773f')], login: l('arcade-login', '1586182987320-4f376d39d787') },
+  stays: { wide: [w('stays-1', '1618773928121-c32242e63f39'), w('stays-2', '1782890790046-2aefb0b503cb')], login: l('stays-login', '1583847268964-b28dc8f51f92') },
 };
 
 /** The trade's wide photos (the first screen), the ones whose file is really there. */

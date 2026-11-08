@@ -8,14 +8,15 @@
  * drawings — and src/ui/decor/paint.ts works out the rest (lines, softer inks, hovers, shadows) so every decor reads at WCAG AA.
  */
 export type DecorKey = 'boutique' | 'gym' | 'market' | 'roastery' | 'tech' | 'beauty' | 'barber' | 'diner' | 'sweets' | 'kids' | 'wedding'
-  | 'laundry' | 'bakery' | 'oud' | 'garage' | 'library' | 'pets' | 'blueprint' | 'atelier' | 'press' | 'shop' | 'mall';
+  | 'laundry' | 'bakery' | 'oud' | 'garage' | 'library' | 'pets' | 'blueprint' | 'atelier' | 'press' | 'shop' | 'mall'
+  | 'butcher' | 'materials' | 'timber' | 'optics' | 'florist' | 'tutor' | 'arcade' | 'stays';
 export type FontKey = 'plex' | 'almarai' | 'kufi' | 'lalezar' | 'messiri' | 'changa' | 'baloo' | 'markazi' | 'reem' | 'rakkas' | 'jbmono' | 'plexmono';
 /** how the cards, headings and buttons are finished (web/src/ui/decor/decor.css) */
 export type Finish = 'elegant' | 'bold' | 'soft' | 'fresh' | 'tech' | 'paper' | 'classic';
 /** what lies under the drawings: a blueprint grid, ruled paper, diagonal stripes; confetti and bubbles join the drawings */
-export type Layer = 'grid' | 'blueprint' | 'lines' | 'stripes' | 'confetti' | 'bubbles';
+export type Layer = 'grid' | 'blueprint' | 'lines' | 'stripes' | 'confetti' | 'bubbles' | 'tiles' | 'grain' | 'chalk' | 'scan' | 'petals';
 /** the signature band along the top of the sidebar, the till and the first screen's picture */
-export type Band = 'pole' | 'hazard' | 'cmyk' | 'tape' | 'stripes' | 'gold';
+export type Band = 'pole' | 'hazard' | 'cmyk' | 'tape' | 'stripes' | 'gold' | 'awning' | 'brick' | 'wood' | 'chalk' | 'neon' | 'bloom';
 export type Palette = {
   ground: string; tile: string; ink: string;
   side: string; sideInk: string;
@@ -142,6 +143,49 @@ export const DECOR_LIST: Decor[] = [
     motifs: ['printer', 'palette', 'color-swatch', 'brush', 'paint', 'file-text', 'typography', 'color-picker', 'ruler-2', 'file-certificate'], hero: ['printer', 'color-swatch', 'palette'],
     light: { ground: '#F3F4F6', tile: '#FFFFFF', ink: '#111111', side: '#111111', sideInk: '#F4F4F4', motif: '#0091D0', alpha: 0.08, wash: ['#D3EEFB', '#FBDDEC', '#FFF5BF'] },
     dark: { ground: '#0B0B0D', tile: '#141417', ink: '#F2F2F4', side: '#070708', sideInk: '#EBEBED', motif: '#29B6F6', alpha: 0.07, wash: ['#062C3F', '#3F0628', '#393409'] } },
+  // 2026-11-08: eight more trades. Butcher on white wall tiles under a red-and-white awning; building materials in concrete and
+  // safety yellow with a brick band; timber on wood grain; optics clean and clinical; a florist among petals; a tutoring centre on a
+  // chalkboard; a gaming lounge in neon on scan lines; furnished stays in navy and brass.
+  { key: 'butcher', ar: 'جزارة', en: 'Butcher', templates: ['BUTCHER'], mode: 'light', brand: '#C8102E',
+    font: 'almarai', display: 'almarai', title: 'lalezar', radius: [4, 8, 12], finish: 'classic', layer: 'tiles', band: 'awning',
+    motifs: ['meat', 'fish', 'fish-bone', 'egg', 'scale', 'grill', 'flame', 'salt', 'lemon-2', 'truck-delivery'], hero: ['meat', 'fish', 'scale'],
+    light: { ground: '#F3F4F2', tile: '#FFFFFF', ink: '#1C1516', side: '#2A1316', sideInk: '#F7ECEC', motif: '#C8102E', alpha: 0.07, wash: ['#F9D6DA', '#E5EFE8', '#FBE5D6'] },
+    dark: { ground: '#120C0D', tile: '#1C1416', ink: '#F6ECEC', side: '#0C0809', sideInk: '#F0E4E4', motif: '#F2606B', alpha: 0.065, wash: ['#4A1419', '#14302A', '#3A220F'] } },
+  { key: 'materials', ar: 'مواد بناء', en: 'Building materials', templates: ['BUILDING_MATERIALS'], mode: 'light', brand: '#E3A008',
+    font: 'plex', display: 'changa', radius: [2, 4, 6], finish: 'bold', layer: 'grid', band: 'brick',
+    motifs: ['wall', 'building-warehouse', 'paint', 'ruler-measure', 'bolt', 'plug', 'droplet', 'hammer', 'shovel', 'ladder', 'truck-delivery'], hero: ['wall', 'hammer', 'bolt'],
+    light: { ground: '#ECEDEA', tile: '#FFFFFF', ink: '#1B1E21', side: '#262A2E', sideInk: '#F1F2F0', motif: '#3A4147', alpha: 0.065, wash: ['#FFEFB3', '#E1E4E7', '#F1E3D2'], brandText: 34 },
+    dark: { ground: '#101214', tile: '#191C1F', ink: '#F0F1EF', side: '#0B0C0E', sideInk: '#E6E8E5', motif: '#F2BE2E', alpha: 0.06, wash: ['#3A2D07', '#1B2026', '#2E1E10'] } },
+  { key: 'timber', ar: 'أخشاب', en: 'Timber', templates: ['TIMBER'], mode: 'light', brand: '#4D6B2A',
+    font: 'plex', display: 'reem', radius: [4, 6, 10], finish: 'paper', layer: 'grain', band: 'wood',
+    motifs: ['trees', 'tree', 'axe', 'ruler-3', 'ruler-measure', 'hammer', 'truck-delivery', 'box', 'nut', 'tools'], hero: ['trees', 'axe', 'ruler-3'],
+    light: { ground: '#F3EBDD', tile: '#FFFCF6', ink: '#231A12', side: '#2B2117', sideInk: '#F5ECDF', motif: '#8A5A2B', alpha: 0.08, wash: ['#E8D3B0', '#DCE6CC', '#EFDDC6'] },
+    dark: { ground: '#130F0A', tile: '#1D1710', ink: '#F4EADC', side: '#0D0A06', sideInk: '#EEE3D3', motif: '#C9915A', alpha: 0.065, wash: ['#3D2A12', '#1D2C14', '#2E1E0E'] } },
+  { key: 'optics', ar: 'نظارات', en: 'Optics', templates: ['OPTICS'], mode: 'light', brand: '#0369A1',
+    font: 'plex', display: 'plex', radius: [8, 12, 18], finish: 'elegant',
+    motifs: ['eyeglass', 'eyeglass-2', 'eye', 'zoom-in', 'sun', 'sparkles', 'certificate', 'calendar', 'droplet', 'box'], hero: ['eyeglass-2', 'eye', 'sparkles'],
+    light: { ground: '#F2F5F8', tile: '#FFFFFF', ink: '#0F1A24', side: '#FFFFFF', sideInk: '#0F1A24', motif: '#0369A1', alpha: 0.06, wash: ['#D5E9F7', '#E7ECF5', '#DFF3EF'] },
+    dark: { ground: '#081019', tile: '#0F1A26', ink: '#E7F0F8', side: '#060C14', sideInk: '#DEE8F2', motif: '#38A9E8', alpha: 0.06, wash: ['#0A2E4A', '#141C33', '#0A2A26'] } },
+  { key: 'florist', ar: 'ورد وهدايا', en: 'Florist', templates: ['FLORIST'], mode: 'light', brand: '#A21CAF',
+    font: 'plex', display: 'messiri', radius: [10, 16, 24], finish: 'soft', layer: 'petals', band: 'bloom',
+    motifs: ['flower', 'plant', 'gift', 'heart', 'cards', 'leaf', 'sparkles', 'truck-delivery', 'balloon', 'calendar'], hero: ['flower', 'gift', 'heart'],
+    light: { ground: '#FBF3F8', tile: '#FFFFFF', ink: '#2A1730', side: '#2A1730', sideInk: '#F8ECF5', motif: '#A21CAF', alpha: 0.07, wash: ['#F6D3EC', '#D7EFD8', '#FCE4D6'] },
+    dark: { ground: '#140C16', tile: '#1E1321', ink: '#F8EDF6', side: '#0E0810', sideInk: '#F2E4F0', motif: '#E06CEB', alpha: 0.065, wash: ['#43123F', '#123423', '#3A1E14'] } },
+  { key: 'tutor', ar: 'سنتر دروس', en: 'Tutoring', templates: ['TUTORING'], mode: 'dark', brand: '#F4C430',
+    font: 'almarai', display: 'almarai', title: 'rakkas', radius: [4, 8, 12], finish: 'paper', layer: 'chalk', band: 'chalk',
+    motifs: ['school', 'book', 'pencil', 'math', 'abacus', 'chalkboard', 'certificate', 'clock', 'ruler-2', 'bulb'], hero: ['school', 'chalkboard', 'pencil'],
+    light: { ground: '#EEF3EE', tile: '#FFFFFF', ink: '#14231C', side: '#1E3A2E', sideInk: '#EAF3EC', motif: '#1E3A2E', alpha: 0.07, wash: ['#D3E8D8', '#FFF0B8', '#E3EEF0'], brandText: 36 },
+    dark: { ground: '#13261E', tile: '#1A3127', ink: '#F1F5EE', side: '#0D1B15', sideInk: '#E9EFE6', motif: '#F4F1E6', alpha: 0.075, wash: ['#1F3D30', '#3B3412', '#173029'] } },
+  { key: 'arcade', ar: 'بلايستيشن', en: 'Gaming', templates: ['GAMING'], mode: 'dark', brand: '#7C3AED',
+    font: 'plex', display: 'changa', mono: 'jbmono', radius: [6, 10, 14], finish: 'tech', layer: 'scan', band: 'neon',
+    motifs: ['device-gamepad-2', 'device-gamepad-3', 'trophy', 'clock', 'headphones', 'device-tv', 'bolt', 'star', 'cup', 'ghost-2'], hero: ['device-gamepad-2', 'trophy', 'headphones'],
+    light: { ground: '#F1F0F8', tile: '#FFFFFF', ink: '#15132A', side: '#15132A', sideInk: '#EEEDF8', motif: '#7C3AED', alpha: 0.065, wash: ['#E2D9FF', '#D3F4FA', '#FFDCE6'] },
+    dark: { ground: '#0F0F23', tile: '#1A1932', ink: '#ECEBFA', side: '#09091A', sideInk: '#E4E3F5', motif: '#A78BFA', alpha: 0.07, wash: ['#2A1660', '#06343F', '#3F0F25'] } },
+  { key: 'stays', ar: 'شقق وفندق', en: 'Stays', templates: ['STAYS'], mode: 'light', brand: '#A16207',
+    font: 'plex', display: 'markazi', radius: [6, 10, 16], finish: 'elegant', band: 'gold',
+    motifs: ['bed', 'key', 'bell-ringing', 'luggage', 'sofa', 'bath', 'wifi', 'home', 'coffee', 'calendar'], hero: ['bed', 'key', 'luggage'],
+    light: { ground: '#F5F2EC', tile: '#FFFDF9', ink: '#16202E', side: '#13294B', sideInk: '#F2EEE6', motif: '#13294B', alpha: 0.07, wash: ['#EFE1C2', '#DCE4EF', '#F3E8DC'], brandText: 60 },
+    dark: { ground: '#0B111C', tile: '#121A28', ink: '#EEF1F6', side: '#070C14', sideInk: '#E6EAF1', motif: '#D6A64A', alpha: 0.07, wash: ['#3A2C0E', '#13254A', '#241A12'] } },
   { key: 'shop', ar: 'محل', en: 'Shop', templates: ['GENERAL_RETAIL', 'CUSTOM'], mode: 'light', brand: '#4F46E5',
     font: 'almarai', display: 'almarai', radius: [8, 12, 18], finish: 'fresh',
     motifs: ['shopping-bag', 'tag', 'gift', 'package', 'basket', 'receipt', 'cash', 'building-store', 'star', 'discount'], hero: ['building-store', 'shopping-bag', 'tag'],

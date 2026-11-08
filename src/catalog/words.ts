@@ -14,6 +14,14 @@ const people = (ar: [string, string, string], en: [string, string, string]) => (
   ar: { customer: ar[0], customers: ar[1], to_customer: ar[2] }, en: { customer: en[0], customers: en[1], to_customer: en[2] } });
 
 const BY_TEMPLATE: Record<string, { ar: Partial<Words>; en: Partial<Words> }[]> = {
+  BUTCHER: [place(['المحل', 'محل', 'محلك', 'للمحل'], ['the shop', 'a shop', 'your shop', 'to the shop'])],
+  BUILDING_MATERIALS: [place(['المعرض', 'معرض', 'معرضك', 'للمعرض'], ['the store', 'a store', 'your store', 'to the store'])],
+  TIMBER: [place(['الشركة', 'شركة', 'شركتك', 'للشركة'], ['the company', 'a company', 'your company', 'to the company'])],
+  OPTICS: [place(['المحل', 'محل', 'محلك', 'للمحل'], ['the shop', 'a shop', 'your shop', 'to the shop'])],
+  FLORIST: [place(['المحل', 'محل', 'محلك', 'للمحل'], ['the shop', 'a shop', 'your shop', 'to the shop'])],
+  TUTORING: [place(['السنتر', 'سنتر', 'السنتر بتاعك', 'للسنتر'], ['the centre', 'a centre', 'your centre', 'to the centre']), people(['الطالب', 'الطلاب', 'للطالب'], ['the student', 'students', 'to the student'])],
+  GAMING: [place(['الصالة', 'صالة', 'صالتك', 'للصالة'], ['the lounge', 'a lounge', 'your lounge', 'to the lounge'])],
+  STAYS: [place(['المكان', 'مكان', 'مكانك', 'للمكان'], ['the place', 'a place', 'your place', 'to the place']), people(['النزيل', 'النزلاء', 'للنزيل'], ['the guest', 'guests', 'to the guest'])],
   NURSERY: [place(['الحضانة', 'حضانة', 'حضانتك', 'للحضانة'], ['the nursery', 'a nursery', 'your nursery', 'to the nursery']), people(['ولي الأمر', 'أولياء الأمور', 'لولي الأمر'], ['the parent', 'parents', 'to the parent'])],
   AUTO_PARTS: [place(['المحل', 'محل', 'محلك', 'للمحل'], ['the shop', 'a shop', 'your shop', 'to the shop'])],
   BOOKSHOP: [place(['المكتبة', 'مكتبة', 'مكتبتك', 'للمكتبة'], ['the bookshop', 'a bookshop', 'your bookshop', 'to the bookshop'])],
