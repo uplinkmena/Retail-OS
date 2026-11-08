@@ -34,6 +34,8 @@ services:
     volumes:
       - /srv/data/retail-os/media:/data/media
       - /srv/data/retail-os/backups:/data/backups
+      # the Windows program's installer for customers (/download): a release puts it here, the app only reads it
+      - /srv/data/retail-os/downloads:/data/downloads:ro
       # a flash drive or external disk plugged into the host shows up here, and the backup finds it by its
       # own marker file rather than by a letter or a name that changes every time it is plugged in
       - /media:/media:rw

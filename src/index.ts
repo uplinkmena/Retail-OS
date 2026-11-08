@@ -52,6 +52,7 @@ import { platformRoutes } from './modules/platform/routes';
 import { setupRoutes } from './modules/platform/setup-routes';
 import { supportReportRoutes } from './modules/platform/support-report';
 import { registerWebApp, readBuild } from './platform/web-app';
+import { downloadRoutes } from './platform/downloads';
 import { windowsCare } from './platform/windows-care';
 import { startup, setStage, isReady, waitForDatabase, watchDatabase } from './platform/startup';
 import { adminGuard, adminLockRoutes } from './modules/auth/admin-lock';
@@ -300,6 +301,9 @@ async function main() {
   // the machine door: its own version in the path, its own guard, and no cookie is read on it at all
   await app.register(publicApiRoutes, { prefix: '/api/public/v1' });
   app.all('/api/*', async (_req, reply) => reply.code(404).send({ error: 'not_found', message: 'Unknown API route' }));
+
+  // the Windows program for customers: one page and the installer beside it (the program on a shop's PC has no need of it)
+  if (config.edition === 'server') await app.register(downloadRoutes, { dir: config.downloadsDir });
 
   // ---- web app (back office + platform console)
   if (fs.existsSync(WEB_DIST)) {

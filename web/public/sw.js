@@ -22,6 +22,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== self.location.origin) return;
   if (url.pathname.startsWith('/api/')) return;                       // never serve stale data
+  if (url.pathname.startsWith('/download')) return;                  // the installer page and file: straight from the server
   if (url.pathname.startsWith('/media/')) {                           // photos are content-addressed: safe forever
     e.respondWith(caches.open(SHELL).then(async (c) => (await c.match(e.request)) || fetch(e.request).then((r) => { if (r.ok) c.put(e.request, r.clone()); return r; })));
     return;

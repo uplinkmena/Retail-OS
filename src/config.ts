@@ -22,6 +22,8 @@ export const config = {
   /** 'desktop' = the Windows program on the shop's own PC: backups on by default, to its own disk and flash drive. */
   edition: (env.EDITION === 'desktop' ? 'desktop' : 'server') as 'desktop' | 'server',
   backupDir: env.BACKUP_DIR || '/data/backups',
+  /** The Windows program's installer for customers (/download), put there by a release; mounted read-only on the server. */
+  downloadsDir: env.DOWNLOADS_DIR || '/data/downloads',
   /**
    * The Windows program asks UPLINKO Control here, once a day, whether a newer version is meant for it. Empty = never asks (the
    * server edition is updated by a person running deploy/update.sh). Every file is checked against the keys the program carries,
