@@ -31,29 +31,30 @@ export const lookByKey = (k: string) => LOOKS.find((l) => l.key === k) || LOOKS[
  */
 export type DecorKey = 'boutique' | 'gym' | 'market' | 'roastery' | 'tech' | 'beauty' | 'barber' | 'diner' | 'sweets' | 'kids' | 'wedding'
   | 'laundry' | 'bakery' | 'oud' | 'garage' | 'library' | 'pets' | 'blueprint' | 'atelier' | 'press' | 'shop' | 'mall';
-export const DECORS: { key: DecorKey; ar: string; en: string; templates: string[] }[] = [
-  { key: 'boutique', ar: 'بوتيك', en: 'Boutique', templates: ['FASHION', 'RENTAL'] },
-  { key: 'gym', ar: 'جيم', en: 'Gym', templates: ['SPORTS_CLUB'] },
-  { key: 'market', ar: 'سوبر ماركت', en: 'Market', templates: ['SUPERMARKET', 'GROCERY'] },
-  { key: 'roastery', ar: 'محمصة', en: 'Roastery', templates: ['ROASTERY'] },
-  { key: 'tech', ar: 'موبايلات وتقنية', en: 'Tech', templates: ['ELECTRONICS', 'MOBILE_REPAIR', 'COMPUTER_SERVICE'] },
-  { key: 'beauty', ar: 'بيوتي وسبا', en: 'Beauty', templates: ['SALON'] },
-  { key: 'barber', ar: 'حلاق', en: 'Barber', templates: ['BARBER'] },
-  { key: 'diner', ar: 'مطعم وكافيه', en: 'Diner', templates: ['RESTAURANT'] },
-  { key: 'sweets', ar: 'حلواني', en: 'Sweets', templates: ['SWEETS'] },
-  { key: 'kids', ar: 'حضانة', en: 'Nursery', templates: ['NURSERY'] },
-  { key: 'wedding', ar: 'قاعة أفراح', en: 'Hall', templates: ['EVENTS_HALL'] },
-  { key: 'laundry', ar: 'مغسلة', en: 'Laundry', templates: ['LAUNDRY'] },
-  { key: 'bakery', ar: 'مخبز', en: 'Bakery', templates: ['BAKERY'] },
-  { key: 'oud', ar: 'عطور وعود', en: 'Perfumes', templates: ['PERFUMES'] },
-  { key: 'garage', ar: 'قطع غيار', en: 'Garage', templates: ['AUTO_PARTS'] },
-  { key: 'library', ar: 'مكتبة', en: 'Library', templates: ['BOOKSHOP'] },
-  { key: 'pets', ar: 'بيطري وبيت شوب', en: 'Pets', templates: ['VET_PETS'] },
-  { key: 'blueprint', ar: 'ورشة', en: 'Workshop', templates: ['WORKSHOP'] },
-  { key: 'atelier', ar: 'ترزي', en: 'Atelier', templates: ['TAILOR'] },
-  { key: 'press', ar: 'مطبعة', en: 'Print shop', templates: ['PRINT_SHOP'] },
-  { key: 'shop', ar: 'محل', en: 'Shop', templates: ['GENERAL_RETAIL', 'CUSTOM'] },
-  { key: 'mall', ar: 'مول وسلسلة', en: 'Mall', templates: ['ENTERPRISE_RETAIL'] },
+/** each decor's own store colour and side (light or dark): where a store of that trade starts (the page's decors.ts, the same values) */
+export const DECORS: { key: DecorKey; ar: string; en: string; templates: string[]; brand: string; mode: 'light' | 'dark' }[] = [
+  { key: 'boutique', ar: 'بوتيك', en: 'Boutique', templates: ['FASHION', 'RENTAL'], brand: '#B0174F', mode: 'light' },
+  { key: 'gym', ar: 'جيم', en: 'Gym', templates: ['SPORTS_CLUB'], brand: '#FF6A13', mode: 'dark' },
+  { key: 'market', ar: 'سوبر ماركت', en: 'Market', templates: ['SUPERMARKET', 'GROCERY'], brand: '#15803D', mode: 'light' },
+  { key: 'roastery', ar: 'محمصة', en: 'Roastery', templates: ['ROASTERY'], brand: '#8B4513', mode: 'light' },
+  { key: 'tech', ar: 'موبايلات وتقنية', en: 'Tech', templates: ['ELECTRONICS', 'MOBILE_REPAIR', 'COMPUTER_SERVICE'], brand: '#2563EB', mode: 'light' },
+  { key: 'beauty', ar: 'بيوتي وسبا', en: 'Beauty', templates: ['SALON'], brand: '#9D3D74', mode: 'light' },
+  { key: 'barber', ar: 'حلاق', en: 'Barber', templates: ['BARBER'], brand: '#B3261E', mode: 'light' },
+  { key: 'diner', ar: 'مطعم وكافيه', en: 'Diner', templates: ['RESTAURANT'], brand: '#C2410C', mode: 'light' },
+  { key: 'sweets', ar: 'حلواني', en: 'Sweets', templates: ['SWEETS'], brand: '#C2255C', mode: 'light' },
+  { key: 'kids', ar: 'حضانة', en: 'Nursery', templates: ['NURSERY'], brand: '#FFB020', mode: 'light' },
+  { key: 'wedding', ar: 'قاعة أفراح', en: 'Hall', templates: ['EVENTS_HALL'], brand: '#7A1E48', mode: 'light' },
+  { key: 'laundry', ar: 'مغسلة', en: 'Laundry', templates: ['LAUNDRY'], brand: '#0E7490', mode: 'light' },
+  { key: 'bakery', ar: 'مخبز', en: 'Bakery', templates: ['BAKERY'], brand: '#B45309', mode: 'light' },
+  { key: 'oud', ar: 'عطور وعود', en: 'Perfumes', templates: ['PERFUMES'], brand: '#D4A944', mode: 'dark' },
+  { key: 'garage', ar: 'قطع غيار', en: 'Garage', templates: ['AUTO_PARTS'], brand: '#FACC15', mode: 'dark' },
+  { key: 'library', ar: 'مكتبة', en: 'Library', templates: ['BOOKSHOP'], brand: '#1E3A8A', mode: 'light' },
+  { key: 'pets', ar: 'بيطري وبيت شوب', en: 'Pets', templates: ['VET_PETS'], brand: '#0F766E', mode: 'light' },
+  { key: 'blueprint', ar: 'ورشة', en: 'Workshop', templates: ['WORKSHOP'], brand: '#EA580C', mode: 'light' },
+  { key: 'atelier', ar: 'ترزي', en: 'Atelier', templates: ['TAILOR'], brand: '#7F1D1D', mode: 'light' },
+  { key: 'press', ar: 'مطبعة', en: 'Print shop', templates: ['PRINT_SHOP'], brand: '#D6006F', mode: 'light' },
+  { key: 'shop', ar: 'محل', en: 'Shop', templates: ['GENERAL_RETAIL', 'CUSTOM'], brand: '#4F46E5', mode: 'light' },
+  { key: 'mall', ar: 'مول وسلسلة', en: 'Mall', templates: ['ENTERPRISE_RETAIL'], brand: '#1F4E8C', mode: 'light' },
 ];
 export const DECOR_KEYS = DECORS.map((d) => d.key) as DecorKey[];
 /** The decor a store shows: the one it chose, else its business's own, else the plain shop. */
@@ -61,3 +62,5 @@ export function decorFor(template: string | null | undefined, chosen?: string | 
   if (chosen && (DECOR_KEYS as string[]).includes(chosen)) return chosen as DecorKey;
   return DECORS.find((d) => d.templates.includes(String(template || '')))?.key || 'shop';
 }
+/** A decor's own start: its colour and its side. */
+export const decorStart = (key: DecorKey) => { const d = DECORS.find((x) => x.key === key) || DECORS.find((x) => x.key === 'shop')!; return { brand: d.brand, mode: d.mode }; };

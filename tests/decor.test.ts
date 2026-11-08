@@ -12,7 +12,9 @@ import { DECORS as SERVER_DECORS, DECOR_KEYS, LOOK_KEYS, decorFor as serverDecor
 import { TEMPLATES, customerLook } from '../src/catalog/templates';
 import { DECOR_LIST, DECORS, decorFor } from '../web/src/ui/decor/decors';
 import { ICONS } from '../web/src/ui/decor/icons';
-import { contrast, decorCss, doodle, inkOn, tokens } from '../web/src/ui/decor/paint';
+import { artFloor, contrast, decorCss, doodle, inkOn, tokens } from '../web/src/ui/decor/paint';
+import fs from 'node:fs';
+import path from 'node:path';
 
 // the till's rules live beside the database code, which wants these before it loads
 process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgres://invalid';
@@ -93,3 +95,46 @@ test("a customer's page keeps the look the business starts with: «شكل نشا
   assert.equal(customerLook(null, 'FASHION'), null);
 });
 
+/** a decor's goods pictures (web/src/ui/decor/art/<decor>.ts, made by web/scripts/decor-art.py) */
+const artOf = (key: string) => (require(path.join(__dirname, '..', 'web', 'src', 'ui', 'decor', 'art', `${key}.ts`)).default) as import('../web/src/ui/decor/art-types').ArtSet;
+
+test('every decor has its goods pictures: the floor and the picture name only pictures it carries, each with its ids its own', () => {
+  for (const d of DECOR_LIST) {
+    assert.ok(fs.existsSync(path.join(__dirname, '..', 'web', 'src', 'ui', 'decor', 'art', `${d.key}.ts`)), `${d.key} has a file of goods`);
+    const a = artOf(d.key);
+    assert.ok(a.floor.length >= 6, `${d.key}: enough goods to spread`);
+    for (const k of [...a.floor, a.hero.main, a.hero.two, a.hero.three, ...a.hero.scatter]) assert.ok(a.items[k], `${d.key}: «${k}» is drawn`);
+    for (const [k, svg] of Object.entries(a.items)) {
+      for (const id of svg.match(/\sid="([^"]+)"/g) || []) assert.ok(id.includes(`"${k}-`), `${d.key}/${k}: ${id} is prefixed with its picture's name`);
+      assert.doesNotMatch(svg, /<script|on[a-z]+=|javascript:/i, `${d.key}/${k}: a picture and nothing else`);
+    }
+  }
+  const roastery = artOf('roastery');
+  for (const k of ['seeds-black', 'seeds-white', 'peanut-pair', 'almond', 'cashew', 'pistachio', 'hazelnut', 'coffee-beans']) assert.ok(roastery.floor.includes(k), `the roastery's floor has ${k}`);
+  assert.equal(roastery.hero.main, 'paper-cone', 'the roastery\'s picture is a paper cone of seeds');
+});
+
+test('the floor of goods is one tile that repeats: every good once in its defs, placed and turned, softened, for both sides', () => {
+  const d = DECORS.roastery; const a = artOf('roastery');
+  for (const dark of [false, true]) {
+    const css = artFloor(d, a, dark);
+    assert.match(css, /^url\("data:image\/svg\+xml;charset=utf-8,.+"\) 0 0\/480px 480px repeat$/);
+    const svg = decodeURIComponent(css.slice(css.indexOf(',') + 1, css.lastIndexOf('")')));
+    for (const k of new Set(a.floor)) assert.ok((svg.match(new RegExp(`<symbol id="g-${k}"`, 'g')) || []).length <= 1, `${k} defined once at most`);
+    assert.equal((svg.match(/<use /g) || []).length, 14, 'fourteen goods on the tile, two spots left empty');
+    for (const id of svg.match(/href="#g-[^"]+"/g) || []) assert.ok(svg.includes(`<symbol id="${id.slice(7, -1)}"`), `${id} is defined`);
+    assert.match(svg, new RegExp(`opacity="${dark ? '0.16' : '0.26'}"`), 'see-through, so the work stays easy to read');
+  }
+  assert.equal(artFloor(d, a, false), artFloor(d, a, false), 'every PC draws the same floor');
+  // the stylesheet uses the goods once they are here, and nothing (not the line drawings) while they are on their way
+  assert.match(decorCss('roastery', a), /--decor-doodle:url\("data:image\/svg\+xml;charset=utf-8,[^"]*"\) 0 0\/480px 480px repeat/);
+  assert.match(decorCss('roastery', null, true), /--decor-doodle:linear-gradient\(transparent,transparent\)/);
+});
+
+test('the server and the page start each trade in the same colour and on the same side', () => {
+  for (const d of DECOR_LIST) {
+    const s = SERVER_DECORS.find((x) => x.key === d.key)!;
+    assert.equal(s.brand.toUpperCase(), d.brand.toUpperCase(), `${d.key}: colour`);
+    assert.equal(s.mode, d.mode, `${d.key}: side`);
+  }
+});

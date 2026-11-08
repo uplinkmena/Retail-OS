@@ -24,6 +24,9 @@
 .page-head.hero::before{content:"";position:absolute;inset:0 0 auto;height:5px;background:var(--decor-band)}
 .page-head.hero::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(420px 240px at 18% 58%,var(--hero-1),transparent 72%),var(--decor-doodle)}
 [dir="ltr"] .page-head.hero::after{background:radial-gradient(420px 240px at 82% 58%,var(--hero-1),transparent 72%),var(--decor-doodle)}
+/* the goods fade out behind the greeting, so the words are never read over a picture */
+.page-head.hero::after{-webkit-mask-image:linear-gradient(to left,transparent 0 34%,#000 68%);mask-image:linear-gradient(to left,transparent 0 34%,#000 68%)}
+[dir="ltr"] .page-head.hero::after{-webkit-mask-image:linear-gradient(to right,transparent 0 34%,#000 68%);mask-image:linear-gradient(to right,transparent 0 34%,#000 68%)}
 .page-head.hero .page-head-text{grid-column:1;max-width:none;gap:6px}
 .page-head.hero .page-head-actions{grid-column:1;grid-row:2;margin-top:8px}
 .page-head.hero .hero-art{grid-column:2;grid-row:1 / span 2;width:100%;height:auto;max-height:200px}
@@ -48,6 +51,10 @@
 .decor-art .da-two{stroke:var(--hero-brand);color:var(--hero-brand)}
 .decor-art .da-three{stroke:var(--decor-accent);color:var(--decor-accent)}
 .decor-art .da-spark{fill:var(--decor-accent);opacity:.8}
+/* the goods pictures (web/src/ui/decor/art): a soft shadow where the heap meets the counter */
+.decor-art .da-floor{fill:var(--hero-ink);opacity:.16}
+@media (prefers-reduced-motion:no-preference){.decor-art .da-goods{animation:da-in .5s cubic-bezier(.2,.8,.2,1) both}}
+@keyframes da-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 
 /* the till: its header in the sidebar's colours with the band under it */
 :root[data-look="nashat"] .pos-head{position:relative;background:var(--side-bg);color:var(--side-ink);border-bottom:0}

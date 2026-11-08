@@ -4,7 +4,7 @@ import { hashPassword, tempPassword } from '../../platform/crypto';
 import { errors } from '../../platform/errors';
 import { Actor, auditIn, platformAuditIn } from '../../platform/audit';
 import { templateByCode, BusinessTemplate } from '../../catalog/templates';
-import { lookByKey, LookKey } from '../../catalog/themes';
+import { decorFor, decorStart, lookByKey, LookKey } from '../../catalog/themes';
 import { LAYOUT_BY_LOOK } from '../pos/service';
 import { ROLE_PRESETS } from '../../catalog/permissions';
 import { withDependencies, MODULE_KEYS } from '../../catalog/modules';
@@ -21,9 +21,11 @@ export type NewStore = {
 };
 
 export function defaultBranding(tpl: BusinessTemplate, look?: LookKey, brand?: string | null) {
-  // every new store opens in the professional look; the template's own look still decides the till's layout
-  const l = lookByKey(look || 'pro');
-  return { look: l.key, mode: l.mode, brand: brand || l.brand, logo_media_id: null, receipt_header: null, receipt_footer: 'شكرًا لزيارتكم' };
+  // every new store opens in its own trade's look («شكل نشاطك»: a roastery among its nuts and seeds, a bakery among its bread), in
+  // that trade's colour and side; another look only when one is asked for. The template's own look still decides the till's layout.
+  const l = lookByKey(look || 'nashat');
+  const start = l.key === 'nashat' ? decorStart(decorFor(tpl.code)) : { brand: l.brand, mode: l.mode };
+  return { look: l.key, mode: start.mode, brand: brand || start.brand, logo_media_id: null, receipt_header: null, receipt_footer: 'شكرًا لزيارتكم' };
 }
 export function defaultSettings(tpl: BusinessTemplate) {
   return { business: tpl.settings, units: tpl.units, starter_categories: tpl.categories, tax: { enabled: false, rate: 14, inclusive: tpl.settings.tax_inclusive },

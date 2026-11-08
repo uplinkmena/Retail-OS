@@ -53,7 +53,7 @@ test('a licence activates it; the shop and its owner are made with the password 
   const u = (await db!.asPlatform((c: any) => c.query(`SELECT must_change_password, is_owner FROM users WHERE username='01012345678'`))).rows[0];
   assert.equal(u.is_owner, true); assert.equal(u.must_change_password, false);
   const t = (await db!.asPlatform((c: any) => c.query(`SELECT branding->>'look' AS l, settings->'pos'->>'layout' AS p FROM tenants`))).rows[0];
-  assert.equal(t.l, 'pro', 'a new shop opens in the professional look'); assert.equal(t.p, 'scan', 'and keeps its template\'s till');
+  assert.equal(t.l, 'nashat', 'a new shop opens in its own trade\'s look («شكل نشاطك»)'); assert.equal(t.p, 'scan', 'and keeps its template\'s till');
   assert.equal((await app.inject({ url: '/setup' })).json().needed, false);
   assert.equal((await app.inject({ method: 'POST', url: '/setup/store', payload: { ...shop, phone: '01099999999' } })).statusCode, 409, 'a second shop is not made through the setup door');
 });

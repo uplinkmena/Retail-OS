@@ -1,6 +1,7 @@
 import { reactive } from 'vue';
 import { DECORS, isDecor, type DecorKey, type FontKey } from './ui/decor/decors';
 import { decorFonts, injectDecor } from './ui/decor/paint';
+import { artNow, hasArt, loadArt } from './ui/decor/art';
 
 /** Runtime theming: the store's look, light/dark, and brand colour. See docs/DESIGN.md. */
 export type Look = 'nashat' | 'pro' | 'wardiya' | 'raff' | 'souq' | 'ballour' | 'ghroub' | 'neon' | 'bento' | 'anbar';
@@ -80,7 +81,13 @@ function paint() {
   root.dataset.look = theme.look;
   root.dataset.theme = theme.resolved;
   // «شكل نشاطك»: the decor's stylesheet and its finish; any other look leaves no trace of it
-  if (theme.look === 'nashat') { injectDecor(theme.decor); root.dataset.decor = theme.decor; root.dataset.finish = DECORS[theme.decor].finish; }
+  if (theme.look === 'nashat') {
+    // the goods on the floor come with the decor's own pictures (a file of their own, loaded once): plain floor until they are here
+    const k = theme.decor;
+    injectDecor(k, artNow(k), hasArt(k));
+    if (!artNow(k) && hasArt(k)) loadArt(k).then((art) => { if (theme.look === 'nashat' && theme.decor === k) injectDecor(k, art, false); });
+    root.dataset.decor = k; root.dataset.finish = DECORS[k].finish;
+  }
   else { delete root.dataset.decor; delete root.dataset.finish; }
   root.dataset.side = theme.side;
   root.style.setProperty('--brand', theme.brand);

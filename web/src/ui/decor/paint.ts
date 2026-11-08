@@ -1,4 +1,5 @@
 import { DECORS, type Decor, type DecorKey, type FontKey, type Palette } from './decors';
+import type { ArtSet } from './art-types';
 import { ICONS } from './icons';
 
 /**
@@ -119,6 +120,37 @@ export function doodle(d: Decor, color: string, strength: number, extra?: string
   return svgUrl(svg);
 }
 
+export const ART_TILE = 480;
+/**
+ * The floor of goods: the decor's own goods (web/src/ui/decor/art) spread over a 4x4 grid, two cells left empty to breathe, each
+ * good picked at random (never the same one twice side by side) and jittered inside its cell, so nothing crosses an edge, the repeat
+ * never shows a seam and no row repeats the one above it; turned this way and that like goods poured on a counter. Softened (less
+ * colour, see-through) so the work in front stays easy to read; a little stronger in light, where the floor is pale.
+ */
+export function artFloor(d: Decor, art: ArtSet, dark: boolean): string {
+  const r = rand(seedOf(`${d.key}:goods`));
+  const used = art.floor.filter((k) => art.items[k]);
+  if (!used.length) return 'linear-gradient(transparent,transparent)';
+  const n = 4, cell = ART_TILE / n;
+  let uses = ''; let last = ''; const above: string[] = [];
+  for (let row = 0; row < n; row++) {
+    for (let col = 0; col < n; col++) {
+      if ((row * n + col) % 7 === 5) { above[col] = ''; continue; }
+      let name = used[Math.floor(r() * used.length)];
+      for (let tries = 0; tries < 4 && (name === last || name === above[col]); tries++) name = used[Math.floor(r() * used.length)];
+      last = name; above[col] = name;
+      const size = 46 + r() * 26;
+      const x = col * cell + (cell - size) / 2 + (r() - 0.5) * (cell - size - 6);
+      const y = row * cell + (cell - size) / 2 + (r() - 0.5) * (cell - size - 6);
+      const turn = (r() - 0.5) * 80;
+      uses += `<use href="#g-${name}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${size.toFixed(1)}" height="${size.toFixed(1)}" transform="rotate(${turn.toFixed(0)} ${(x + size / 2).toFixed(1)} ${(y + size / 2).toFixed(1)})"/>`;
+    }
+  }
+  const defs = [...new Set(used)].map((k) => `<symbol id="g-${k}" viewBox="0 0 32 32">${art.items[k]}</symbol>`).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${ART_TILE}" height="${ART_TILE}" viewBox="0 0 ${ART_TILE} ${ART_TILE}"><defs><filter id="soft" x="-5%" y="-5%" width="110%" height="110%"><feColorMatrix type="saturate" values="${dark ? 0.55 : 0.72}"/></filter>${defs}</defs><g opacity="${dark ? 0.16 : 0.26}" filter="url(#soft)">${uses}</g></svg>`;
+  return `${svgUrl(svg)} 0 0/${ART_TILE}px ${ART_TILE}px repeat`;
+}
+
 /** what lies under the drawings: a grid, a blueprint's two grids, ruled paper or diagonal stripes */
 function layer(d: Decor, p: Palette, dark: boolean): string | null {
   const c = alpha(p.motif, dark ? 0.07 : 0.05), c2 = alpha(p.motif, dark ? 0.12 : 0.09);
@@ -168,8 +200,11 @@ function live(d: Decor, mode: 'light' | 'dark'): Record<string, string> {
   };
 }
 
-/** The CSS of one decor: shared shape and fonts, then light and dark. */
-export function decorCss(key: DecorKey): string {
+/**
+ * The CSS of one decor: shared shape and fonts, then light and dark. With its goods pictures (`art`), the floor is the goods; while
+ * they are on their way (`artPending`) the floor is plain, so the line drawings never flash before them.
+ */
+export function decorCss(key: DecorKey, art?: ArtSet | null, artPending = false): string {
   const d = DECORS[key]; const sel = `:root[data-look="nashat"][data-decor="${key}"]`;
   let css = block(sel, {
     '--font': stack(d.font), '--display': stack(d.display), '--title': stack(d.title || d.display), '--mono': stack(d.mono || 'plexmono', 'ui-monospace,Menlo,monospace'),
@@ -184,7 +219,7 @@ export function decorCss(key: DecorKey): string {
       '--shadow-1': dark ? '0 1px 2px rgba(0,0,0,.35),0 8px 24px rgba(0,0,0,.22)' : `0 1px 2px ${alpha(p.ink, 0.05)},0 8px 24px ${alpha(p.ink, 0.05)}`,
       '--shadow-pop': dark ? '0 24px 60px rgba(0,0,0,.55),0 2px 8px rgba(0,0,0,.35)' : `0 24px 56px ${alpha(p.ink, 0.16)},0 2px 8px ${alpha(p.ink, 0.07)}`,
       '--scrim': dark ? 'rgba(0,0,0,.6)' : alpha(p.ink, 0.42), 'color-scheme': mode,
-      '--decor-doodle': `${doodle(d, p.motif, p.alpha, p.wash[0])} 0 0/${TILE}px ${TILE}px repeat`,
+      '--decor-doodle': art ? artFloor(d, art, dark) : artPending ? 'linear-gradient(transparent,transparent)' : `${doodle(d, p.motif, p.alpha, p.wash[0])} 0 0/${TILE}px ${TILE}px repeat`,
       '--decor-side-doodle': `${doodle(d, p.sideInk, dark ? 0.06 : (contrast(p.side, '#FFFFFF') > 3 ? 0.07 : 0.08))} 0 0/${TILE}px ${TILE}px repeat`,
       '--decor-layer': under || 'linear-gradient(transparent,transparent)',
       '--decor-wash': wash,
@@ -195,13 +230,14 @@ export function decorCss(key: DecorKey): string {
 }
 
 let current = '';
-/** Puts the decor's stylesheet on the page (once per decor; switching decor rewrites it). */
-export function injectDecor(key: DecorKey) {
-  if (typeof document === 'undefined' || current === key) return;
+/** Puts the decor's stylesheet on the page (once per decor and state of its pictures; switching decor rewrites it). */
+export function injectDecor(key: DecorKey, art?: ArtSet | null, artPending = false) {
+  const state = `${key}:${art ? 'goods' : artPending ? 'waiting' : 'lines'}`;
+  if (typeof document === 'undefined' || current === state) return;
   let el = document.getElementById('ros-decor') as HTMLStyleElement | null;
   if (!el) { el = document.createElement('style'); el.id = 'ros-decor'; document.head.appendChild(el); }
-  el.textContent = decorCss(key);
-  current = key;
+  el.textContent = decorCss(key, art, artPending);
+  current = state;
 }
 
 /** A decor's own colours for a small preview card, whatever look the page is in (Settings and «حسابي»). */
