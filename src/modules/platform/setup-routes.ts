@@ -74,7 +74,7 @@ export async function setupRoutes(app: FastifyInstance) {
       const r = await activateOnline(b.key);
       await platformAudit({ actor, action: 'license.activated', after: { license_id: r.state.license_id, status: r.state.status, how: 'online', license_code: r.license_code } });
       if (!activated(r.state)) throw errors.state('The licence is not in force', r.state.reason_ar || 'الترخيص ده مش شغال دلوقتي. كلّم UPLINKO.');
-      return { activated: true, status: r.state.status, customer: r.customer };
+      return { activated: true, status: r.state.status, customer: r.customer, moved: r.moved };
     }
     const state = await lic.activate(b.key, { actor: null, label: 'desktop' });
     await platformAudit({ actor, action: 'license.activated', after: { license_id: state.license_id, status: state.status } });

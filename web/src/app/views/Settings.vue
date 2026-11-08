@@ -313,6 +313,9 @@
     <!-- the printers of this PC, fixed once: nothing asks which printer again -->
     <PrintSetup v-else-if="tab === 'printing'" class="settle" />
 
+    <!-- the licence of this PC: until when, «اتأكد دلوقتي», moving it to a new PC (the Windows program's owner) -->
+    <LicensePanel v-else-if="tab === 'license'" class="settle" />
+
     <!-- where the backup goes on this PC, a flash drive beside it, and when (the Windows program's owner) -->
     <BackupPanel v-else-if="tab === 'backup'" class="settle" />
 
@@ -341,6 +344,7 @@ const WhatsAppSection = defineAsyncComponent(() => import('./WhatsApp.vue'));
 const UpdatesPanel = defineAsyncComponent(() => import('../components/UpdatesPanel.vue'));
 const ResetDataPanel = defineAsyncComponent(() => import('../components/ResetDataPanel.vue'));
 const BackupPanel = defineAsyncComponent(() => import('../components/BackupPanel.vue'));
+const LicensePanel = defineAsyncComponent(() => import('../components/LicensePanel.vue'));
 const PrintSetup = defineAsyncComponent(() => import('../components/PrintSetup.vue'));
 import ChipsInput from '../components/ChipsInput.vue';
 import { applyTheme, decorDefaults, LOOK_DEFAULTS, LOOK_NAMES, theme } from '../../theme';
@@ -349,7 +353,7 @@ import { DECOR_LIST, DECORS, decorFor, type DecorKey } from '../../ui/decor/deco
 import { t, L, locale } from '../../i18n';
 
 const route = useRoute(); const router = useRouter();
-const tabs = computed(() => [{ key: 'branding', label: t('الشكل والهوية') }, { key: 'profile', label: t('بيانات {place}') }, { key: 'localization', label: t('العملة واللغة') }, { key: 'tax', label: t('الضريبة') }, { key: 'catalog', label: t('الكتالوج والباركود') }, ...(hasModule('inventory') ? [{ key: 'inventory', label: t('المخزون') }] : []), ...(hasModule('pos') ? [{ key: 'pos', label: t('الكاشير') }] : []), { key: 'printing', label: t('الطابعة') }, ...(hasModule('appointments') ? [{ key: 'services', label: t('الخدمات والمواعيد') }] : []), ...(hasModule('whatsapp') && can('whatsapp.manage') ? [{ key: 'whatsapp', label: t('واتساب') }] : []), { key: 'security', label: t('الأمان') }, ...(me.value?.edition === 'desktop' && me.value?.user?.is_owner ? [{ key: 'backup', label: t('النسخ الاحتياطي') }, { key: 'updates', label: t('التحديثات') }, { key: 'reset', label: t('تصفير البيانات') }] : [])]);
+const tabs = computed(() => [{ key: 'branding', label: t('الشكل والهوية') }, { key: 'profile', label: t('بيانات {place}') }, { key: 'localization', label: t('العملة واللغة') }, { key: 'tax', label: t('الضريبة') }, { key: 'catalog', label: t('الكتالوج والباركود') }, ...(hasModule('inventory') ? [{ key: 'inventory', label: t('المخزون') }] : []), ...(hasModule('pos') ? [{ key: 'pos', label: t('الكاشير') }] : []), { key: 'printing', label: t('الطابعة') }, ...(hasModule('appointments') ? [{ key: 'services', label: t('الخدمات والمواعيد') }] : []), ...(hasModule('whatsapp') && can('whatsapp.manage') ? [{ key: 'whatsapp', label: t('واتساب') }] : []), { key: 'security', label: t('الأمان') }, ...(me.value?.edition === 'desktop' && me.value?.user?.is_owner ? [{ key: 'license', label: t('الترخيص') }, { key: 'backup', label: t('النسخ الاحتياطي') }, { key: 'updates', label: t('التحديثات') }, { key: 'reset', label: t('تصفير البيانات') }] : [])]);
 /** «قفل الإدارة»: the effective state comes from /me (on by default in the Windows program); turning it off is itself a locked change. */
 const lockOn = computed(() => !!me.value?.admin_lock?.on);
 const lockBusy = ref(false);

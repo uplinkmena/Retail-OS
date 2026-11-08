@@ -61,7 +61,7 @@
   </div>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onMounted, reactive, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import { UiAlert, UiButton, UiCopy, UiField, UiIcon, UiInput, UiSkeleton, UiTextarea, toast } from '../../ui';
 import { api, errText } from '../../api';
@@ -75,11 +75,18 @@ const router = useRouter();
 const s = ref<any>(null); const busy = ref(false);
 const step = computed(() => (s.value?.activated ? 2 : 1));
 const how = ref<'online' | 'offline'>('online'); const serial = ref(''); const challenge = ref(''); const grant = ref('');
+// the serial as it is printed, XXXXX-XXXXX-XXXXX-XXXXX, however it was typed or pasted (spaces, small letters, no dashes)
+watch(serial, (v) => { const raw = String(v || '').toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 20); const f = (raw.match(/.{1,5}/g) || []).join('-'); if (f !== v) serial.value = f; });
 async function load() { s.value = await api.get('/api/v1/setup'); if (!s.value.needed) { firstRun.needed = false; router.replace('/login'); return; } if (s.value && !s.value.online) how.value = 'offline'; if (how.value === 'offline' && !challenge.value && !s.value.activated) startOffline(); }
 const actError = ref('');
 async function activate() {
   busy.value = true; actError.value = '';
-  try { await api.post('/api/v1/setup/activate', { key: serial.value.trim() }); toast.success(t('اتفعّل')); await load(); }
+  try {
+    const r = await api.post('/api/v1/setup/activate', { key: serial.value.trim() });
+    // moved here from another PC: said once, so the owner knows the old one stops
+    toast.success(r?.moved ? t('اتفعّل. الترخيص اتنقل من الجهاز «{0}»، وهو هيبقى للقراية بس.', [r.moved.label || r.moved.device || '']) : t('اتفعّل'));
+    await load();
+  }
   catch (e) { actError.value = errText(e); } finally { busy.value = false; }
 }
 async function startOffline() {

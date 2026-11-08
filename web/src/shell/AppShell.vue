@@ -44,6 +44,13 @@
         <button class="side-icon-btn" type="button" :aria-label="$t('تبديل الوضع الفاتح والداكن')" :title="modeTitle" @click="cycleMode"><UiIcon :name="theme.resolved === 'dark' ? 'moon' : 'sun'" :size="18" /></button>
       </header>
       <main class="content" id="main">
+        <!-- the Windows program's licence: ending within a week, ended, or stopped on this PC (src/modules/platform/license-routes.ts) -->
+        <div v-if="licSay" class="lic-bar" :class="me?.license?.tone" role="status">
+          <UiIcon :name="me?.license?.tone === 'danger' ? 'alert' : 'clock'" :size="16" />
+          <span class="grow">{{ licSay }}</span>
+          <router-link v-if="me?.user?.is_owner" to="/settings/license" class="lic-bar-link">{{ $t('الترخيص') }}</router-link>
+          <button v-if="me?.license?.tone === 'warning'" type="button" class="lic-bar-x" :aria-label="$t('اقفل')" @click="hideLic"><UiIcon name="x" :size="14" /></button>
+        </div>
         <nav v-if="crumb" class="crumbs" :aria-label="$t('مسار الصفحة')"><span>{{ crumb.group }}</span><UiIcon name="chevron" :size="12" class="crumb-sep" /><router-link :to="crumb.to">{{ crumb.label }}</router-link></nav>
         <slot />
       </main>
@@ -57,6 +64,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { UiIcon, UiCommand } from '../ui';
 import NotificationBell from './NotificationBell.vue';
+import { licenseBarHidden, hideLicenseBar } from './license-bar';
 import BrandMark from './BrandMark.vue';
 import { brand } from '../brand';
 import { api } from '../api';
@@ -65,7 +73,13 @@ import { watchKeptSales } from '../app/pos/offline';
 import { theme, applyTheme } from '../theme';
 import { t, locale, switchLocale } from '../i18n';
 
-const route = useRoute(); const router = useRouter();
+const route = useRoute();
+/** the licence sentence at the top: a warning (ending soon) may be closed for the day; an ended or stopped licence stays */
+const licHidden = ref(licenseBarHidden());
+// (the «الترخيص» page says it itself, once)
+const licSay = computed(() => { const l = me.value?.license; if (!l?.say || route.path === '/settings/license') return ''; return l.tone === 'warning' && licHidden.value ? '' : l.say; });
+function hideLic() { hideLicenseBar(); licHidden.value = true; }
+ const router = useRouter();
 const navOpen = ref(false); const cmdOpen = ref(false);
 const logo = computed(() => me.value?.tenant.branding?.logo_url);
 const monogram = computed(() => (me.value?.tenant.name || 'U').trim().charAt(0));
@@ -406,6 +420,10 @@ onUnmounted(() => document.removeEventListener('keydown', onKey));
 }
 @media (max-width:600px){.top-cta span{display:none}.top-cta{padding:0;width:44px}}
 .trial-chip{text-decoration:none;color:var(--ink-2)}
+.lic-bar{display:flex;align-items:center;gap:10px;margin:0 0 16px;padding:10px 14px;border-radius:var(--r-2);font-size:var(--fs-sm);font-weight:600;background:var(--warn-soft);color:var(--warn);border:1px solid color-mix(in srgb,var(--warn) 30%,transparent)}
+.lic-bar.danger{background:var(--bad-soft);color:var(--bad);border-color:color-mix(in srgb,var(--bad) 30%,transparent)}
+.lic-bar-link{color:inherit;text-decoration:underline;text-underline-offset:3px;min-height:44px;display:inline-flex;align-items:center}
+.lic-bar-x{display:inline-grid;place-items:center;width:44px;height:44px;margin:-10px -10px -10px 0;border:0;background:none;color:inherit;cursor:pointer}
 .upd-chip{text-decoration:none;background:var(--ok-soft);color:var(--ok);font-weight:600}
 .trial-chip.soon{background:var(--warn-soft);color:var(--warn);font-weight:600}
 </style>

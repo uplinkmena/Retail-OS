@@ -305,7 +305,9 @@ const cache = new Map<string, { at: number; state: LicenseState }>();
 const keyOf = (tenantId: string | null | undefined) => tenantId || '-';
 
 export function forgetLicense(tenantId?: string | null): void {
-  if (tenantId === undefined) cache.clear(); else cache.delete(keyOf(tenantId));
+  // the installation's own licence (null) is the one every shop without a licence of its own runs under, so a change to it is
+  // a change to all of them: a stop from UPLINKO must close the till at once, not a minute later
+  if (tenantId === undefined || tenantId === null) cache.clear(); else cache.delete(keyOf(tenantId));
 }
 
 async function rowFor(tenantId: string | null): Promise<Row | null> {

@@ -1,4 +1,5 @@
 import { FastifyInstance } from 'fastify';
+import { licenseBanner } from '../platform/license-routes';
 import { decorFor, LOOK_KEYS, LookKey } from '../../catalog/themes';
 import { trialLock, subscribeLink } from '../trials/core';
 import { renewLease } from '../../platform/license';
@@ -74,6 +75,8 @@ export async function meRoutes(app: FastifyInstance) {
       admin_lock: adminLockState(app, req),
       // the Windows program tells its owner when a new version is waiting (the chip at the top, «التحديثات» in settings)
       update: config.edition === 'desktop' && s.isOwner ? await updateBadge().catch(() => null) : null,
+      // the Windows program: the licence banner at the top (ending soon, ended, moved to another PC)
+      license: config.edition === 'desktop' ? await licenseBanner().catch(() => null) : null,
       user: { id: s.id, username: s.username, name: s.name, is_owner: s.isOwner, all_branches: s.allBranches, branch_ids: s.branchIds, roles: s.roles, must_change_password: s.mustChangePassword, preferences: s.preferences },
       permissions: Array.from(s.permissions).sort(),
       tenant: { id: t.id, code: t.code, slug: t.slug, name: t.name, template: t.template, template_name: tpl?.ar ?? t.template, words: wordsFor(t.template), currency: t.currency, timezone: t.timezone, locale: t.locale, branding: { ...t.branding, logo_url: mediaUrl(t.branding?.logo_media_id, 'md') } },

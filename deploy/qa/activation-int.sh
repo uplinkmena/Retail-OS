@@ -3,11 +3,13 @@
 #   a candidate UPLINKO Control (fresh database) on network act-net; the Windows program (EDITION=desktop) on act-net AND on its own
 #   database network. The operator makes a customer and a licence on Control; the program activates with the serial over act-net;
 #   then the program is cut off from act-net (the line is gone), restarted like a PC switched off and on, and used: it must not care.
-# Needs, on web01: this tree at /root/ros-candidate and the UPLINKO Control tree with its /desktop/activate door at /root/ucc-work.
+# Then, back on the line: the daily check-in, a renewal reaching the PC, the licence moving to a new PC by itself (twice a year), the
+# old PC stopping, UPLINKO bringing it back, a third move refused until UPLINKO allows one more, and a PC letting go of its place.
+# Needs, on web01: this tree at /root/ros-candidate and the UPLINKO Control tree with its /desktop doors at $UCC (default /root/ucc-cand).
 set -uo pipefail
 NET=act-net DBNET=act-dbnet W=/root/act-int
 FAILED=0
-cleanup() { docker rm -f act-ucc act-ucc-db act-ucc-redis act-ros act-ros-db act-ros2 act-ros2-db >/dev/null 2>&1; docker network rm $NET $DBNET >/dev/null 2>&1; rm -rf $W; }
+cleanup() { docker rm -f act-ucc act-ucc-db act-ucc-redis act-ros act-ros-db act-ros2 act-ros2-db act-shots >/dev/null 2>&1; docker network rm $NET $DBNET >/dev/null 2>&1; rm -rf $W; }
 trap 'cleanup; echo "failed=$FAILED"; echo ACT_DONE' EXIT
 cleanup; mkdir -p $W; chmod 700 $W
 ok() { if [ "$1" = 1 ]; then echo "ok   $2"; else echo "FAIL $2"; FAILED=1; fi; }
@@ -17,7 +19,7 @@ except Exception: d={}
 print($1)"; }
 
 echo "== images"
-docker build -q -t uplink-control-center:candidate-updates /root/ucc-work >/dev/null || { echo "control build failed"; exit 1; }
+docker build -q -t uplink-control-center:candidate-updates ${UCC:-/root/ucc-cand} >/dev/null || { echo "control build failed"; exit 1; }
 docker build -q --network host -t uplink-retail-os:candidate /root/ros-candidate >/dev/null || { echo "retail build failed"; exit 1; }
 docker network create --internal $NET >/dev/null; docker network create --internal $DBNET >/dev/null
 APW="$(head -c 24 /dev/urandom | base64 | tr -dc A-Za-z0-9 | head -c 20)Aa9"
@@ -37,7 +39,7 @@ echo "== the operator: a customer and a licence for Retail OS, one machine"
 SYS=$(cc -d '{"slug":"retail-os","name":"UPLINKO Retail OS"}' http://localhost:3000/api/v1/systems | jget "d.get('id','')")
 TEN=$(cc -d '{"name":"محمصة الخديو","contact_phone":"01011112222"}' http://localhost:3000/api/v1/tenants | jget "d.get('id','')")
 LIC=$(cc -d "{\"tenant_id\":\"$TEN\",\"system_id\":\"$SYS\",\"type\":\"annual\",\"max_activations\":1}" http://localhost:3000/api/v1/licenses)
-KEY=$(echo "$LIC" | jget "d.get('license_key','')"); LCODE=$(echo "$LIC" | jget "d.get('code','')")
+KEY=$(echo "$LIC" | jget "d.get('license_key','')"); LCODE=$(echo "$LIC" | jget "d.get('code','')"); LID=$(echo "$LIC" | jget "d.get('id','')")
 ok "$([ -n "$KEY" ] && echo 1 || echo 0)" "a licence $LCODE with its serial (shown once)"
 OTHERSYS=$(cc -d '{"slug":"sadaqa","name":"منصة صدقة"}' http://localhost:3000/api/v1/systems | jget "d.get('id','')")
 OKEY=$(cc -d "{\"tenant_id\":\"$TEN\",\"system_id\":\"$OTHERSYS\",\"type\":\"annual\"}" http://localhost:3000/api/v1/licenses | jget "d.get('license_key','')")
@@ -75,12 +77,6 @@ ok "$(echo "$R" | jget "1 if d.get('activated') and d.get('customer')=='محمص
 N=$(docker exec act-ucc-db psql -U postgres -d cand -Atc "SELECT count(*) FROM installations i JOIN licenses l ON l.id=i.license_id WHERE l.code='$LCODE' AND i.status='active'")
 ok "$([ "$N" = 1 ] && echo 1 || echo 0)" "Control holds this PC under the licence (installations: $N)"
 
-echo "== a second PC with the same one-machine serial"
-start_ros act-ros2 act-ros2-db
-R=$(ros act-ros2 -d "{\"key\":\"$KEY\"}" http://127.0.0.1:3000/api/v1/setup/activate)
-ok "$(echo "$R" | jget "1 if 'خانات التفعيل' in (d.get('message_ar') or '') else 0")" "refused, with the count: $(echo "$R" | jget "d.get('message_ar')")"
-docker rm -f act-ros2 act-ros2-db >/dev/null 2>&1
-
 echo "== the line is gone: no Control, and the PC is switched off and on"
 docker network disconnect $NET act-ros
 R=$(docker exec act-ros sh -c 'curl -s -m 4 -o /dev/null -w "%{http_code}" http://act-ucc:3000/health || echo none')
@@ -98,4 +94,81 @@ ME=$(docker exec act-ros sh -c 'curl -sS -b /tmp/j http://127.0.0.1:3000/api/v1/
 ok "$(echo "$ME" | jget "1 if d.get('edition')=='desktop' and (d.get('tenant') or {}).get('name') else 0")" "and works: $(echo "$ME" | jget "(d.get('tenant') or {}).get('name')")"
 R=$(ros act-ros -d "{\"code\":\"$KEY\"}" http://127.0.0.1:3000/api/v1/auth/reset/verify)
 ok "$(echo "$R" | jget "1 if d.get('ok') and d.get('users') else 0")" "«نسيت كلمة السر؟» accepts the serial with no line"
+
+
+# pictures for the owner's review (SHOTS=<host dir>): the puppeteer container joins both networks
+shots() { [ -n "${SHOTS:-}" ] || return 0; mkdir -p "$SHOTS"; chmod 777 "$SHOTS"
+  # (also on the default bridge, so Control's console gets its Google font for the picture; nothing else of the test leaves)
+  docker create --name act-shots --network $NET -e NAME="$1" -e LID="$LID" -e APW="$APW" -e NODE_PATH=/usr/src/app/node_modules \
+    -v /root/ros-candidate/deploy/qa:/qa:ro -v "$SHOTS":/out --entrypoint node zenika/alpine-chrome:with-puppeteer /qa/license-shots.js >/dev/null
+  docker network connect bridge act-shots; docker start -a act-shots 2>&1 | tail -2; docker rm -f act-shots >/dev/null 2>&1; }
+echo "== back on the line: the PC checks in with UPLINKO"
+docker network connect $NET act-ros
+# the owner's session on a PC (the setup door answered on the PC itself; these are the shop's own routes)
+own() { docker exec "$1" curl -sS -b /tmp/j -H 'content-type: application/json' -H 'Origin: http://127.0.0.1:3000' "${@:2}"; }
+ins_status() { docker exec act-ucc-db psql -U postgres -d cand -Atc "SELECT string_agg(i.code||'='||i.status, ' ' ORDER BY i.activated_at) FROM installations i JOIN licenses l ON l.id=i.license_id WHERE l.code='$LCODE'"; }
+R=$(own act-ros -d '{}' http://127.0.0.1:3000/api/v1/license/check)
+ok "$(echo "$R" | jget "1 if (d.get('check') or {}).get('state')=='ok' and not (d.get('check') or {}).get('changed') else 0")" "check-in: nothing new ($(echo "$R" | jget "(d.get('check') or {}).get('state') or d.get('message_ar')"))"
+V=$(own act-ros http://127.0.0.1:3000/api/v1/license)
+ok "$(echo "$V" | jget "1 if (d.get('state') or {}).get('customer')=='محمصة الخديو' and (d.get('pc') or {}).get('installation') and d.get('can_check') else 0")" "«الترخيص» shows the customer, this PC and «اتأكد دلوقتي»"
+BEFORE=$(echo "$V" | jget "(d.get('state') or {}).get('expires_at')")
+
+echo "== UPLINKO renews the licence: the PC hears it on its next check-in"
+cc -d '{"type":"annual","reason":"qa renewal"}' http://localhost:3000/api/v1/licenses/$LID/extend >/dev/null
+R=$(own act-ros -d '{}' http://127.0.0.1:3000/api/v1/license/check)
+AFTER=$(own act-ros http://127.0.0.1:3000/api/v1/license | jget "(d.get('state') or {}).get('expires_at')")
+ok "$(echo "$R" | jget "1 if (d.get('check') or {}).get('changed') else 0")" "a renewed grant arrived"
+ok "$([ -n "$AFTER" ] && [ "$AFTER" \> "$BEFORE" ] && echo 1 || echo 0)" "the PC now runs to the new date ($BEFORE -> $AFTER)"
+shots 1-ok
+
+echo "== a new PC with the same one-machine serial: the licence moves there by itself"
+start_ros act-ros2 act-ros2-db
+R=$(ros act-ros2 -d "{\"key\":\"$KEY\"}" http://127.0.0.1:3000/api/v1/setup/activate)
+ok "$(echo "$R" | jget "1 if d.get('activated') and (d.get('moved') or {}).get('installation') else 0")" "activated, moved from the old PC: $(echo "$R" | jget "d.get('moved') or d.get('message_ar')")"
+ok "$(ins_status | grep -q superseded && echo 1 || echo 0)" "Control: the old PC gave up its place ($(ins_status))"
+R=$(own act-ros -d '{}' http://127.0.0.1:3000/api/v1/license/check)
+ok "$(echo "$R" | jget "1 if (d.get('check') or {}).get('state')=='moved' else 0")" "the old PC hears it: $(echo "$R" | jget "(d.get('check') or {}).get('message_ar')")"
+V=$(own act-ros http://127.0.0.1:3000/api/v1/license)
+ok "$(echo "$V" | jget "1 if (d.get('state') or {}).get('read_only') else 0")" "the old PC is read-only now"
+W=$(docker exec act-ros curl -sS -o /dev/null -w '%{http_code}' -b /tmp/j -H 'content-type: application/json' -H 'Origin: http://127.0.0.1:3000' -d '{"name":"عميل تجربة","phone":"01099998888"}' http://127.0.0.1:3000/api/v1/customers)
+ok "$([ "$W" -ge 400 ] && echo 1 || echo 0)" "and refuses a write ($W)"
+ME=$(own act-ros http://127.0.0.1:3000/api/v1/me)
+ok "$(echo "$ME" | jget "1 if (d.get('license') or {}).get('say') else 0")" "the banner says why: $(echo "$ME" | jget "(d.get('license') or {}).get('say')")"
+shots 2-moved
+UN=$(docker exec act-ros curl -sS -o /dev/null -w '%{http_code}' -b /tmp/j -c /tmp/j -H 'content-type: application/json' -H 'Origin: http://127.0.0.1:3000' -d '{"password":"Owner-Pass-2026"}' http://127.0.0.1:3000/api/v1/auth/admin-unlock)
+ok "$([ "$UN" -lt 300 ] && echo 1 || echo 0)" "the owner can still open Settings to reach «الترخيص» ($UN)"
+
+echo "== UPLINKO brings the old PC back (it came back from repair)"
+INS1=$(docker exec act-ucc-db psql -U postgres -d cand -Atc "SELECT i.code FROM installations i JOIN licenses l ON l.id=i.license_id WHERE l.code='$LCODE' AND i.status='superseded' ORDER BY i.activated_at LIMIT 1")
+INS2=$(docker exec act-ucc-db psql -U postgres -d cand -Atc "SELECT i.code FROM installations i JOIN licenses l ON l.id=i.license_id WHERE l.code='$LCODE' AND i.status='active' LIMIT 1")
+R=$(cc -X POST -d '{}' http://localhost:3000/api/v1/licenses/$LID/installations/$INS1/reactivate)
+ok "$(echo "$R" | jget "1 if 'مستخدمة' in (d.get('message_ar') or '') else 0")" "not while the new PC holds the only place: $(echo "$R" | jget "d.get('message_ar')")"
+cc -X POST -d '{}' http://localhost:3000/api/v1/licenses/$LID/installations/$INS2/deactivate >/dev/null
+R=$(cc -X POST -d '{}' http://localhost:3000/api/v1/licenses/$LID/installations/$INS1/reactivate)
+ok "$(echo "$R" | jget "1 if (d.get('installation') or {}).get('status')=='active' else 0")" "after freeing the new PC, the old one is back ($(ins_status))"
+R=$(own act-ros -d '{}' http://127.0.0.1:3000/api/v1/license/check)
+V=$(own act-ros http://127.0.0.1:3000/api/v1/license)
+ok "$(echo "$R" | jget "1 if (d.get('check') or {}).get('state')=='ok' and (d.get('check') or {}).get('changed') else 0")" "its next check-in brings a working grant back"
+ok "$(echo "$V" | jget "1 if not (d.get('state') or {}).get('read_only') else 0")" "and it can write again"
+W=$(docker exec act-ros curl -sS -o /dev/null -w '%{http_code}' -b /tmp/j -H 'content-type: application/json' -H 'Origin: http://127.0.0.1:3000' -d '{"name":"عميل تاني","phone":"01099997777"}' http://127.0.0.1:3000/api/v1/customers)
+ok "$([ "$W" -lt 300 ] && echo 1 || echo 0)" "a write goes through ($W)"
+
+echo "== two moves a year by itself, a third only when UPLINKO allows it"
+R=$(ros act-ros2 -d "{\"key\":\"$KEY\"}" http://127.0.0.1:3000/api/v1/setup/activate)
+ok "$(echo "$R" | jget "1 if d.get('activated') and d.get('moved') else 0")" "second move (to the new PC again): $(echo "$R" | jget "'moved' if d.get('moved') else d.get('message_ar')")"
+R=$(own act-ros -d "{\"key\":\"$KEY\"}" http://127.0.0.1:3000/api/v1/license/activate)
+ok "$(echo "$R" | jget "1 if 'كلّم UPLINKO' in (d.get('message_ar') or '') else 0")" "a third move is refused: $(echo "$R" | jget "d.get('message_ar')")"
+M=$(cc -X POST -d '{"reason":"qa"}' http://localhost:3000/api/v1/licenses/$LID/allow-move)
+ok "$(echo "$M" | jget "1 if (d.get('moves') or {}).get('left')==1 else 0")" "UPLINKO allows one more: $(echo "$M" | jget "d.get('moves')")"
+R=$(own act-ros -d "{\"key\":\"$KEY\"}" http://127.0.0.1:3000/api/v1/license/activate)
+ok "$(echo "$R" | jget "1 if d.get('activated') and d.get('moved') else 0")" "and the move goes through from «الترخيص» on the old PC: $(echo "$R" | jget "'moved' if d.get('moved') else d.get('message_ar')")"
+
+echo "== the PC lets go of its place itself"
+R=$(own act-ros -d '{"confirm":"غلط"}' http://127.0.0.1:3000/api/v1/license/release)
+ok "$(echo "$R" | jget "1 if 'انقل' in (d.get('message_ar') or '') else 0")" "not without the word: $(echo "$R" | jget "d.get('message_ar')")"
+R=$(own act-ros -d '{"confirm":"انقل"}' http://127.0.0.1:3000/api/v1/license/release)
+ok "$(echo "$R" | jget "1 if (d.get('check') or {}).get('state')=='released' else 0")" "released: $(echo "$R" | jget "(d.get('check') or {}).get('message_ar')")"
+ok "$(docker exec act-ucc-db psql -U postgres -d cand -Atc "SELECT count(*) FROM installations i JOIN licenses l ON l.id=i.license_id WHERE l.code='$LCODE' AND i.status='active'" | grep -qx 0 && echo 1 || echo 0)" "Control: no PC holds the licence now ($(ins_status))"
+H=$(docker exec act-ucc-db psql -U postgres -d cand -Atc "SELECT string_agg(e.type, ',' ORDER BY e.id) FROM license_events e JOIN licenses l ON l.id=e.license_id WHERE l.code='$LCODE'")
+echo "   licence history: $H"
 docker logs act-ros 2>&1 | grep -iE "error|fatal" | grep -viE "update|control|fetch|ECONNREFUSED|ENOTFOUND|EAI_AGAIN" | head -5

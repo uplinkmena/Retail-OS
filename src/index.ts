@@ -53,6 +53,8 @@ import { setupRoutes } from './modules/platform/setup-routes';
 import { supportReportRoutes } from './modules/platform/support-report';
 import { registerWebApp, readBuild } from './platform/web-app';
 import { downloadRoutes } from './platform/downloads';
+import { licenseRoutes } from './modules/platform/license-routes';
+import { licenseCheckTick } from './platform/online-activation';
 import { windowsCare } from './platform/windows-care';
 import { startup, setStage, isReady, waitForDatabase, watchDatabase } from './platform/startup';
 import { adminGuard, adminLockRoutes } from './modules/auth/admin-lock';
@@ -225,9 +227,14 @@ async function main() {
           throw new ApiError(403, 'trial_ended', 'The free trial has ended', 'التجربة المجانية خلصت — اشترك عشان النظام يرجع يشتغل');
         }
         if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return;
+        // «الترخيص» must still ask UPLINKO on a PC that was stopped: that is how one brought back starts working again — and the
+        // owner's lock on Settings opens and closes too (it writes nothing of the shop's), or the owner could never reach that page
+        if (/^\/api\/v1\/license(\/|$)/.test(path) || /^\/api\/v1\/auth\/admin-(un)?lock$/.test(path)) return;
         await assertWritable(tid(req));
       });
       await store.register(meRoutes);
+      // the Windows program's licence, for the shop: what it is, the banner, «اتأكد دلوقتي», moving it to a new PC (license-routes.ts)
+      await store.register(licenseRoutes);
       await store.register(supportReportRoutes);
       await store.register(overviewRoutes);
       // «قفل الإدارة»: changing how the shop is set up needs the owner's password as well as a session (admin-lock.ts)
@@ -351,7 +358,7 @@ async function prepare(log: FastifyBaseLogger): Promise<void> {
       // the only sender in the system, plus the jobs that run on a clock (receipts, the daily report, stock sweeps)
       startDispatcher(log, [pollReceiptsTick, dailyReportTick, stockSweepTick, backInStockTick,
         appointmentReminderTick, warrantyTick, membershipTick, installmentTick, recurringBasketTick, backupTick,
-        smartAlertTick, automationTick, autoPurchaseTick, licenseTick, supportTick, heartbeatTick, apiSweepTick, webhookTick, etaTick, chatTick, customReminderTick, sportsTick, nurseryTick, eventsTick, rentalTick, laundryTick, vetTick, bookshopTick, trialsTick, updateTick].map((f) => async () => { await f(); }));
+        smartAlertTick, automationTick, autoPurchaseTick, licenseTick, licenseCheckTick, supportTick, heartbeatTick, apiSweepTick, webhookTick, etaTick, chatTick, customReminderTick, sportsTick, nurseryTick, eventsTick, rentalTick, laundryTick, vetTick, bookshopTick, trialsTick, updateTick].map((f) => async () => { await f(); }));
       setStage('ready');
       log.info({ seconds: Math.round(process.uptime()) }, 'ready');
       // the Windows program: from now on the database is watched, and started again by the server if it stops (the till keeps
