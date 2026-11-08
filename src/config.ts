@@ -4,7 +4,7 @@ function required(name: string): string {
   if (!v) throw new Error(`Missing required env var ${name}`);
   return v;
 }
-export const VERSION = '0.42.1';
+export const VERSION = '0.43.0';
 export const config = {
   port: Number(env.PORT || 3000),
   publicUrl: env.PUBLIC_URL || 'http://localhost:3000',
