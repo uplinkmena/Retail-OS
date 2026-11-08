@@ -4,6 +4,8 @@
   <RentalHome v-else-if="hasModule('rental') && can('rental.view')" />
   <LaundryHome v-else-if="hasModule('laundry') && can('laundry.view')" />
   <BakeryHome v-else-if="me?.tenant.template === 'BAKERY' && hasModule('bakery_supply') && can('supply.view')" />
+  <ButcherHome v-else-if="hasModule('butchery') && can('butcher.view')" />
+  <ContractorsHome v-else-if="hasModule('contractors') && can('contractor.view')" />
   <BookHome v-else-if="hasModule('bookshop') && can('book.view')" />
   <VetHome v-else-if="hasModule('vet_clinic') && can('vet.view')" />
   <PartsHome v-else-if="hasModule('auto_parts') && can('parts.view')" />
@@ -22,6 +24,8 @@ const EventsHome = defineAsyncComponent(() => import('./EventsHome.vue'));
 const RentalHome = defineAsyncComponent(() => import('./RentalHome.vue'));
 const LaundryHome = defineAsyncComponent(() => import('./LaundryHome.vue'));
 const BakeryHome = defineAsyncComponent(() => import('./BakeryHome.vue'));
+const ButcherHome = defineAsyncComponent(() => import('./ButcherHome.vue'));
+const ContractorsHome = defineAsyncComponent(() => import('./ContractorsHome.vue'));
 const BookHome = defineAsyncComponent(() => import('./BookHome.vue'));
 const VetHome = defineAsyncComponent(() => import('./VetHome.vue'));
 const PartsHome = defineAsyncComponent(() => import('./PartsHome.vue'));

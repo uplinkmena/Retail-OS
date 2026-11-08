@@ -171,7 +171,7 @@ const RAW: BusinessTemplate[] = [
     desc: 'حسابات المقاولين بالآجل وبمواقعهم، بيع بالطن والشكارة والمتر والكرتونة والتحويل لوحده، عرض سعر بيتحول فاتورة بضغطة، وتوصيل للموقع بنقلات.',
     modules: ['pos', 'cash_register', 'inventory', 'warehouses', 'labels', 'crm', 'credit_accounts', 'wholesale', 'promotions', 'suppliers', 'purchasing', 'delivery', 'whatsapp', 'owner_daily_report', 'representatives', 'contractors'],
     roles: ['owner', 'manager', 'cashier', 'sales', 'inventory_manager', 'accountant', 'delivery_agent'],
-    units: ['piece', 'kg', 'ton', 'bag', 'meter', 'm2', 'carton', 'box', 'roll', 'bar', 'liter'], settings: S({}),
+    units: ['piece', 'kg', 'ton', 'bag', 'meter', 'm2', 'm3', 'carton', 'box', 'roll', 'bar', 'thousand', 'liter'], settings: S({}),
     categories: ['أسمنت وجبس', 'حديد ومعادن', 'طوب ورمل وزلط', 'سيراميك وبورسلين', 'أدوات صحية', 'مواسير ووصلات', 'كهرباء وأسلاك', 'دهانات', 'عدد وأدوات'] },
   { code: 'TIMBER', ar: 'شركة أخشاب', en: 'Timber company', icon: 'tree', look: 'wardiya',
     desc: 'الخشب بالمتر المكعب من المقاسات بحاسبة تكعيب، الألواح (MDF وكونتر وأبلاكاش) باللوح، التقطيع على المقاس بقايمة تقطيع، حسابات النجارين بالآجل، عرض سعر، وتوصيل للورشة.',

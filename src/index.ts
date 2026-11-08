@@ -103,6 +103,8 @@ import { perfumeRoutes } from './modules/perfume/routes';
 import { vetRoutes } from './modules/vet/routes';
 import { bookshopRoutes } from './modules/bookshop/routes';
 import { autopartsRoutes } from './modules/autoparts/routes';
+import { butcheryRoutes } from './modules/butchery/routes';
+import { contractorsRoutes, timberRoutes } from './modules/contractors/routes';
 import { workshopRoutes } from './modules/workshop/routes';
 import { tailorRoutes, pressRoutes } from './modules/workshop/vertical-routes';
 import { bookshopTick } from './modules/bookshop/ticks';
@@ -296,6 +298,9 @@ async function main() {
       await store.register(vetRoutes);
       await store.register(bookshopRoutes);
       await store.register(autopartsRoutes);
+      await store.register(butcheryRoutes);
+      await store.register(contractorsRoutes);
+      await store.register(timberRoutes);
       await store.register(workshopRoutes);
       await store.register(tailorRoutes);
       await store.register(pressRoutes);

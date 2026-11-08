@@ -85,7 +85,8 @@ import { t } from '../../i18n';
 const f = useQueryState({ q: '', state: 'all', sort: 'name' });
 const items = ref<any[]>([]); const total = ref(0); const credit = ref<any>(null); const loading = ref(true);
 const limit = 50; const offset = ref(0);
-const selected = ref<string | null>(null);
+// a contractor's page sends the owner here to collect a payment: /customers?open=<id> opens that customer
+const selected = ref<string | null>(new URLSearchParams(location.search).get('open'));
 const currency = computed(() => me.value?.tenant.currency || 'EGP');
 const showCredit = computed(() => can('customer.credit') && hasModule('credit_accounts'));
 

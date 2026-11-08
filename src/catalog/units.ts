@@ -16,6 +16,7 @@ export const UNIT_DEFS: UnitDef[] = [
   { code: 'bar', ar: 'عود', en: 'Bar', symbol: 'عود', kind: 'count', decimal: false },
   { code: 'sheet', ar: 'لوح', en: 'Sheet', symbol: 'لوح', kind: 'count', decimal: false },
   { code: 'bunch', ar: 'ربطة', en: 'Bunch', symbol: 'ربطة', kind: 'count', decimal: false },
+  { code: 'thousand', ar: 'ألف', en: 'Thousand', symbol: 'ألف', kind: 'count', decimal: false },
   { code: 'kg', ar: 'كيلوجرام', en: 'Kilogram', symbol: 'كجم', kind: 'weight', decimal: true },
   { code: 'gram', ar: 'جرام', en: 'Gram', symbol: 'جم', kind: 'weight', decimal: true },
   { code: 'ton', ar: 'طن', en: 'Tonne', symbol: 'طن', kind: 'weight', decimal: true },

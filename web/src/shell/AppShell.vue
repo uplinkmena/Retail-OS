@@ -89,7 +89,7 @@ const branchLabel = computed(() => { const b = me.value?.branches || []; if (me.
 
 const nursery = computed(() => hasModule('nursery'));
 /** which business owns the first screen: a nursery, then a hall, then a rental shop; anything else opens on the store */
-const homeKind = computed(() => (nursery.value ? 'nursery' : hasModule('events_hall') ? 'events' : hasModule('rental') ? 'rental' : hasModule('laundry') ? 'laundry' : me.value?.tenant.template === 'BAKERY' ? 'bakery' : me.value?.tenant.template === 'PERFUMES' && hasModule('perfume_bar') ? 'perfume' : hasModule('vet_clinic') ? 'vet' : hasModule('bookshop') ? 'books' : hasModule('auto_parts') ? 'parts' : hasModule('tailoring') ? 'tailor' : hasModule('print_shop') ? 'press' : hasModule('workshop') ? 'workshop' : ''));
+const homeKind = computed(() => (nursery.value ? 'nursery' : hasModule('events_hall') ? 'events' : hasModule('rental') ? 'rental' : hasModule('laundry') ? 'laundry' : me.value?.tenant.template === 'BAKERY' ? 'bakery' : me.value?.tenant.template === 'PERFUMES' && hasModule('perfume_bar') ? 'perfume' : hasModule('vet_clinic') ? 'vet' : hasModule('butchery') ? 'butcher' : hasModule('contractors') ? 'contractors' : hasModule('bookshop') ? 'books' : hasModule('auto_parts') ? 'parts' : hasModule('tailoring') ? 'tailor' : hasModule('print_shop') ? 'press' : hasModule('workshop') ? 'workshop' : ''));
 /** A business that is not a shop sees only its own work: a laundry has no products, labels, till or online orders. */
 const HIDE: Record<string, string[]> = { laundry: ['/products', '/catalog', '/labels', '/pos', '/orders', '/delivery'], bakery: ['/production', '/custom-orders'], vet: ['/today', '/appointments', '/queue'] };
 const allGroups = computed(() => [
@@ -112,6 +112,23 @@ const allGroups = computed(() => [
     { to: '/supply/accounts', label: t('عملاء التوريد'), icon: 'users', perm: 'supply.view', mod: 'bakery_supply', own: true },
     { to: '/custom-orders', label: t('الطلبيات'), icon: 'gift', perm: 'order.view', mod: 'custom_orders', own: true },
   ].filter((i) => homeKind.value === 'bakery' && (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
+  // a butcher: the day, the morning's prices and the wall board, breakdowns, setup
+  { label: t('الجزارة'), items: [
+    { to: homeKind.value === 'butcher' ? '/' : '/butcher/today', label: t('الرئيسية'), icon: 'home', perm: 'butcher.view', mod: 'butchery', own: true },
+    { to: '/butcher/prices', label: t('أسعار النهارده'), icon: 'tag', perm: 'butcher.view|butcher.price', mod: 'butchery', own: true },
+    { to: '/butcher/breakdowns', label: t('التشفية'), icon: 'layers', perm: 'butcher.view', mod: 'butchery', own: true },
+    { to: '/butcher/board', label: t('شاشة الأسعار'), icon: 'external', perm: 'butcher.view', mod: 'butchery', own: true },
+    { to: '/butcher/setup', label: t('إعداد الجزارة'), icon: 'sliders', perm: 'butcher.view', mod: 'butchery', own: true },
+  ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
+  // building materials or a timber yard: contractors, quotes, trips — and the yard's cutting lists
+  { label: hasModule('timber') ? t('الأخشاب') : t('المقاولين'), items: [
+    { to: homeKind.value === 'contractors' ? '/' : '/contractors/today', label: t('الرئيسية'), icon: 'home', perm: 'contractor.view', mod: 'contractors', own: true },
+    { to: '/quotes', label: t('عروض الأسعار'), icon: 'file', perm: 'contractor.view', mod: 'contractors', own: true },
+    { to: '/contractors', label: t('المقاولين'), icon: 'users', perm: 'contractor.view', mod: 'contractors', own: true },
+    { to: '/trips', label: t('النقلات'), icon: 'truck', perm: 'contractor.view', mod: 'contractors', own: true },
+    { to: '/timber', label: t('التقطيع والتكعيب'), icon: 'cut', perm: 'timber.cut', mod: 'timber', own: true },
+    { to: '/contractors/setup', label: hasModule('timber') ? t('إعداد الأخشاب') : t('إعداد المعرض'), icon: 'sliders', perm: 'contractor.view', mod: 'contractors', own: true },
+  ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
   // a bookshop: the school lists, their orders, the copier, the outside books
   { label: t('المكتبة'), items: [
     { to: homeKind.value === 'books' ? '/' : '/books', label: t('الرئيسية'), icon: 'home', perm: 'book.view', mod: 'bookshop', own: true },
