@@ -13,7 +13,7 @@ import { hit } from '../../platform/redis';
 import { auditIn } from '../../platform/audit';
 import { actorOf, passwordSchema } from '../../platform/http';
 import { issueStaffSession, staff, tenant } from '../../platform/auth';
-import { mediaUrl } from '../../platform/media';
+import { mediaUrl, heroUrls } from '../../platform/media';
 import { templateByCode } from '../../catalog/templates';
 import { adminLockState, clearAdminCookie } from './admin-lock';
 import { updateBadge } from '../../platform/updates';
@@ -79,7 +79,7 @@ export async function meRoutes(app: FastifyInstance) {
       license: config.edition === 'desktop' ? await licenseBanner().catch(() => null) : null,
       user: { id: s.id, username: s.username, name: s.name, is_owner: s.isOwner, all_branches: s.allBranches, branch_ids: s.branchIds, roles: s.roles, must_change_password: s.mustChangePassword, preferences: s.preferences },
       permissions: Array.from(s.permissions).sort(),
-      tenant: { id: t.id, code: t.code, slug: t.slug, name: t.name, template: t.template, template_name: tpl?.ar ?? t.template, words: wordsFor(t.template), currency: t.currency, timezone: t.timezone, locale: t.locale, branding: { ...t.branding, logo_url: mediaUrl(t.branding?.logo_media_id, 'md') } },
+      tenant: { id: t.id, code: t.code, slug: t.slug, name: t.name, template: t.template, template_name: tpl?.ar ?? t.template, words: wordsFor(t.template), currency: t.currency, timezone: t.timezone, locale: t.locale, branding: { ...t.branding, logo_url: mediaUrl(t.branding?.logo_media_id, 'md'), hero_urls: heroUrls(t.branding) } },
       modules: Array.from(t.modules).sort(),
       branches: branches.filter((b) => s.allBranches || s.branchIds.includes(b.id)),
       // a free trial says so, and how long is left; a closed one gets its subscription screen instead of the app
@@ -128,7 +128,8 @@ export async function publicRoutes(app: FastifyInstance) {
     const t = await pone<any>(`SELECT slug, name, business_template, branding, status FROM tenants WHERE lower(slug)=lower($1) OR code=upper($1)`, [slug]);
     if (!t || t.status !== 'active') throw errors.notFound('Store');
     reply.header('Cache-Control', 'public, max-age=60');
-    return { slug: t.slug, name: t.name, look: t.branding?.look, mode: t.branding?.mode, brand: t.branding?.brand, decor: decorFor(t.business_template, t.branding?.decor), logo_url: mediaUrl(t.branding?.logo_media_id, 'md') };
+    return { slug: t.slug, name: t.name, look: t.branding?.look, mode: t.branding?.mode, brand: t.branding?.brand, decor: decorFor(t.business_template, t.branding?.decor), logo_url: mediaUrl(t.branding?.logo_media_id, 'md'),
+      hero: t.branding?.hero ?? 'art', hero_pick: t.branding?.hero_pick ?? 0, hero_urls: heroUrls(t.branding) };
   });
 }
 

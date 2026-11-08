@@ -5,7 +5,7 @@ import { auditIn, snapshot } from '../../platform/audit';
 import { actorOf, hexColor, optText, phone } from '../../platform/http';
 import { need, tenant, staff } from '../../platform/auth';
 import { errors } from '../../platform/errors';
-import { IMAGE_TYPES, MAX_IMAGE_BYTES, mediaUrl, storeImage } from '../../platform/media';
+import { IMAGE_TYPES, MAX_IMAGE_BYTES, mediaUrl, storeImage, heroUrls } from '../../platform/media';
 import { DECOR_KEYS, DECORS, LOOK_KEYS, LOOKS } from '../../catalog/themes';
 import { templateByCode } from '../../catalog/templates';
 import { receiptIn, receiptSettings, qrRows } from '../pos/receipt';
@@ -18,7 +18,7 @@ async function load(tenantId: string) {
 }
 function view(t: any) {
   const tpl = templateByCode(t.business_template);
-  return { ...t, template_name: tpl?.ar ?? t.business_template, branding: { ...t.branding, logo_url: mediaUrl(t.branding?.logo_media_id, 'md') }, looks: LOOKS, decors: DECORS, receipt: receiptSettings(t.settings, t.branding) };
+  return { ...t, template_name: tpl?.ar ?? t.business_template, branding: { ...t.branding, logo_url: mediaUrl(t.branding?.logo_media_id, 'md'), hero_urls: heroUrls(t.branding) }, looks: LOOKS, decors: DECORS, receipt: receiptSettings(t.settings, t.branding) };
 }
 
 /** Updates a JSON column key-by-key inside one store transaction, auditing the before/after. */
@@ -53,7 +53,9 @@ export async function settingsRoutes(app: FastifyInstance) {
   });
 
   app.put('/settings/branding', { preHandler: need('settings.manage') }, async (req) => {
-    const b = z.object({ look: z.enum(LOOK_KEYS as [string, ...string[]]), mode: z.enum(['light', 'dark', 'auto']), brand: hexColor, side: z.enum(['dark', 'light']).optional(), decor: z.enum(DECOR_KEYS as [string, ...string[]]).nullable().optional(), receipt_header: optText(300), receipt_footer: optText(300) }).parse(req.body);
+    const b = z.object({ look: z.enum(LOOK_KEYS as [string, ...string[]]), mode: z.enum(['light', 'dark', 'auto']), brand: hexColor, side: z.enum(['dark', 'light']).optional(), decor: z.enum(DECOR_KEYS as [string, ...string[]]).nullable().optional(), receipt_header: optText(300), receipt_footer: optText(300),
+      // the first screen's picture: the drawing of the goods, a professional photograph of the trade, or the owner's own (web/src/ui/decor/hero.ts)
+      hero: z.enum(['art', 'photo', 'own']).optional(), hero_pick: z.number().int().min(0).max(19).optional() }).parse(req.body);
     await patchStore(req, 'store.branding_updated', (cur) => ({ sql: 'branding=$2', params: [JSON.stringify({ ...cur.branding, ...b })] }), (x) => x.branding);
     return view(await load(tenant(req).id));
   });
@@ -99,6 +101,42 @@ export async function settingsRoutes(app: FastifyInstance) {
       return m.id;
     });
     return { ok: true, logo_media_id: mediaId, logo_url: mediaUrl(mediaId, 'md') };
+  });
+
+  /**
+   * «صور من عندك»: one of the owner's own pictures for the first screen and the login (up to six, in order). Uploading one also
+   * shows it, so the owner sees the result at once; Settings can pick another, or go back to the drawing or a professional photo.
+   */
+  app.post('/settings/branding/hero-photos', { preHandler: need('settings.manage'), bodyLimit: MAX_IMAGE_BYTES }, async (req) => {
+    const mime = String(req.headers['content-type'] || '').split(';')[0].trim();
+    if (!Buffer.isBuffer(req.body)) throw errors.badMedia();
+    const t = tenant(req), s = staff(req);
+    const now = (await load(t.id)).branding?.hero_media;
+    const have = Array.isArray(now) ? now.length : 0;
+    if (have >= 6) throw errors.validation('Six pictures at most', 'تقدر ترفع 6 صور بالكتير. امسح واحدة الأول.');
+    const img = await storeImage(req.body as Buffer, mime, 'hero');
+    const list = await withTenant(t.id, async (c) => {
+      const m = await row<any>(c, `INSERT INTO media_assets(tenant_id, kind, sha256, mime, bytes, width, height, storage_key, variants, is_public, created_by, original_name)
+        VALUES ($1,'hero',$2,$3,$4,$5,$6,$7,$8,true,$9,$10) RETURNING id`, [t.id, img.sha256, img.mime, img.bytes, img.width, img.height, img.storageKey, JSON.stringify(img.variants), s.id, String(req.headers['x-file-name'] || '').slice(0, 200) || null]);
+      const cur = await row<any>(c, `SELECT branding FROM tenants WHERE id=$1 FOR UPDATE`, [t.id]);
+      const ids: string[] = [...(Array.isArray(cur.branding?.hero_media) ? cur.branding.hero_media : []), m.id].slice(0, 6);
+      await c.query(`UPDATE tenants SET branding=$2 WHERE id=$1`, [t.id, JSON.stringify({ ...cur.branding, hero_media: ids, hero: 'own', hero_pick: ids.length - 1 })]);
+      await auditIn(c, { tenantId: t.id, actor: actorOf(req), action: 'store.hero_photo_added', target: { type: 'media', id: m.id }, after: { hero_media: ids, width: img.width, height: img.height } });
+      return ids;
+    });
+    return view(await load(t.id));
+  });
+
+  app.delete('/settings/branding/hero-photos/:id', { preHandler: need('settings.manage') }, async (req) => {
+    const { id } = z.object({ id: z.string().uuid() }).parse(req.params);
+    await patchStore(req, 'store.hero_photo_removed', (cur) => {
+      const ids: string[] = (Array.isArray(cur.branding?.hero_media) ? cur.branding.hero_media : []).filter((x: string) => x !== id);
+      const own = cur.branding?.hero === 'own';
+      // the picture shown is gone: the next one shows, or the drawing when none is left
+      const b = { ...cur.branding, hero_media: ids, hero: own && !ids.length ? 'art' : cur.branding?.hero, hero_pick: own ? Math.min(Number(cur.branding?.hero_pick) || 0, Math.max(0, ids.length - 1)) : cur.branding?.hero_pick };
+      return { sql: 'branding=$2', params: [JSON.stringify(b)] };
+    }, (x) => ({ hero_media: x.branding?.hero_media ?? [] }));
+    return view(await load(tenant(req).id));
   });
 
   app.delete('/settings/branding/logo', { preHandler: need('settings.manage') }, async (req) => {

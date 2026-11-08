@@ -1,4 +1,5 @@
 import { ref, computed } from 'vue';
+import { setHero } from '../ui/decor/hero';
 import { api } from '../api';
 import { applyTheme, decorDefaults } from '../theme';
 import { decorFor } from '../ui/decor/decors';
@@ -29,6 +30,7 @@ export function applyMine() {
   // a staff member who picked «شكل نشاطك» for themselves in a store that shows another look gets the decor's own colour with it
   const brand = p.look === 'nashat' && b.look !== 'nashat' ? decorDefaults(decor).brand : b.brand;
   applyTheme({ look: p.look || b.look, brand, mode: p.mode || b.mode, side: b.side, decor });
+  setHero(b);
 }
 /** The shortest password the server takes (src/platform/http.ts PASSWORD_MIN): any on the Windows program, eight on a server. */
 export const passwordMin = computed(() => (me.value?.edition === 'desktop' ? 1 : 8));

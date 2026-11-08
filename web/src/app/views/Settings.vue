@@ -31,6 +31,35 @@
               </button>
             </div>
           </div>
+          <!-- «صورة الواجهة»: what the first screen and the login open on — the drawing of the goods, a professional photo of the trade,
+               or the owner's own pictures (web/src/ui/decor/hero.ts) -->
+          <div v-if="br.look === 'nashat'" class="stack sm-gap hero-pick">
+            <h3>{{ $t('صورة الواجهة') }}</h3>
+            <p class="caption t-2">{{ $t('اللي بيظهر في أول الصفحة الرئيسية وجنب شاشة الدخول. الرسمة زي ما هي، أو صورة احترافية للنشاط، أو صور من عندك.') }}</p>
+            <div class="hero-grid" role="radiogroup" :aria-label="$t('صورة الواجهة')">
+              <button type="button" role="radio" class="pick hero-card" :class="{ on: br.hero === 'art' }" :aria-checked="br.hero === 'art'" @click="pickHero('art', 0)">
+                <span class="hero-card-img hero-card-art"><DecorArt :decor="decorShown" /></span>
+                <span class="hero-card-name">{{ $t('رسمة البضاعة') }}</span>
+              </button>
+              <button v-for="(ph, i) in photosOf(decorShown)" :key="ph.src" type="button" role="radio" class="pick hero-card" :class="{ on: br.hero === 'photo' && br.hero_pick === i }" :aria-checked="br.hero === 'photo' && br.hero_pick === i" @click="pickHero('photo', i)">
+                <img class="hero-card-img" :src="ph.src" :style="{ objectPosition: ph.pos }" alt="" loading="lazy" decoding="async" />
+                <span class="hero-card-name">{{ $t('صورة احترافية {0}', [i + 1]) }}</span>
+              </button>
+              <div v-for="(u, i) in ownHero" :key="u.id" class="hero-card own" :class="{ on: br.hero === 'own' && br.hero_pick === i }">
+                <button type="button" role="radio" class="hero-card-pickbtn" :aria-checked="br.hero === 'own' && br.hero_pick === i" @click="pickHero('own', i)">
+                  <img class="hero-card-img" :src="u.url" alt="" loading="lazy" decoding="async" />
+                  <span class="hero-card-name">{{ $t('صورتك {0}', [i + 1]) }}</span>
+                </button>
+                <button v-if="can('settings.manage')" type="button" class="hero-del" :aria-label="$t('امسح الصورة دي')" :title="$t('امسح الصورة دي')" @click="removeHero(u.id)"><UiIcon name="trash" :size="16" /></button>
+              </div>
+              <label v-if="can('settings.manage') && ownHero.length < 6" class="pick hero-card hero-add" :class="{ loading: heroBusy }">
+                <span class="hero-card-img hero-add-box"><UiIcon name="upload" :size="22" /><span>{{ heroBusy ? $t('بيرفع…') : $t('ارفع صورة من الجهاز') }}</span></span>
+                <span class="hero-card-name">{{ $t('صور من عندك ({0} من 6)', [ownHero.length]) }}</span>
+                <input type="file" accept="image/png,image/jpeg,image/webp" class="sr-only" :disabled="heroBusy" @change="uploadHero" />
+              </label>
+            </div>
+            <p class="caption t-3">{{ $t('الأحسن صورة عريضة وواضحة، 1600 بكسل أو أكبر، ولحد 8 ميجا. اختيار الصورة بيتحفظ مع «حفظ الهوية»، والصورة اللي بترفعها بتظهر على طول.') }}</p>
+          </div>
           <div class="form-grid">
             <UiField :label="$t('اللون')" :hint="$t('بيظهر في الأزرار والكاشير وتطبيق العميل')" v-slot="x">
               <div class="hstack"><input :id="x.id" type="color" v-model="br.brand" class="color-in" @input="preview" /><UiInput v-model="br.brand" mono :aria-label="$t('كود اللون')" style="max-width:130px" @update:model-value="preview" /></div>
@@ -349,6 +378,8 @@ const PrintSetup = defineAsyncComponent(() => import('../components/PrintSetup.v
 import ChipsInput from '../components/ChipsInput.vue';
 import { applyTheme, decorDefaults, LOOK_DEFAULTS, LOOK_NAMES, theme } from '../../theme';
 import DecorSwatch from '../../ui/decor/DecorSwatch.vue';
+import DecorArt from '../../ui/decor/DecorArt.vue';
+import { photosOf } from '../../ui/decor/photos';
 import { DECOR_LIST, DECORS, decorFor, type DecorKey } from '../../ui/decor/decors';
 import { t, L, locale } from '../../i18n';
 
@@ -366,7 +397,10 @@ async function lockNow() { await lockAdminNow(); toast.info(t('الإدارة ا
 const tab = ref((route.params.section as string) || 'branding');
 watch(tab, (v) => router.replace(`/settings/${v}`));
 const s = ref<any>(null); const loading = ref(true); const error = ref<any>(null); const busy = ref(false); const uploading = ref(false);
-const br = reactive({ look: 'wardiya', mode: 'dark', brand: '#F2B233', side: 'dark', decor: null as DecorKey | null, receipt_header: '', receipt_footer: '' });
+const br = reactive({ look: 'wardiya', mode: 'dark', brand: '#F2B233', side: 'dark', decor: null as DecorKey | null, receipt_header: '', receipt_footer: '', hero: 'art' as 'art' | 'photo' | 'own', hero_pick: 0 });
+const heroBusy = ref(false);
+/** the owner's own pictures, with their ids (to remove one) */
+const ownHero = computed(() => { const ids: string[] = s.value?.branding?.hero_media || []; const urls: string[] = s.value?.branding?.hero_urls || []; return ids.map((id, i) => ({ id, url: urls[i] })).filter((x) => x.url); });
 /** «شكل نشاطك»: the store's own trade's decor, the one it shows (chosen or its own), and every decor with its own first */
 const ownDecor = computed<DecorKey>(() => decorFor(s.value?.business_template));
 const decorShown = computed<DecorKey>(() => br.decor || ownDecor.value);
@@ -380,7 +414,7 @@ const zones = ['Africa/Cairo', 'Asia/Riyadh', 'Asia/Dubai', 'Asia/Kuwait', 'Asia
 
 function fill(x: any) {
   s.value = x;
-  Object.assign(br, { look: x.branding.look || 'wardiya', mode: x.branding.mode || 'dark', brand: x.branding.brand || '#F2B233', side: x.branding.side || 'dark', decor: x.branding.decor || null, receipt_header: x.branding.receipt_header || '', receipt_footer: x.branding.receipt_footer || '' });
+  Object.assign(br, { look: x.branding.look || 'wardiya', mode: x.branding.mode || 'dark', brand: x.branding.brand || '#F2B233', side: x.branding.side || 'dark', decor: x.branding.decor || null, receipt_header: x.branding.receipt_header || '', receipt_footer: x.branding.receipt_footer || '', hero: x.branding.hero === 'photo' || x.branding.hero === 'own' ? x.branding.hero : 'art', hero_pick: Number(x.branding.hero_pick) || 0 });
   Object.assign(pf, { name: x.name, legal_name: x.legal_name || '', tax_number: x.tax_number || '', commercial_register: x.commercial_register || '', phone: x.phone || '', email: x.email || '', website: x.website || '', city: x.city || '', address: x.address || '' });
   Object.assign(lf, { currency: x.currency, country: x.country, timezone: x.timezone, locale: x.locale });
   Object.assign(tf, x.settings?.tax || { enabled: false, rate: 14, inclusive: true });
@@ -408,8 +442,22 @@ function pickDecor(k: DecorKey) {
 function resetPreview() { fill(s.value); dirty = false; applyMine(); }
 async function saveBranding() {
   busy.value = true;
-  try { fill(await api.put('/api/v1/settings/branding', { look: br.look, mode: br.mode, brand: br.brand, side: br.side, decor: br.decor, receipt_header: br.receipt_header || null, receipt_footer: br.receipt_footer || null })); dirty = false; await loadMe(); toast.success(t('تم حفظ الهوية، والشكل الجديد اتطبّق على كل الموظفين')); }
+  try { fill(await api.put('/api/v1/settings/branding', { look: br.look, mode: br.mode, brand: br.brand, side: br.side, decor: br.decor, receipt_header: br.receipt_header || null, receipt_footer: br.receipt_footer || null, hero: br.hero, hero_pick: br.hero_pick })); dirty = false; await loadMe(); toast.success(t('تم حفظ الهوية، والشكل الجديد اتطبّق على كل الموظفين')); }
   catch (e) { toast.error(errText(e)); } finally { busy.value = false; }
+}
+function pickHero(mode: 'art' | 'photo' | 'own', i: number) { br.hero = mode; br.hero_pick = i; dirty = true; }
+async function uploadHero(e: Event) {
+  const input = e.target as HTMLInputElement; const file = input.files?.[0]; input.value = '';
+  if (!file) return;
+  if (file.size > 8 * 1024 * 1024) return toast.error(t('الصورة أكبر من 8 ميجا. اختار صورة أصغر.'));
+  heroBusy.value = true;
+  try { const x = await api.upload('/api/v1/settings/branding/hero-photos', file, file.name); const keep = { ...br }; fill(x); Object.assign(br, { ...keep, hero: 'own', hero_pick: ownHero.value.length - 1 }); await loadMe(); toast.success(t('الصورة اترفعت وبقت صورة الواجهة')); }
+  catch (err) { toast.error(errText(err)); } finally { heroBusy.value = false; }
+}
+async function removeHero(id: string) {
+  if (!(await confirm({ title: t('تمسح الصورة دي؟'), confirmLabel: t('امسح'), danger: true }))) return;
+  try { const keep = { ...br }; const x = await api.del(`/api/v1/settings/branding/hero-photos/${id}`); fill(x); Object.assign(br, { ...keep, hero: x.branding.hero || 'art', hero_pick: Number(x.branding.hero_pick) || 0 }); await loadMe(); }
+  catch (err) { toast.error(errText(err)); }
 }
 async function uploadLogo(e: Event) {
   const file = (e.target as HTMLInputElement).files?.[0]; (e.target as HTMLInputElement).value = '';
@@ -539,6 +587,20 @@ void theme;
 .look-card{gap:8px}
 .look-tag{display:inline-flex;align-items:center;height:20px;margin-inline-start:8px;padding:0 8px;border-radius:var(--r-pill);background:var(--brand-soft);color:var(--brand-text);font-size:11px;font-weight:600;vertical-align:2px}
 .decor-pick{padding-top:6px;border-top:1px solid var(--line)}
+.hero-pick{padding-top:6px;border-top:1px solid var(--line)}
+.hero-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}
+.hero-card{position:relative;display:flex;flex-direction:column;gap:8px;padding:8px;border:1.5px solid var(--line);border-radius:var(--r-2);background:var(--tile);text-align:start;cursor:pointer}
+.hero-card.on{border-color:var(--brand);box-shadow:0 0 0 2px color-mix(in srgb,var(--brand) 28%,transparent)}
+.hero-card-img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:calc(var(--r-2) - 4px);background:var(--tile-2)}
+.hero-card-art{display:grid;place-items:center;overflow:hidden}
+.hero-card-art .decor-art{width:100%;height:100%}
+.hero-card-name{font-size:var(--fs-sm);font-weight:600;padding:0 2px 2px}
+.hero-card.own{padding:0}
+.hero-card-pickbtn{display:flex;flex-direction:column;gap:8px;padding:8px;border:0;background:none;color:inherit;text-align:start;cursor:pointer;border-radius:var(--r-2)}
+.hero-del{position:absolute;top:14px;inset-inline-end:14px;display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:50%;background:rgb(0 0 0 / .6);color:#fff;cursor:pointer}
+.hero-del:hover{background:var(--bad)}
+.hero-add-box{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:1.5px dashed var(--line-strong);color:var(--ink-2);font-size:var(--fs-sm);font-weight:600}
+.hero-add.loading{opacity:.6;pointer-events:none}
 .decor-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
 .decor-card{padding:8px;gap:8px}
 .decor-card .decor-sw{height:70px}

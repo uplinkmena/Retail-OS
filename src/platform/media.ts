@@ -24,6 +24,8 @@ const SIZES: Record<string, Record<string, number>> = {
   nursery: { sm: 320, md: 1080 },
   // a pet's photo: private to the clinic and the pet's owner
   pet: { sm: 256, md: 800 },
+  // the owner's own picture behind the first screen and the login: wide, and sharp on a big screen
+  hero: { md: 960, lg: 1800 },
 };
 export type StoredImage = { sha256: string; mime: string; bytes: number; width: number; height: number; storageKey: string; variants: Record<string, { w: number; h: number; bytes: number }> };
 
@@ -60,3 +62,5 @@ export function variantPath(storageKey: string, variant: string): string | null 
   return fs.existsSync(p) ? p : null;
 }
 export const mediaUrl = (id: string | null | undefined, variant = 'md') => (id ? `/media/${id}/${variant}.webp` : null);
+/** the owner's own pictures for the first screen and the login (branding.hero_media), largest size, in their order */
+export const heroUrls = (b: any): string[] => (Array.isArray(b?.hero_media) ? b.hero_media : []).slice(0, 6).map((id: string) => mediaUrl(id, 'lg')!).filter(Boolean);

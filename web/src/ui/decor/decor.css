@@ -67,6 +67,25 @@
 :root[data-look="nashat"] .pos-head .pos-exit:hover{background:var(--side-hover);color:var(--side-ink)}
 :root[data-look="nashat"] .grid-l .grid-cats{background:color-mix(in srgb,var(--tile) 90%,transparent)}
 :root[data-look="nashat"] :is(.grid-card,.touch-card) strong.num{font-family:var(--display)}
+/* «صورة احترافية»: the first screen on a big photograph, the greeting over a shade on its own side (hero.ts) */
+.page-head.hero.hero-photo{grid-template-columns:minmax(0,1fr);min-height:320px;align-content:end;padding:34px 34px 30px;border-color:transparent;background:#111;color:#fff}
+.page-head.hero.hero-photo .hero-photo-img{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover}
+.page-head.hero.hero-photo::after{-webkit-mask-image:none;mask-image:none;background:linear-gradient(to left,rgb(8 10 14 / .86) 0,rgb(8 10 14 / .62) 38%,rgb(8 10 14 / .12) 72%,transparent),linear-gradient(to top,rgb(8 10 14 / .55),transparent 55%)}
+[dir="ltr"] .page-head.hero.hero-photo::after{background:linear-gradient(to right,rgb(8 10 14 / .86) 0,rgb(8 10 14 / .62) 38%,rgb(8 10 14 / .12) 72%,transparent),linear-gradient(to top,rgb(8 10 14 / .55),transparent 55%)}
+.page-head.hero.hero-photo .page-head-text{max-width:min(560px,100%)}
+.page-head.hero.hero-photo h1{color:#fff;font-size:38px;text-shadow:0 2px 18px rgb(0 0 0 / .35)}
+.page-head.hero.hero-photo .page-head-desc{color:rgb(255 255 255 / .86)}
+.page-head.hero.hero-photo .hero-eyebrow{background:rgb(255 255 255 / .14);color:#fff;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);border:1px solid rgb(255 255 255 / .22)}
+.page-head.hero.hero-photo .page-head-actions .ui-btn:not(.primary){background:rgb(255 255 255 / .92);color:#111;border-color:transparent}
+@media (max-width:760px){.page-head.hero.hero-photo{min-height:230px;padding:24px 20px 22px}.page-head.hero.hero-photo h1{font-size:28px}
+  .page-head.hero.hero-photo::after{background:linear-gradient(to top,rgb(8 10 14 / .88),rgb(8 10 14 / .35) 70%,rgb(8 10 14 / .15))}}
+/* the login: the photograph tall beside the card, the greeting at its foot */
+.auth-art.auth-photo{position:relative;isolation:isolate;align-self:stretch;justify-content:flex-end;min-height:min(78vh,620px);padding:28px;border-radius:var(--r-3);overflow:hidden;color:#fff;box-shadow:var(--shadow-2, var(--shadow-1))}
+.auth-art.auth-photo .auth-photo-img{position:absolute;inset:0;z-index:-2;width:100%;height:100%;object-fit:cover}
+.auth-art.auth-photo::after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(to top,rgb(8 10 14 / .86),rgb(8 10 14 / .25) 55%,transparent)}
+.auth-art.auth-photo .auth-art-name{color:#fff;text-shadow:0 2px 16px rgb(0 0 0 / .4)}
+.auth-art.auth-photo .auth-art-line{color:rgb(255 255 255 / .85)}
+
 /* a boutique shows its clothes tall, the way they hang */
 :root[data-decor="boutique"] .grid-cards{grid-template-columns:repeat(auto-fill,minmax(168px,1fr))}
 :root[data-decor="boutique"] .grid-card .pthumb.lg{aspect-ratio:3/4}
