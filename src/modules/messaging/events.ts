@@ -1226,6 +1226,24 @@ export const EVENTS: EventDef[] = [
 افتح الرابط وقول لنا «موافق» أو إيه اللي عايز يتعدّل:
 {{link}}`,
   },
+  // ---------------------------------------------------------------- the tutoring centre (M35)
+  {
+    key: 'tutor_absent', ar: 'غياب طالب', en: 'Student absent',
+    desc: 'لولي الأمر لما الطالب يغيب عن حصة مجموعته (من زرار «ابعت الغياب»).', descEn: 'To the parent when a student misses their group\'s lesson (from «send absences»).',
+    audience: 'customer', since: 35, module: 'tutoring', manual: true,
+    vars: [V.store, { key: 'student', ar: 'اسم الطالب', en: 'Student', sample: 'يوسف أحمد' }, { key: 'group', ar: 'المجموعة', en: 'Group', sample: 'فيزياء تالتة ثانوي' }, { key: 'date', ar: 'اليوم', en: 'Day', sample: '2026-11-09' }],
+    body: `*{{store}}*
+نحيطكم علمًا إن {{student}} غاب النهارده عن حصة {{group}} ({{date}}).
+لو فيه ظرف، يا ريت تبلّغونا.`,
+  },
+  {
+    key: 'tutor_grade', ar: 'درجة امتحان', en: 'Test mark',
+    desc: 'لولي الأمر لما تتسجل درجة امتحان للطالب.', descEn: 'To the parent when a test mark is recorded.',
+    audience: 'customer', since: 35, module: 'tutoring', manual: true,
+    vars: [V.store, { key: 'student', ar: 'اسم الطالب', en: 'Student', sample: 'يوسف أحمد' }, { key: 'group', ar: 'المجموعة', en: 'Group', sample: 'فيزياء تالتة ثانوي' }, { key: 'test', ar: 'الامتحان', en: 'Test', sample: 'امتحان الشهر' }, { key: 'score', ar: 'الدرجة', en: 'Mark', sample: '18 / 20' }],
+    body: `*{{store}}*
+درجة {{student}} في {{test}} ({{group}}): *{{score}}*`,
+  },
 ];
 
 export const EVENT_KEYS = EVENTS.map((e) => e.key);

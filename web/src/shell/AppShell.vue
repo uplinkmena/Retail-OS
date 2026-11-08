@@ -89,7 +89,7 @@ const branchLabel = computed(() => { const b = me.value?.branches || []; if (me.
 
 const nursery = computed(() => hasModule('nursery'));
 /** which business owns the first screen: a nursery, then a hall, then a rental shop; anything else opens on the store */
-const homeKind = computed(() => (nursery.value ? 'nursery' : hasModule('events_hall') ? 'events' : hasModule('rental') ? 'rental' : hasModule('laundry') ? 'laundry' : me.value?.tenant.template === 'BAKERY' ? 'bakery' : me.value?.tenant.template === 'PERFUMES' && hasModule('perfume_bar') ? 'perfume' : hasModule('vet_clinic') ? 'vet' : hasModule('butchery') ? 'butcher' : hasModule('florist') ? 'florist' : hasModule('contractors') ? 'contractors' : hasModule('bookshop') ? 'books' : hasModule('auto_parts') ? 'parts' : hasModule('optics') ? 'optics' : hasModule('tailoring') ? 'tailor' : hasModule('print_shop') ? 'press' : hasModule('workshop') ? 'workshop' : ''));
+const homeKind = computed(() => (nursery.value ? 'nursery' : hasModule('events_hall') ? 'events' : hasModule('rental') ? 'rental' : hasModule('laundry') ? 'laundry' : me.value?.tenant.template === 'BAKERY' ? 'bakery' : me.value?.tenant.template === 'PERFUMES' && hasModule('perfume_bar') ? 'perfume' : hasModule('vet_clinic') ? 'vet' : hasModule('tutoring') ? 'tutor' : hasModule('gaming') ? 'gaming' : hasModule('butchery') ? 'butcher' : hasModule('florist') ? 'florist' : hasModule('contractors') ? 'contractors' : hasModule('bookshop') ? 'books' : hasModule('auto_parts') ? 'parts' : hasModule('optics') ? 'optics' : hasModule('tailoring') ? 'tailor' : hasModule('print_shop') ? 'press' : hasModule('workshop') ? 'workshop' : ''));
 /** A business that is not a shop sees only its own work: a laundry has no products, labels, till or online orders. */
 const HIDE: Record<string, string[]> = { laundry: ['/products', '/catalog', '/labels', '/pos', '/orders', '/delivery'], bakery: ['/production', '/custom-orders'], vet: ['/today', '/appointments', '/queue'] };
 const allGroups = computed(() => [
@@ -134,6 +134,19 @@ const allGroups = computed(() => [
     { to: homeKind.value === 'florist' ? '/' : '/florist/today', label: t('التوصيلات'), icon: 'truck', perm: 'florist.view', mod: 'florist', own: true },
     { to: '/florist/new', label: t('طلب ورد جديد'), icon: 'plus', perm: 'florist.order', mod: 'florist', own: true },
     { to: '/florist/occasions', label: t('مناسبات العملاء'), icon: 'calendar', perm: 'florist.view', mod: 'florist', own: true },
+  ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
+  // a tutoring centre: the door, groups and teachers, students, fees
+  { label: t('السنتر'), items: [
+    { to: homeKind.value === 'tutor' ? '/' : '/tutor/today', label: t('الرئيسية'), icon: 'home', perm: 'tutor.view', mod: 'tutoring', own: true },
+    { to: '/tutor/attend', label: t('الحضور بالكارنيه'), icon: 'barcode', perm: 'tutor.attend', mod: 'tutoring', own: true },
+    { to: '/tutor/groups', label: t('المجموعات والمدرسين'), icon: 'calendar', perm: 'tutor.view', mod: 'tutoring', own: true },
+    { to: '/tutor/students', label: t('الطلاب'), icon: 'users', perm: 'tutor.view', mod: 'tutoring', own: true },
+    { to: '/tutor/fees', label: t('الاشتراكات والحسابات'), icon: 'wallet', perm: 'tutor.view', mod: 'tutoring', own: true },
+  ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
+  // a gaming lounge: the board of consoles and their rates
+  { label: t('الصالة'), items: [
+    { to: homeKind.value === 'gaming' ? '/' : '/gaming/board', label: t('الأجهزة دلوقتي'), icon: 'gamepad', perm: 'gaming.view', mod: 'gaming', own: true },
+    { to: '/gaming/setup', label: t('الأجهزة والأسعار'), icon: 'sliders', perm: 'gaming.manage', mod: 'gaming', own: true },
   ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
   // a bookshop: the school lists, their orders, the copier, the outside books
   { label: t('المكتبة'), items: [

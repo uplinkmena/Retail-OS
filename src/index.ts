@@ -106,6 +106,8 @@ import { autopartsRoutes } from './modules/autoparts/routes';
 import { butcheryRoutes } from './modules/butchery/routes';
 import { contractorsRoutes, timberRoutes } from './modules/contractors/routes';
 import { floristRoutes } from './modules/florist/routes';
+import { tutoringRoutes } from './modules/tutoring/routes';
+import { gamingRoutes } from './modules/gaming/routes';
 import { workshopRoutes } from './modules/workshop/routes';
 import { tailorRoutes, pressRoutes, opticsRoutes } from './modules/workshop/vertical-routes';
 import { bookshopTick } from './modules/bookshop/ticks';
@@ -303,6 +305,8 @@ async function main() {
       await store.register(contractorsRoutes);
       await store.register(timberRoutes);
       await store.register(floristRoutes);
+      await store.register(tutoringRoutes);
+      await store.register(gamingRoutes);
       await store.register(workshopRoutes);
       await store.register(tailorRoutes);
       await store.register(pressRoutes);

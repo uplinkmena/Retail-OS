@@ -107,6 +107,16 @@ const routes = [
   { path: '/florist/new', component: () => import('./views/FloristOrderNew.vue') },
   { path: '/florist/occasions', component: () => import('./views/FloristOccasions.vue') },
   { path: '/florist/:id/card', component: () => import('./views/FloristCard.vue'), meta: { bare: true } },
+  // the tutoring centre: today, the door, groups and teachers, students and their cards, fees
+  { path: '/tutor/today', component: () => import('./views/TutorHome.vue') },
+  { path: '/tutor/attend', component: () => import('./views/TutorAttend.vue') },
+  { path: '/tutor/groups', component: () => import('./views/TutorGroups.vue') },
+  { path: '/tutor/students', component: () => import('./views/TutorStudents.vue') },
+  { path: '/tutor/fees', component: () => import('./views/TutorFees.vue') },
+  { path: '/tutor/cards', component: () => import('./views/TutorCards.vue'), meta: { bare: true } },
+  // the gaming lounge: the board and the consoles
+  { path: '/gaming/board', component: () => import('./views/GamingBoard.vue') },
+  { path: '/gaming/setup', component: () => import('./views/GamingSetup.vue') },
   // the tailor and the print shop run on the same job engine, each in its own words: same screens, their own door
   { path: '/tailor/today', component: () => import('./views/TailorHome.vue') },
   { path: '/tailor', component: () => import('./views/JobsBoard.vue') },
