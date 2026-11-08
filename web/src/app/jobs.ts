@@ -3,7 +3,7 @@ import { t } from '../i18n';
 import { hasModule } from './session';
 
 /** The workshop's shared words: the trades, where a job stands, how a thing is priced, and dates in the workshop's own clock. */
-export const TRADE = (): Record<string, string> => ({ aluminium: t('ألوميتال'), metal: t('حدادة'), carpentry: t('نجارة'), general: t('ورشة عامة'), tailor: t('تفصيل'), print: t('مطبعة') });
+export const TRADE = (): Record<string, string> => ({ aluminium: t('ألوميتال'), metal: t('حدادة'), carpentry: t('نجارة'), general: t('ورشة عامة'), tailor: t('تفصيل'), print: t('مطبعة'), optics: t('نظارات') });
 export const STATUS = (): Record<string, string> => ({ enquiry: t('طلب جديد'), visit: t('معاينة'), quoted: t('عرض سعر'), approved: t('مستنية العربون'), in_progress: t('في التنفيذ'), ready: t('جاهزة'), done: t('اتسلّمت'), cancelled: t('اتلغت') });
 export const STATUS_TONE: Record<string, any> = { enquiry: 'info', visit: 'info', quoted: 'warning', approved: 'warning', in_progress: 'primary', ready: 'success', done: 'neutral', cancelled: 'neutral' };
 export const PRICING = (): Record<string, string> => ({ m2: t('بالمتر المربع'), metre: t('بالمتر الطولي'), piece: t('بالقطعة'), hour: t('بالساعة') });
@@ -54,10 +54,10 @@ export function fromLocalInput(local: string, tz: string): string | null {
 export const dayIn = (s: string | null | undefined, tz: string) => (s ? new Date(s).toLocaleDateString('en-CA', { timeZone: tz }) : '');
 
 /* ---- the three products on this engine: a workshop, a tailor, a print shop — each in its own words, under its own address */
-export type Vertical = 'workshop' | 'tailor' | 'press';
+export type Vertical = 'workshop' | 'tailor' | 'press' | 'optics';
 export function useVertical() {
-  const kind = computed<Vertical>(() => (hasModule('tailoring') ? 'tailor' : hasModule('print_shop') ? 'press' : 'workshop'));
-  const base = computed(() => (kind.value === 'tailor' ? '/tailor' : kind.value === 'press' ? '/press' : '/jobs'));
+  const kind = computed<Vertical>(() => (hasModule('optics') ? 'optics' : hasModule('tailoring') ? 'tailor' : hasModule('print_shop') ? 'press' : 'workshop'));
+  const base = computed(() => (kind.value === 'optics' ? '/optics' : kind.value === 'tailor' ? '/tailor' : kind.value === 'press' ? '/press' : '/jobs'));
   const w = computed(() => WORDS[kind.value]());
   return { kind, base, w };
 }
@@ -66,6 +66,8 @@ const WORDS: Record<Vertical, () => Record<string, string>> = {
     team: t('الصنايعية وأجورهم'), wages: t('أجور الصنايعية'), appt: t('ميعاد التركيب'), apptShort: t('التركيب'), setup: t('إعداد الورشة'), boardHint: t('كل شغلانة في عمودها: من الطلب للمعاينة لعرض السعر للتنفيذ للتسليم.') }),
   tailor: () => ({ job: t('الطلبية'), jobs: t('طلبات التفصيل'), newJob: t('طلبية تفصيل جديدة'), home: t('التفصيل النهارده'), quote: t('حساب الطلبية'), makeQuote: t('احسب الطلبية'), editQuote: t('عدّل الطلبية'), lines: t('القطع'), addLine: t('ضيف قطعة'),
     team: t('الخياطين وأجورهم'), wages: t('أجور الخياطين'), appt: t('ميعاد البروفة'), apptShort: t('البروفة'), setup: t('إعداد الترزي'), boardHint: t('كل طلبية في مرحلتها: من الاستلام للقص للخياطة للبروفة للتسليم.') }),
+  optics: () => ({ job: t('طلب النظارة'), jobs: t('طلبات النظارات'), newJob: t('نظارة جديدة'), home: t('المحل النهارده'), quote: t('حساب النظارة'), makeQuote: t('احسب النظارة'), editQuote: t('عدّل الطلب'), lines: t('البنود'), addLine: t('ضيف بند'),
+    team: t('الفنيين وأجورهم'), wages: t('أجور الفنيين'), appt: t('ميعاد الاستلام'), apptShort: t('الاستلام'), setup: t('إعداد النظارات'), boardHint: t('كل نظارة في مرحلتها: من الطلب للمعمل لوصول العدسات للتركيب للتسليم.') }),
   press: () => ({ job: t('الطلب'), jobs: t('الطلبات'), newJob: t('طلب جديد'), home: t('المطبعة النهارده'), quote: t('عرض السعر'), makeQuote: t('اعمل عرض السعر'), editQuote: t('عدّل عرض السعر'), lines: t('البنود'), addLine: t('ضيف بند'),
     team: t('الفريق وأجورهم'), wages: t('أجور الفريق'), appt: t('ميعاد التركيب'), apptShort: t('التركيب'), setup: t('إعداد المطبعة'), boardHint: t('كل طلب في مرحلته: من التصميم للبروفة للطباعة للتشطيب للتسليم.') }),
 };

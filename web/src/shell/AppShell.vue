@@ -89,7 +89,7 @@ const branchLabel = computed(() => { const b = me.value?.branches || []; if (me.
 
 const nursery = computed(() => hasModule('nursery'));
 /** which business owns the first screen: a nursery, then a hall, then a rental shop; anything else opens on the store */
-const homeKind = computed(() => (nursery.value ? 'nursery' : hasModule('events_hall') ? 'events' : hasModule('rental') ? 'rental' : hasModule('laundry') ? 'laundry' : me.value?.tenant.template === 'BAKERY' ? 'bakery' : me.value?.tenant.template === 'PERFUMES' && hasModule('perfume_bar') ? 'perfume' : hasModule('vet_clinic') ? 'vet' : hasModule('butchery') ? 'butcher' : hasModule('contractors') ? 'contractors' : hasModule('bookshop') ? 'books' : hasModule('auto_parts') ? 'parts' : hasModule('tailoring') ? 'tailor' : hasModule('print_shop') ? 'press' : hasModule('workshop') ? 'workshop' : ''));
+const homeKind = computed(() => (nursery.value ? 'nursery' : hasModule('events_hall') ? 'events' : hasModule('rental') ? 'rental' : hasModule('laundry') ? 'laundry' : me.value?.tenant.template === 'BAKERY' ? 'bakery' : me.value?.tenant.template === 'PERFUMES' && hasModule('perfume_bar') ? 'perfume' : hasModule('vet_clinic') ? 'vet' : hasModule('butchery') ? 'butcher' : hasModule('florist') ? 'florist' : hasModule('contractors') ? 'contractors' : hasModule('bookshop') ? 'books' : hasModule('auto_parts') ? 'parts' : hasModule('optics') ? 'optics' : hasModule('tailoring') ? 'tailor' : hasModule('print_shop') ? 'press' : hasModule('workshop') ? 'workshop' : ''));
 /** A business that is not a shop sees only its own work: a laundry has no products, labels, till or online orders. */
 const HIDE: Record<string, string[]> = { laundry: ['/products', '/catalog', '/labels', '/pos', '/orders', '/delivery'], bakery: ['/production', '/custom-orders'], vet: ['/today', '/appointments', '/queue'] };
 const allGroups = computed(() => [
@@ -129,6 +129,12 @@ const allGroups = computed(() => [
     { to: '/timber', label: t('التقطيع والتكعيب'), icon: 'cut', perm: 'timber.cut', mod: 'timber', own: true },
     { to: '/contractors/setup', label: hasModule('timber') ? t('إعداد الأخشاب') : t('إعداد المعرض'), icon: 'sliders', perm: 'contractor.view', mod: 'contractors', own: true },
   ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
+  // a florist: the day's deliveries, new orders, customers' occasions
+  { label: t('الورد'), items: [
+    { to: homeKind.value === 'florist' ? '/' : '/florist/today', label: t('التوصيلات'), icon: 'truck', perm: 'florist.view', mod: 'florist', own: true },
+    { to: '/florist/new', label: t('طلب ورد جديد'), icon: 'plus', perm: 'florist.order', mod: 'florist', own: true },
+    { to: '/florist/occasions', label: t('مناسبات العملاء'), icon: 'calendar', perm: 'florist.view', mod: 'florist', own: true },
+  ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
   // a bookshop: the school lists, their orders, the copier, the outside books
   { label: t('المكتبة'), items: [
     { to: homeKind.value === 'books' ? '/' : '/books', label: t('الرئيسية'), icon: 'home', perm: 'book.view', mod: 'bookshop', own: true },
@@ -145,7 +151,15 @@ const allGroups = computed(() => [
     { to: '/jobs/new', label: t('شغلانة جديدة'), icon: 'plus', perm: 'job.manage', mod: 'workshop', own: true },
     { to: '/jobs/wages', label: t('أجور الصنايعية'), icon: 'users', perm: 'job.money', mod: 'workshop', own: true },
     { to: '/jobs/setup', label: t('إعداد الورشة'), icon: 'sliders', perm: 'job.view', mod: 'workshop', own: true },
-  ].filter((i) => !hasModule('tailoring') && !hasModule('print_shop') && (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
+  ].filter((i) => !hasModule('tailoring') && !hasModule('print_shop') && !hasModule('optics') && (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
+  { label: t('النظارات'), items: [
+    { to: homeKind.value === 'optics' ? '/' : '/optics/today', label: t('الرئيسية'), icon: 'home', perm: 'job.view', mod: 'optics', own: true },
+    { to: '/optics/new', label: t('نظارة جديدة'), icon: 'plus', perm: 'job.manage', mod: 'optics', own: true },
+    { to: '/optics', label: t('طلبات النظارات'), icon: 'layers', perm: 'job.view', mod: 'optics', own: true },
+    { to: '/optics/rx', label: t('مقاسات النظر'), icon: 'eye', perm: 'optics.view', mod: 'optics', own: true },
+    { to: '/optics/wages', label: t('أجور الفنيين'), icon: 'users', perm: 'job.money', mod: 'optics', own: true },
+    { to: '/optics/setup', label: t('إعداد النظارات'), icon: 'sliders', perm: 'job.view', mod: 'optics', own: true },
+  ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
   { label: t('الترزي'), items: [
     { to: homeKind.value === 'tailor' ? '/' : '/tailor/today', label: t('الرئيسية'), icon: 'home', perm: 'job.view', mod: 'tailoring', own: true },
     { to: '/tailor', label: t('طلبات التفصيل'), icon: 'layers', perm: 'job.view', mod: 'tailoring', own: true },

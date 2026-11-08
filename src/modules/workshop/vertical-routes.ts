@@ -8,7 +8,8 @@ import { IMAGE_TYPES, MAX_IMAGE_BYTES, storeImage } from '../../platform/media';
 import { publicUrl } from '../../platform/public-url';
 import { MEASURES, createProfile, listProfiles, profileHistory, saveSizes, sizesOut, updateProfile, type TlCtx } from './tailor';
 import { addProof, decide, listProofs, markSent, recordApproval, type PrCtx } from './press';
-import { afterProof, tellCustomer, wsSettings, type WsCtx } from './core';
+import { afterProof, findOrMakeCustomer, tellCustomer, wsSettings, type WsCtx } from './core';
+import { addExam, examHistory, peopleOf, personWithExam, rxDiff } from './optics';
 
 /** The tailor's and the print shop's own doors on the job engine: a customer's people and their sizes, and the proofs. */
 
@@ -118,5 +119,66 @@ export async function pressRoutes(app: FastifyInstance) {
       await afterProof(c, ctx, id, 'approved', b.note, ctx.userLabel, proof.version);
       return { proof, proofs: await listProofs(c, t.id, id) };
     });
+  });
+}
+
+/** The optics shop's own doors on the job engine: each customer's people and every eye test, and the shop's day. */
+export async function opticsRoutes(app: FastifyInstance) {
+  app.addHook('preHandler', needModule('optics'));
+  const rxIn = z.object({ od_sph: z.any().optional(), od_cyl: z.any().optional(), od_axis: z.any().optional(), od_add: z.any().optional(), os_sph: z.any().optional(), os_cyl: z.any().optional(), os_axis: z.any().optional(), os_add: z.any().optional(), pd: z.any().optional() });
+  const examExtra = { use: z.enum(['distance', 'near', 'both']).default('distance'), source: z.enum(['shop', 'doctor']).default('shop'), doctor: optText(80), notes: optText(300) };
+
+  /** The day: glasses ready to hand over, at the lab, due today or late, tests today. */
+  app.get('/optics/today', { preHandler: need('job.view') }, async (req) => {
+    const t = tenant(req); const today = new Date().toLocaleDateString('en-CA', { timeZone: t.timezone });
+    return withTenant(t.id, async (c) => {
+      const jobs = await rows<any>(c, `SELECT id, code, customer_label, phone, title, status, stage, due_on, total, paid, created_at FROM ws_jobs WHERE tenant_id=$1 AND trade='optics' AND status IN ('approved','in_progress','ready') ORDER BY due_on NULLS LAST, created_at LIMIT 80`, [t.id]);
+      const exams = (await row<any>(c, `SELECT count(*)::int AS n FROM op_exams WHERE tenant_id=$1 AND (at AT TIME ZONE $3)::date=$2::date`, [t.id, today, t.timezone]))!.n;
+      const day = await row<any>(c, `SELECT count(*)::int AS n, coalesce(sum(s.total),0) AS total FROM sales s WHERE s.tenant_id=$1 AND (s.created_at AT TIME ZONE $3)::date=$2::date AND s.status='completed'`, [t.id, today, t.timezone]);
+      const out = jobs.map((j) => ({ ...j, total: Number(j.total), paid: Number(j.paid), due_on: j.due_on ? String(j.due_on instanceof Date ? j.due_on.toISOString() : j.due_on).slice(0, 10) : null }));
+      return { today, ready: out.filter((j) => j.status === 'ready'), lab: out.filter((j) => j.status === 'in_progress' || j.status === 'approved'),
+        counts: { ready: out.filter((j) => j.status === 'ready').length, lab: out.filter((j) => j.status !== 'ready').length, late: out.filter((j) => j.status !== 'ready' && j.due_on && j.due_on < today).length, exams, sales: day?.n ?? 0, total: Number(day?.total || 0) } };
+    });
+  });
+  /** Who has been tested: by the customer's name or phone, or the person's name; the latest first. */
+  app.get('/optics/people', { preHandler: need('optics.view') }, async (req) => {
+    const t = tenant(req); const q = z.object({ q: z.string().trim().max(60).default('') }).parse(req.query || {});
+    const digits = q.q.replace(/\D/g, ''); const like = `%${q.q.replace(/[%_\\]/g, (m) => '\\' + m)}%`;
+    return withTenant(t.id, async (c) => ({ items: (await rows<any>(c, `SELECT p.id, p.person, p.gender, p.customer_id, cu.name AS customer_name, cu.phone AS customer_phone,
+          (SELECT max(e.at) FROM op_exams e WHERE e.tenant_id=p.tenant_id AND e.profile_id=p.id) AS last_at, (SELECT count(*)::int FROM op_exams e WHERE e.tenant_id=p.tenant_id AND e.profile_id=p.id) AS tests
+        FROM tl_profiles p JOIN customers cu ON cu.id=p.customer_id AND cu.tenant_id=p.tenant_id
+       WHERE p.tenant_id=$1 AND p.status='active' AND ($2 = '' OR cu.name ILIKE $3 OR p.person ILIKE $3 OR ($4 <> '' AND length($4) >= 4 AND regexp_replace(coalesce(cu.phone,''),'\\D','','g') LIKE '%' || $4 || '%'))
+       ORDER BY last_at DESC NULLS LAST, p.created_at DESC LIMIT 40`, [t.id, q.q, like, digits])) }));
+  });
+  app.get('/optics/customers/:id/people', { preHandler: need('optics.view') }, async (req) => {
+    const t = tenant(req); const { id } = idParam.parse(req.params);
+    return withTenant(t.id, async (c) => ({ items: await peopleOf(c, t.id, id) }));
+  });
+  app.get('/optics/people/:id', { preHandler: need('optics.view') }, async (req) => {
+    const t = tenant(req); const { id } = idParam.parse(req.params);
+    return withTenant(t.id, async (c) => {
+      const p = await row<any>(c, `SELECT p.*, cu.name AS customer_name, cu.phone AS customer_phone FROM tl_profiles p JOIN customers cu ON cu.id=p.customer_id AND cu.tenant_id=p.tenant_id WHERE p.tenant_id=$1 AND p.id=$2`, [t.id, id]);
+      if (!p) throw errors.notFound('Person');
+      const history = await examHistory(c, t.id, id);
+      return { profile: p, history, diff: history[0] ? rxDiff(history[0], history[1] ?? null) : {} };
+    });
+  });
+  /** A new person (and the customer, when new) with the first test written at once. */
+  app.post('/optics/people', { preHandler: need('optics.exam') }, async (req, reply) => {
+    const t = tenant(req);
+    const b = z.object({ customer_id: uuid.nullish(), customer_label: optText(80), phone: optText(30), person: z.string().trim().min(2).max(80), gender: z.enum(['male', 'female', 'child']).default('male'), rx: rxIn.nullish(), ...examExtra }).parse(req.body);
+    reply.code(201);
+    return withTenant(t.id, async (c) => {
+      let customerId = b.customer_id ?? null;
+      if (!customerId) {
+        if (!b.phone || !(b.customer_label || b.person)) throw errors.validation('Who is the customer', 'اكتب اسم العميل وموبايله');
+        customerId = await findOrMakeCustomer(c, wctx(req), b.customer_label || b.person, b.phone);
+      }
+      return { customer_id: customerId, ...(await personWithExam(c, tctx(req), { ...b, customer_id: customerId })) };
+    });
+  });
+  app.post('/optics/people/:id/exams', { preHandler: need('optics.exam') }, async (req, reply) => {
+    const t = tenant(req); const { id } = idParam.parse(req.params); const b = rxIn.extend(examExtra).parse(req.body); reply.code(201);
+    return withTenant(t.id, (c) => addExam(c, tctx(req), id, b, b));
   });
 }

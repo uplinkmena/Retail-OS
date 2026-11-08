@@ -22,7 +22,7 @@ import { type WsCtx, type Trade, TRADES, WORKSHOP_TRADES, TRADE_AR, PRICINGS, DE
 /** The workshop's doors: its setup and what it makes, the jobs board, one job and everything done to it, the wages — and the customer's app. */
 
 const uuid = z.string().uuid();
-const trade = z.enum(['aluminium', 'metal', 'carpentry', 'general', 'tailor', 'print']);
+const trade = z.enum(['aluminium', 'metal', 'carpentry', 'general', 'tailor', 'print', 'optics']);
 const pricing = z.enum(['m2', 'metre', 'piece', 'hour']);
 const method = z.enum(['cash', 'card', 'wallet', 'transfer']);
 const stamp = z.string().datetime({ offset: true });
@@ -74,7 +74,7 @@ export async function workshopRoutes(app: FastifyInstance) {
   app.put('/jobs/settings', { preHandler: need('job.manage') }, async (req) => {
     const t = tenant(req);
     const stageList = z.array(z.string().trim().min(1).max(40)).min(1).max(8).optional();
-    const b = z.object({ trades: z.array(trade).max(6), deposit_pct: z.coerce.number().min(0).max(100), stages: z.object({ aluminium: stageList, metal: stageList, carpentry: stageList, general: stageList, tailor: stageList, print: stageList }).optional(), warranty_text: optText(300) }).parse(req.body);
+    const b = z.object({ trades: z.array(trade).max(7), deposit_pct: z.coerce.number().min(0).max(100), stages: z.object({ aluminium: stageList, metal: stageList, carpentry: stageList, general: stageList, tailor: stageList, print: stageList, optics: stageList }).optional(), warranty_text: optText(300) }).parse(req.body);
     const stages: Record<Trade, string[]> = { ...DEFAULT_STAGES };
     for (const k of TRADES) if (b.stages?.[k]) stages[k] = b.stages[k]!;
     return withTenant(t.id, async (c) => {

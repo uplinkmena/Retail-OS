@@ -2,7 +2,7 @@ import { PoolClient } from 'pg';
 import { row, rows } from '../../platform/db';
 import { errors } from '../../platform/errors';
 import { Actor, auditIn } from '../../platform/audit';
-import { num } from '../inventory/service';
+import { applyMove, num } from '../inventory/service';
 import { m2 } from '../pos/service';
 import { PosCtx, type PaymentIn } from '../pos/sales';
 import { nextCounter } from '../catalog/service';
@@ -19,12 +19,12 @@ import { PROOF_STAGE, assertProofApproved, listProofs, waiting as proofsWaiting 
  * that spends the deposit. The customer hears on WhatsApp at each turn. Craftsmen are owed per job.
  */
 
-export type Trade = 'aluminium' | 'metal' | 'carpentry' | 'general' | 'tailor' | 'print';
-export const TRADES: Trade[] = ['aluminium', 'metal', 'carpentry', 'general', 'tailor', 'print'];
+export type Trade = 'aluminium' | 'metal' | 'carpentry' | 'general' | 'tailor' | 'print' | 'optics';
+export const TRADES: Trade[] = ['aluminium', 'metal', 'carpentry', 'general', 'tailor', 'print', 'optics'];
 /** The trades a general workshop picks from; the tailor and the print shop are products of their own, with a trade each. */
 export const WORKSHOP_TRADES: Trade[] = ['aluminium', 'metal', 'carpentry', 'general'];
-export const tradeOfModules = (has: (m: string) => boolean): Trade | null => (has('tailoring') ? 'tailor' : has('print_shop') ? 'print' : null);
-export const TRADE_AR: Record<Trade, string> = { aluminium: 'ألوميتال', metal: 'حدادة', carpentry: 'نجارة', general: 'ورشة عامة', tailor: 'تفصيل', print: 'مطبعة' };
+export const tradeOfModules = (has: (m: string) => boolean): Trade | null => (has('optics') ? 'optics' : has('tailoring') ? 'tailor' : has('print_shop') ? 'print' : null);
+export const TRADE_AR: Record<Trade, string> = { aluminium: 'ألوميتال', metal: 'حدادة', carpentry: 'نجارة', general: 'ورشة عامة', tailor: 'تفصيل', print: 'مطبعة', optics: 'نظارات' };
 export type Pricing = 'm2' | 'metre' | 'piece' | 'hour';
 export const PRICINGS: Pricing[] = ['m2', 'metre', 'piece', 'hour'];
 export type Sketch = 'opening' | 'box' | 'none' | 'banner';
@@ -32,7 +32,7 @@ export type Status = 'enquiry' | 'visit' | 'quoted' | 'approved' | 'in_progress'
 export const OPEN: Status[] = ['enquiry', 'visit', 'quoted', 'approved', 'in_progress', 'ready'];
 
 /** The production stages of each trade — before «ready». A workshop may rename them in its setup. */
-export const DEFAULT_STAGES: Record<Trade, string[]> = { aluminium: ['قص', 'تجميع', 'تركيب الزجاج'], metal: ['قص ولحام', 'تشطيب ودهان'], carpentry: ['قص', 'تجميع', 'دهان وتشطيب'], general: ['قيد التنفيذ'], tailor: ['قص', 'خياطة', 'بروفة', 'تشطيب وكوي'], print: ['تصميم', 'بروفة', 'طباعة', 'تشطيب'] };
+export const DEFAULT_STAGES: Record<Trade, string[]> = { aluminium: ['قص', 'تجميع', 'تركيب الزجاج'], metal: ['قص ولحام', 'تشطيب ودهان'], carpentry: ['قص', 'تجميع', 'دهان وتشطيب'], general: ['قيد التنفيذ'], tailor: ['قص', 'خياطة', 'بروفة', 'تشطيب وكوي'], print: ['تصميم', 'بروفة', 'طباعة', 'تشطيب'], optics: ['اتطلبت من المعمل', 'العدسات وصلت', 'تركيب وظبط'] };
 export type WsSettings = { trades: Trade[]; deposit_pct: number; stages: Record<Trade, string[]>; warranty_text: string | null; seeded: Trade[] };
 export const WS_DEFAULTS: WsSettings = { trades: [], deposit_pct: 50, stages: DEFAULT_STAGES, warranty_text: null, seeded: [] };
 export function wsSettings(s: any): WsSettings {
@@ -60,6 +60,8 @@ const FLEX = { key: 'material', label: 'الخامة', choices: [{ label: 'فل�
 const SIGNMAT = { key: 'material', label: 'الخامة', choices: [{ label: 'فلكس', pct: 0, add: 0 }, { label: 'أكريليك', pct: 50, add: 0 }, { label: 'ألوميتال بوند', pct: 30, add: 0 }] };
 const LED = { key: 'light', label: 'الإضاءة', choices: [{ label: 'من غير', pct: 0, add: 0 }, { label: 'ليد', pct: 90, add: 0 }] };
 const CUT = { key: 'cut', label: 'القص', choices: [{ label: 'مستطيل', pct: 0, add: 0 }, { label: 'بالكونتور', pct: 10, add: 0 }] };
+const LENS = { key: 'lens', label: 'العدسة', choices: [{ label: 'عادية', pct: 0, add: 0 }, { label: 'مضادة للانعكاس', pct: 0, add: 250 }, { label: 'بلو كت (للشاشات)', pct: 0, add: 350 }, { label: 'فوتوكروميك (بتغمق في الشمس)', pct: 0, add: 600 }, { label: 'ملتي فوكال', pct: 0, add: 1500 }] };
+const INDEX = { key: 'index', label: 'السُمك', choices: [{ label: '1.56 عادي', pct: 0, add: 0 }, { label: '1.61 رفيع', pct: 0, add: 300 }, { label: '1.67 رفيع جدًا', pct: 0, add: 700 }] };
 const M = (...keys: string[]) => ({ meta: { measures: MEASURES.map((m) => m.key).filter((k) => keys.includes(k)) } });
 const UPPER = ['neck', 'shoulder', 'chest', 'waist', 'hips', 'sleeve', 'length'];
 const LOWER = ['waist', 'hips', 'rise', 'thigh', 'trouser_length', 'bottom'];
@@ -73,6 +75,8 @@ const STARTER: Record<Trade, [string, Pricing, number, Sketch, any[], { min?: nu
     ['فلاير A4', 'piece', 5, 'none', [PAPER, SIDES], { tiers: [{ from: 500, price: 2.5 }, { from: 1000, price: 1.8 }, { from: 5000, price: 1.2 }], meta: { size: { w: 21, h: 29.7 }, min_total: 200 } }],
     ['بنر فلكس', 'm2', 120, 'banner', [FLEX], { min: 150 }], ['رول أب (85 × 200)', 'piece', 650, 'banner', [], { meta: { size: { w: 85, h: 200 } } }], ['ستيكر', 'm2', 220, 'banner', [CUT], { min: 100 }],
     ['لافتة محل', 'm2', 600, 'banner', [SIGNMAT, LED], { min: 500 }], ['دفتر فواتير', 'piece', 85, 'none', [], { tiers: [{ from: 10, price: 70 }, { from: 50, price: 60 }] }], ['تصميم جديد', 'piece', 150, 'none', [], {}]],
+  optics: [['نظارة طبية كاملة (إطار + عدسات)', 'piece', 1200, 'none', [LENS, INDEX, RUSH]], ['عدسات طبية فقط', 'piece', 700, 'none', [LENS, INDEX, RUSH]], ['نظارة شمس طبية', 'piece', 1800, 'none', [INDEX, RUSH]],
+    ['عدسات لاصقة (علبة)', 'piece', 450, 'none', []], ['كشف نظر', 'piece', 100, 'none', []], ['تصليح / تغيير مسامير', 'piece', 50, 'none', []]],
   aluminium: [['شباك سحاب', 'm2', 1800, 'opening', [COLOR, GLASS]], ['شباك قلاب', 'm2', 2000, 'opening', [COLOR, GLASS]], ['باب ألوميتال', 'm2', 2200, 'opening', [COLOR, GLASS]], ['واجهة / تقفيل', 'm2', 2400, 'opening', [COLOR, GLASS]],
     ['سلك / ناموسية', 'm2', 450, 'opening', [COLOR]], ['كابينة شاور', 'm2', 2600, 'opening', [GLASS]], ['إكسسوار / عدة إضافية', 'piece', 150, 'none', []]],
   metal: [['باب حديد', 'm2', 1500, 'opening', [FINISH]], ['شباك حماية', 'm2', 900, 'opening', [FINISH]], ['بوابة', 'm2', 1700, 'opening', [FINISH]], ['درابزين سلم', 'metre', 650, 'none', [FINISH]], ['سور / سياج', 'metre', 800, 'none', [FINISH]], ['شغل حدادة بالساعة', 'hour', 120, 'none', []]],
@@ -125,6 +129,9 @@ export function cleanSpec(s: any): any {
   }
   if (typeof s.style === 'string' && s.style.trim()) out.style = s.style.trim().slice(0, 200);
   if (s.save === false) out.save = false;
+  // optics: the prescription the glasses are made to, and the frame taken from the shelf
+  if (Number.isInteger(Number(s.rx_id)) && Number(s.rx_id) > 0) out.rx_id = Number(s.rx_id);
+  if (s.frame && typeof s.frame === 'object' && typeof s.frame.variant_id === 'string' && /^[0-9a-f-]{36}$/i.test(s.frame.variant_id)) out.frame = { variant_id: s.frame.variant_id, name: String(s.frame.name || '').trim().slice(0, 120) || undefined };
   if (s.price_typed) out.price_typed = true;
   return out;
 }
@@ -361,10 +368,23 @@ export async function handover(c: PoolClient, ctx: WsCtx, pos: PosCtx, id: strin
   if (!['in_progress', 'ready'].includes(j.status)) throw errors.state('Only a job in the shop or ready is handed over', 'الشغلانة لازم تكون جاهزة');
   const variant = await serviceVariant(c, ctx.tenantId, '__job', 'شغلانة ورشة');
   const sale = await settle(c, pos, { variantId: variant, amount: num(j.total), note: `${j.code} — ${j.title || TRADE_AR[j.trade as Trade]} — ${j.customer_label}`, customerId: j.customer_id, held: m2(num(j.paid) - num(j.refunded)), doc: { kind: 'job', id }, rest });
+  if (j.trade === 'optics') await issueFrames(c, ctx, pos, id, sale);
   await c.query(`UPDATE ws_jobs SET status='done', stage=NULL, sale_id=$3, handed_at=now() WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, id, sale.id]);
   await log(c, ctx, id, 'done', null, photo ?? null);
   await auditIn(c, { tenantId: ctx.tenantId, actor: ctx.actor, action: 'workshop.handed_over', target: { type: 'ws_job', id, label: j.code }, after: { sale: sale.code, total: num(j.total) } });
   return { job: await jobView(c, ctx.tenantId, id), sale };
+}
+
+/** Optics: the frames the glasses were made in leave the shelf when the glasses are handed over (the invoice is the job's one line). */
+async function issueFrames(c: PoolClient, ctx: WsCtx, pos: PosCtx, jobId: string, sale: any) {
+  const lines = await rows<any>(c, `SELECT qty, spec FROM ws_job_lines WHERE tenant_id=$1 AND job_id=$2`, [ctx.tenantId, jobId]);
+  for (const l of lines) {
+    const vid = l.spec?.frame?.variant_id;
+    if (!vid) continue;
+    const v = await row<any>(c, `SELECT v.id, v.product_id, p.track_inventory FROM product_variants v JOIN products p ON p.id=v.product_id AND p.tenant_id=v.tenant_id WHERE v.tenant_id=$1 AND v.id=$2`, [ctx.tenantId, vid]);
+    if (!v?.track_inventory) continue;
+    await applyMove(c, { tenantId: ctx.tenantId, actor: ctx.actor, settings: { ...pos.inv, allow_negative: true } }, { warehouseId: pos.warehouseId, variantId: v.id, productId: v.product_id, qty: -Math.max(1, num(l.qty)), reason: 'sale', docType: 'sale', docId: sale.id, docCode: sale.code, note: 'إطار نظارة' });
+  }
 }
 
 /** Cancelling: what goes back leaves the drawer; what the workshop keeps becomes an invoice paid from the deposit. */

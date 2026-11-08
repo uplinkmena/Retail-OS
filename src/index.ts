@@ -105,8 +105,9 @@ import { bookshopRoutes } from './modules/bookshop/routes';
 import { autopartsRoutes } from './modules/autoparts/routes';
 import { butcheryRoutes } from './modules/butchery/routes';
 import { contractorsRoutes, timberRoutes } from './modules/contractors/routes';
+import { floristRoutes } from './modules/florist/routes';
 import { workshopRoutes } from './modules/workshop/routes';
-import { tailorRoutes, pressRoutes } from './modules/workshop/vertical-routes';
+import { tailorRoutes, pressRoutes, opticsRoutes } from './modules/workshop/vertical-routes';
 import { bookshopTick } from './modules/bookshop/ticks';
 import { trialControlRoutes, welcomeRoutes } from './modules/trials/routes';
 import { trialsTick } from './modules/trials/ticks';
@@ -301,9 +302,11 @@ async function main() {
       await store.register(butcheryRoutes);
       await store.register(contractorsRoutes);
       await store.register(timberRoutes);
+      await store.register(floristRoutes);
       await store.register(workshopRoutes);
       await store.register(tailorRoutes);
       await store.register(pressRoutes);
+      await store.register(opticsRoutes);
     });
   }, { prefix: '/api/v1' });
   // the kiosk door: a device token, one branch, prices and a pickup order, nothing else
