@@ -10,7 +10,10 @@ import type { FastifyInstance } from 'fastify';
  * GitHub refuses files over 100 MB and the repository is private, so a shop cannot be sent there. Server edition only.
  */
 
-export type Latest = { version: string; file: string; size: number; sha256: string; date?: string };
+export type Latest = { version: string; file: string; size: number; sha256: string; date?: string; tag: string };
+
+/** A file's size and time as one short mark: the same file, the same mark (its ETag, and the key of its link on the page). */
+export const fileTag = (st: fs.Stats) => `${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}`;
 
 /** Only plain names straight inside the folder, of the kinds a release puts there: no path, no hidden file, nothing else. */
 export const SAFE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,120}\.(exe|uplinko|pdf)$/;
@@ -21,7 +24,7 @@ export function readLatest(dir: string): Latest | null {
     if (typeof j?.version !== 'string' || typeof j?.file !== 'string' || !SAFE_NAME.test(j.file)) return null;
     const st = fs.statSync(path.join(dir, j.file));
     if (!st.isFile()) return null;
-    return { version: j.version, file: j.file, size: st.size, sha256: typeof j.sha256 === 'string' && /^[0-9a-f]{64}$/i.test(j.sha256) ? j.sha256.toLowerCase() : '', date: typeof j.date === 'string' ? j.date : undefined };
+    return { version: j.version, file: j.file, size: st.size, sha256: typeof j.sha256 === 'string' && /^[0-9a-f]{64}$/i.test(j.sha256) ? j.sha256.toLowerCase() : '', date: typeof j.date === 'string' ? j.date : undefined, tag: fileTag(st) };
   } catch {
     return null;
   }
@@ -48,7 +51,8 @@ const mb = (n: number) => `${Math.round(n / 1048576)} ميجا`;
 
 /** The page itself: no script, so it opens the same on an old phone, and the header rule of the rest of the site still holds. */
 export function downloadPage(latest: Latest | null, fonts = ''): string {
-  const file = latest ? `/download/${encodeURIComponent(latest.file)}` : '';
+  // the mark makes the link new for Cloudflare: its copy under the bare name was cut at 113 MB (2026-11-08) and would stall there
+  const file = latest ? `/download/${encodeURIComponent(latest.file)}?k=${latest.tag}` : '';
   const main = latest
     ? `<a class="get" href="${file}" download>نزّل البرنامج</a>
       <ul class="facts" aria-label="عن الملف">
@@ -158,7 +162,7 @@ export async function downloadRoutes(app: FastifyInstance, opts: { dir: string; 
     // never kept by Cloudflare: for a file it may keep, it ignores the browser's «the rest from byte N» and pulls the whole file from
     // here first, and over this server's slow upload that pull broke at ~110 MB every time (2026-11-08), so a dropped download could
     // never go on. Passed straight through, the browser's «استئناف» (or a download manager) picks up exactly where it stopped.
-    reply.header('Cache-Control', 'private, no-store').header('Accept-Ranges', 'bytes').header('ETag', `"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`)
+    reply.header('Cache-Control', 'private, no-store').header('Accept-Ranges', 'bytes').header('ETag', `"${fileTag(st)}"`)
       .header('Last-Modified', st.mtime.toUTCString()).header('Content-Disposition', `attachment; filename="${name}"`)
       .type(name.endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream');
     // a weak line that drops half-way picks up from where it stopped (the browser asks for the rest), never from the start

@@ -32,7 +32,10 @@ test('the page offers the newest installer with its real size, its version and i
   assert.equal(r.statusCode, 200);
   assert.match(String(r.headers['content-type']), /text\/html/);
   assert.equal(r.headers['cache-control'], 'no-cache');
-  assert.ok(r.body.includes(`href="/download/${FILE}"`));
+  assert.match(r.body, /href="\/download\/UPLINKO-Retail-OS-Setup-9\.9\.9\.exe\?k=[0-9a-f]+-[0-9a-f]+"/, 'a link Cloudflare has never kept');
+  const viaLink = await app.inject({ method: 'GET', url: `/download/${FILE}?k=${readLatest(dir)!.tag}`, headers: { range: 'bytes=0-3' } });
+  assert.equal(viaLink.statusCode, 206);
+  assert.equal(viaLink.rawPayload.toString(), '0123');
   assert.ok(r.body.includes('9.9.9') && r.body.includes(SUM));
   assert.ok(r.body.includes('dir="rtl"') && !r.body.includes('<script'), 'Arabic, right to left, and no script on it');
   assert.equal(readLatest(dir)?.size, BODY.length, 'the size is read from the file, not trusted from latest.json');
