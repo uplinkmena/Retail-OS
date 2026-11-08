@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { FastifyRequest } from 'fastify';
 import type { Actor } from './audit';
-import { config } from '../config';
 
 /** limit/offset are clamped (1..200, >=0) rather than rejected so a sloppy client still gets a sane page. */
 export const pageSchema = z.object({ limit: z.coerce.number().int().catch(50).transform((n) => Math.max(1, Math.min(200, n))).default(50), offset: z.coerce.number().int().catch(0).transform((n) => Math.max(0, n)).default(0) });
@@ -27,9 +26,10 @@ export const usernameSchema = z.string().trim().toLowerCase().min(3).max(40).reg
 /**
  * The shortest password allowed. The Windows program takes any password the shop likes (digits, letters or both; Ibrahim:
  * «ميبقاش في شرط»): it sits on the shop's own PC behind its door, with no line to the world. A server on the internet keeps
- * eight characters, because anyone may try to sign in to it.
+ * eight characters, because anyone may try to sign in to it. Read from the environment itself, as config.edition does, so these
+ * helpers load without the database settings that config insists on.
  */
-export const PASSWORD_MIN = config.edition === 'desktop' ? 1 : 8;
+export const PASSWORD_MIN = process.env.EDITION === 'desktop' ? 1 : 8;
 export const passwordSchema = z.string().min(PASSWORD_MIN, PASSWORD_MIN > 1 ? `at least ${PASSWORD_MIN} characters` : 'required').max(128);
 
 /** Actor for audit rows built from the authenticated request. */

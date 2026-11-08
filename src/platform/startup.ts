@@ -146,7 +146,8 @@ export function watchDatabase(
       await look();
       if (downSince) {
         log.warn({ seconds: Math.round((Date.now() - downSince) / 1000) }, 'the database answers again');
-        downSince = 0; kicked = 0; startup.dbService = onPc() ? 'running' : startup.dbService;
+        // what it said while away (e.g. «the database system is shutting down») is no longer true
+        downSince = 0; kicked = 0; startup.detail = ''; startup.dbService = onPc() ? 'running' : startup.dbService;
       }
     } catch (e: any) {
       if (!downSince) { downSince = Date.now(); log.warn({ err: String(e?.code || e?.message || e).slice(0, 120) }, 'the database stopped answering'); }

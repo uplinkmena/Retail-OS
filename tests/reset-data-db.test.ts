@@ -72,6 +72,20 @@ async function shop(s: Shop, slug: string, template: string) {
   await db!.tq(s.tid, `INSERT INTO customers(tenant_id, code, name, phone) VALUES ($1,'C-TEST','زبون تجربة','01000000001')`, [s.tid]);
   await db!.tq(s.tid, `INSERT INTO categories(tenant_id, name, sort) VALUES ($1,'قسم تجربة',99)`, [s.tid]);
   await sell(s); await sell(s);
+  // what a shop that really sold has in the tables written once (a real PC's reset failed on these: migration 041): an item with
+  // stock given an opening balance and sold (stock moves), a sale kept on the PC and sent later, and a customer's opening balance
+  const sugarId = await db!.withTenant(s.tid, (c) => cat!.writeProduct(c, catCtx as any, { kind: 'product', name: 'سكر', base_unit_id: s.piece, track_inventory: true, sold_by_weight: false, track_expiry: false, serial_kind: 'none', status: 'active', variants: [{ price: 30, cost: 20 }] } as any));
+  const sugar = (await db!.tq(s.tid, `SELECT id FROM product_variants WHERE tenant_id=$1 AND product_id=$2 AND is_default`, [s.tid, sugarId]))[0].id;
+  const docs = require('../src/modules/inventory/documents') as typeof import('../src/modules/inventory/documents');
+  await db!.withTenant(s.tid, async (c) => {
+    const ictx = { tenantId: s.tid, actor: { type: 'user' as const, id: s.user, label: 'owner' }, settings: inv!.invSettings({}) };
+    const d = await docs.createAdjustment(c, ictx as any, { warehouse_id: s.wh, kind: 'opening', lines: [{ variant_id: sugar, qty: 5 }] }, { modules: MODULES });
+    await docs.postAdjustment(c, ictx as any, d.id, { modules: MODULES, userId: s.user });
+  });
+  await db!.withTenant(s.tid, (c) => sales!.completeSale(c, ctx(s), { lines: [{ variant_id: sugar, qty: 1 }], payments: [{ method: 'cash', amount: 30 }] } as any));
+  await db!.tq(s.tid, `INSERT INTO offline_actions(tenant_id, client_id, kind, register_id, user_id, taken_at, status, payload) VALUES ($1,$2,'sale',$3,$4,now(),'applied','{}')`, [s.tid, `kept-${slug}`, s.reg, s.user]);
+  const cust = (await db!.tq(s.tid, `SELECT id FROM customers WHERE tenant_id=$1 LIMIT 1`, [s.tid]))[0].id;
+  await db!.tq(s.tid, `INSERT INTO customer_ledger(tenant_id, customer_id, kind, amount, balance_after) VALUES ($1,$2,'opening',50,50)`, [s.tid, cust]);
 }
 
 before(async () => {
@@ -135,6 +149,7 @@ test('a reset empties this shop and nothing of another, keeps the people and set
   await db!.pool.query(`UPDATE platform_settings SET value=$1 WHERE key='backup'`, [JSON.stringify({ enabled: true, local_dir: process.env.BACKUP_DIR, removable: { enabled: false }, remote: { kind: 'none' } })]);
   const was = await counts(A.tid), other = await counts(B.tid);
   assert.ok(was.sales >= 2 && was.products >= 1 && was.customers >= 1 && was.tenant_counters >= 1, 'the shop has something to wipe');
+  assert.ok(was.stock_moves >= 2 && was.offline_actions >= 1 && was.customer_ledger >= 1, 'and records written once, which only the reset may empty');
   const r = await app.inject({ method: 'POST', url: '/api/v1/settings/reset-data', payload: { password: 'Owner-Pass-1', confirm: ' صفّر ' } });
   assert.equal(r.statusCode, 200, r.body);
   const v = r.json();
@@ -163,4 +178,13 @@ test('a reset empties this shop and nothing of another, keeps the people and set
   assert.ok(counters.length > 0 && counters.every((c: any) => Number(c.value) === 1), `every number starts at 1 again: ${JSON.stringify(counters)}`);
   const audit = await db!.tq(A.tid, `SELECT action, result FROM audit_log WHERE tenant_id=$1 AND action='shop.data_reset' ORDER BY id`, [A.tid]);
   assert.deepEqual(audit.map((a: any) => a.result), ['denied', 'ok']);
+});
+
+test('outside the reset the records written once stay so, and one shop\'s reset never opens another\'s', { skip }, async () => {
+  await assert.rejects(db!.tq(B.tid, `DELETE FROM stock_moves WHERE tenant_id=$1`, [B.tid]), /append-only/);
+  await assert.rejects(db!.tq(B.tid, `UPDATE customer_ledger SET note='x' WHERE tenant_id=$1`, [B.tid]), /append-only/);
+  await assert.rejects(db!.withTenant(B.tid, async (c) => {
+    await c.query(`SELECT set_config('app.reset_tenant', $1, true)`, [A.tid]);
+    await c.query(`DELETE FROM stock_moves WHERE tenant_id=$1`, [B.tid]);
+  }), /append-only/, 'the reset of shop A does not let shop B\'s records go');
 });

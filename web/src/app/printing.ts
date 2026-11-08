@@ -215,9 +215,9 @@ function keptReceiptContext(): any {
  * False when it cannot be (no such printer, or no receipt printed here before): the caller opens a print window instead.
  */
 export async function printKept(local: any, opts: { cash?: boolean } = {}): Promise<boolean> {
-  if (!direct() || (devices.printer === 'windows' && devices.receipt_via === 'driver')) return false;
-  const ctx = keptReceiptContext();
-  if (!ctx?.store) return false;
+  if (!direct()) return false;
+  // no receipt printed on this PC yet (its first day, the database away): the shop's name heads it, the receipt as it starts
+  const ctx = keptReceiptContext() || { store: { name: local.store || '', currency: local.currency || 'EGP' }, branch: null, receipt: {}, footer: '' };
   const d = {
     store: ctx.store, branch: ctx.branch, footer: ctx.footer, qr: null, payments: local.payments || [],
     sale: {
@@ -227,12 +227,21 @@ export async function printKept(local: any, opts: { cash?: boolean } = {}): Prom
     lines: (local.lines || []).map((l: any) => ({ name: l.name, qty: l.qty, unit_price: l.unit_price ?? (Number(l.qty) ? Number(l.total) / Number(l.qty) : l.total), total: l.total, discount_amount: 0 })),
   };
   // its number comes later from the server: no barcode for a number it does not have yet
-  const rs = { ...(ctx.receipt || {}), show_barcode: false };
+  const rs = { ...(ctx.receipt || {}), show_barcode: false, copies: 1 };
   try {
+    // a printer with its own driver: the receipt page, from what this PC kept (the page reads it here, no server needed)
+    if (devices.printer === 'windows' && devices.receipt_via === 'driver' && devices.windows && ipc()) {
+      try { localStorage.setItem(KEPT_RECEIPT, JSON.stringify({ ...d, receipt: rs })); } catch { return false; }
+      await printPath('/receipt/kept?silent=1', devices.windows, PAPER[devices.receipt_paper], 1);
+      if (opts.cash && devices.open_on_cash && drawerReady()) kickDrawer().catch(() => undefined);
+      return true;
+    }
     await printCanvas(await drawReceipt(d, rs, paperPx(devices.width)), 1, !!opts.cash && devices.open_on_cash);
     return true;
   } catch (e) { toast.error(t('الطابعة ماطبعتش: {0}', [errText(e)])); return false; }
 }
+/** the receipt of a sale kept on the PC, for the receipt page to print with no server (Receipt.vue, /receipt/kept) */
+export const KEPT_RECEIPT = 'ros.kept-receipt';
 
 /** Print a finished sale on this computer's printer; cash opens the drawer when the till is set to. */
 export async function printSale(id: string, opts: { cash?: boolean } = {}) {

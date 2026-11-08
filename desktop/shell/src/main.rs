@@ -306,6 +306,19 @@ fn main() {
                 }
             };
 
+            // in front of whatever was there (the folder the installer ran from): on top for a moment, then an ordinary window again;
+            // its taskbar button flashes too if Windows still keeps it behind
+            let _ = window.set_always_on_top(true);
+            let _ = window.set_focus();
+            let front = window.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(1500));
+                let _ = front.set_always_on_top(false);
+                if !front.is_focused().unwrap_or(true) {
+                    let _ = front.request_user_attention(Some(tauri::UserAttentionType::Informational));
+                }
+            });
+
             // the waiting screen shows while the server wakes up; the moment it answers, the window moves on to it by itself, and
             // from then on watches that the system's screen really opens every time it loads (guard.rs)
             guard::attach(&window);

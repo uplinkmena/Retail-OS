@@ -98,7 +98,9 @@ tools sh -euc "
   for f in desktop/setup/*.ps1; do { printf '\357\273\277'; sed 's/\$/\r/' \"\$f\"; } > desktop/.stage/payload/setup/\$(basename \"\$f\"); done
   { printf '\377\376'; sed 's/\$/\r/' desktop/launcher/open.vbs | iconv -f UTF-8 -t UTF-16LE; } > desktop/.stage/payload/launcher/open.vbs
   rsvg-convert -w 256 -h 256 web/public/icons/icon.svg -o desktop/.stage/icon.png
-  convert desktop/.stage/icon.png -define icon:auto-resize=256,128,64,48,32,16 desktop/.stage/payload/setup/uplinko.ico"
+  convert desktop/.stage/icon.png -define icon:auto-resize=256,128,64,48,32,16 desktop/.stage/payload/setup/uplinko.ico
+  rsvg-convert -w 104 -h 104 web/public/icons/icon.svg -o desktop/.stage/mark.png
+  convert -size 164x314 xc:'#0E1A2B' desktop/.stage/mark.png -gravity center -geometry +0-36 -composite -type TrueColor BMP3:desktop/.stage/wizard.bmp"
 
 say "the program's own window"
 # desktop/shell/build.sh makes desktop/.cache/UPLINKO.exe (Tauri + WebView2). Without it the shortcuts open Edge in app mode, as before.

@@ -27,6 +27,20 @@ export async function setupNeeded(): Promise<boolean> {
 }
 const activated = (s: lic.LicenseState) => s.status === 'ok' || s.status === 'grace';
 
+/**
+ * Does this PC reach UPLINKO Control right now? A PC with no internet opens the activation on «من غير نت» (a licence file or a
+ * code), not on the serial that needs the internet (second Windows test: it opened on the serial with the network unplugged).
+ * Any answer at all counts; nothing within 2.5 s does not. Asked again after half a minute.
+ */
+let line = { at: 0, ok: false };
+async function lineToControl(): Promise<boolean> {
+  if (Date.now() - line.at < 30_000) return line.ok;
+  let ok = false;
+  try { await fetch(config.controlUrl, { method: 'HEAD', signal: AbortSignal.timeout(2500) }); ok = true; } catch { ok = false; }
+  line = { at: Date.now(), ok };
+  return ok;
+}
+
 export async function setupRoutes(app: FastifyInstance) {
   // every step but the first look is refused once a shop exists, and from anywhere but this PC
   const guard = async (req: FastifyRequest) => {
@@ -43,7 +57,7 @@ export async function setupRoutes(app: FastifyInstance) {
     const s = await lic.licenseState(null);
     return {
       // with a line: through the system credential when one is set (a server), or through Control's public door (the Windows program)
-      needed, activated: activated(s), online: (await ccConfigured()) || !!config.controlUrl,
+      needed, activated: activated(s), online: (await ccConfigured()) || (!!config.controlUrl && (await lineToControl())),
       license: { status: s.status, mode: s.mode, customer: (s as any).customer ?? null, expires_at: s.expires_at ?? null, days_left: s.days_left ?? null },
       types: TEMPLATES.filter((t) => t.code !== 'CUSTOM').map((t) => ({ code: t.code, ar: t.ar, en: t.en, icon: t.icon })),
     };

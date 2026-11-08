@@ -51,6 +51,12 @@ Var DataDir   ; <place>\Retail OS Data
 !define MUI_ICON "${STAGE}/payload/setup/uplinko.ico"
 !define MUI_UNICON "${STAGE}/payload/setup/uplinko.ico"
 !define MUI_ABORTWARNING
+; the first and last pages in the shop's own words, with UPLINKO's mark beside them (NSIS's own Arabic there is formal)
+!define MUI_WELCOMEFINISHPAGE_BITMAP "${STAGE}/wizard.bmp"
+!define MUI_WELCOMEPAGE_TITLE "تسطيب UPLINKO Retail OS"
+!define MUI_WELCOMEPAGE_TEXT "هنسطّب البرنامج على الجهاز ده. بيشتغل من غير نت، وبيانات المحل بتفضل على الجهاز.$\r$\n$\r$\nلو فيه برامج مفتوحة اقفلها الأول.$\r$\n$\r$\nدوس «التالي» عشان تكمّل."
+!define MUI_FINISHPAGE_TITLE "البرنامج اتسطّب"
+!define MUI_FINISHPAGE_TEXT "UPLINKO Retail OS جاهز، وأيقونته على سطح المكتب.$\r$\n$\r$\nسيب العلامة اللي تحت، ودوس «إنهاء» والبرنامج يفتح."
 ; «افتح UPLINKO Retail OS» on the last page opens the program as the person signed in, not as the administrator the installer runs
 ; as (OpenAsUser below): a window opened as administrator could not be brought back by the desktop icon until a restart
 !define MUI_FINISHPAGE_RUN
@@ -77,8 +83,8 @@ Var DataDir   ; <place>\Retail OS Data
 ; (the pages are laid out right to left only in Arabic)
 !insertmacro MUI_LANGUAGE "Arabic"
 
-!define NOTE_NEW "هيتعمل هنا فولدرين: «Retail OS» للبرنامج و«Retail OS Data» لبيانات المحل. لو الويندوز اتسطّب من جديد، سطّب البرنامج في نفس المكان وهيكمّل على بياناته من غير تفعيل جديد."
-!define NOTE_FOUND "لقينا هنا بيانات محل متسطّبة قبل كده. البرنامج هيتسطّب في نفس المكان ويكمّل عليها زي ما هي: المبيعات والأصناف والصور والتفعيل."
+!define NOTE_NEW "هنا فولدر للبرنامج وفولدر لبيانات المحل. لو الويندوز اتسطّب من جديد، سطّب في نفس المكان والبرنامج هيكمّل على بياناته."
+!define NOTE_FOUND "لقينا هنا بيانات محل من قبل كده. البرنامج هيتسطّب هنا ويكمّل عليها زي ما هي، بالتفعيل."
 
 Function .onInit
   ; one installer at a time: Windows takes about a minute to check a file this size before it asks for permission, and a second
@@ -507,6 +513,9 @@ SectionEnd
 ; the installer runs as administrator, so a program it starts would too. Explorer (already running as the person signed in) opens it
 ; instead, the way the desktop icon does. A program run as administrator could not be brought back by a click on its icon.
 Function OpenAsUser
+  ; the installer is in front now: it lets the program it opens come to the front too (ASFW_ANY), or Windows keeps the new window
+  ; behind the folder the installer was started from, with a taskbar button that does not even flash
+  System::Call 'user32::AllowSetForegroundWindow(i -1)'
 !ifdef HAVE_SHELL
   Exec '"$WINDIR\explorer.exe" "$ProgDir\launcher\UPLINKO.exe"'
 !else

@@ -7283,4 +7283,8 @@ export const en: Record<string, string> = {
 "اكتب رقم موبايلك صح: 11 رقم ويبدأ بـ 01": "Type your mobile number right: 11 digits starting 01",
 "اكتب كلمة السر": "Type a password",
 "اكتب كلمة السر تاني زي الأولى بالظبط": "Type the password again, exactly the same",
+"الكاشير يكتب قيمة مشتريات الزبون ويدوس Enter: الفاتورة تتقفل كاش وتتطبع على طول (F9 كارت، F10 محفظة، و+ لمبلغ تاني في نفس الفاتورة). مفيش خصم من المخزن، والفاتورة والتقارير بتطلع باسم القسم.": "The cashier types what the customer bought and presses Enter: the invoice closes in cash and prints at once (F9 card, F10 wallet, + for another amount on the same invoice). No stock is taken off, and the invoice and reports carry the department's name.",
+"7 أيام قبل النهارده": "7 days before today",
+"إيصال": "Receipt",
+"مفيش إيصال محفوظ": "No kept receipt",
 };

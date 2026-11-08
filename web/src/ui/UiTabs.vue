@@ -22,7 +22,15 @@ const more = reactive({ start: false, end: false });
 // a long row scrolls with no scrollbar showing: the open tab is brought into view, never left half hidden at the edge
 function reveal() {
   const el = refs[props.tabs.findIndex((t) => t.key === props.modelValue)];
-  el?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  const box = row.value;
+  if (!el || !box) return;
+  el.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+  // never under an end's arrow: a row that scrolls keeps the open tab clear of both ends (a tab was left half under the arrow)
+  if (box.scrollWidth - box.clientWidth > 2) {
+    const a = box.getBoundingClientRect(), b = el.getBoundingClientRect(), pad = 44;
+    if (b.left < a.left + pad) box.scrollBy({ left: b.left - (a.left + pad) });
+    else if (b.right > a.right - pad) box.scrollBy({ left: b.right - (a.right - pad) });
+  }
 }
 /** Which ends still hide tabs. An RTL row scrolls to negative positions, so only the distance from the start counts. */
 function measure() {

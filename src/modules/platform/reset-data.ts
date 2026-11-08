@@ -103,6 +103,9 @@ export async function resetPlan(c: PoolClient): Promise<ResetPlan> {
 /** Wipe this shop's business, in one transaction. Returns the rows wiped per table (only those that had any). */
 export async function resetShopData(tenantId: string, actor: Actor): Promise<{ tables: number; rows: number; per: Record<string, number> }> {
   return withTenant(tenantId, async (c) => {
+    // the records written once (stock moves, ledgers, the sales kept on the PC…) may go too, for this shop, in this transaction only
+    // (migration 041: audit_append_only lets app.reset_tenant's own rows through and refuses everything else as before)
+    await c.query(`SELECT set_config('app.reset_tenant', $1, true)`, [tenantId]);
     const plan = await resetPlan(c);
     for (const n of plan.nullify) {
       await c.query(`UPDATE ${q(n.table)} SET ${n.cols.map((x) => `${q(x)} = NULL`).join(', ')} WHERE tenant_id = $1 AND (${n.cols.map((x) => `${q(x)} IS NOT NULL`).join(' OR ')})`, [tenantId]);

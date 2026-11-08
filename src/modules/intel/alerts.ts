@@ -88,6 +88,8 @@ export async function tiedUpCash(c: PoolClient, tenantId: string, tz: string): P
       JOIN product_variants v ON v.id=l.variant_id AND v.tenant_id=l.tenant_id
       JOIN products p ON p.id=v.product_id AND p.tenant_id=v.tenant_id
      WHERE l.tenant_id=$1 AND l.on_hand > 0 AND p.status='active'
+       -- an item added this week has not «not sold for three months»: only goods on the shelf that long are counted
+       AND p.created_at < now() - interval '90 days'
        AND NOT EXISTS (SELECT 1 FROM stock_moves m WHERE m.tenant_id=l.tenant_id AND m.variant_id=l.variant_id
                         AND m.reason='sale' AND m.at > now() - interval '90 days')`, [tenantId]);
   if (!r || Number(r.items) < 5 || num(r.value) <= 0) return 0;

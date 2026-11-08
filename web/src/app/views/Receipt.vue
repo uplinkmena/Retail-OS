@@ -19,8 +19,9 @@ import { useRoute } from 'vue-router';
 import { UiButton, UiSelect, UiSkeleton, toast } from '../../ui';
 import { api, errText } from '../../api';
 import { devices, direct, paperPx, printCanvas } from '../devices';
-import { drawReceipt, printIfCopy, printPage } from '../printing';
+import { KEPT_RECEIPT, drawReceipt, printIfCopy, printPage } from '../printing';
 import ReceiptPaper from '../components/ReceiptPaper.vue';
+import { t } from '../../i18n';
 
 /** A sale's receipt, as the store designed it: printed from the browser, or sent to this computer's thermal printer. */
 const route = useRoute();
@@ -39,7 +40,13 @@ async function printDirect() {
 }
 function close() { window.close(); }
 onMounted(async () => {
-  try { d.value = await api.get(`/api/v1/pos/sales/${route.params.id}/receipt`); }
+  try {
+    // a sale kept on the PC while the system was away: its receipt comes from what this PC kept, with no server (printing.ts printKept)
+    if (route.params.id === 'kept') { d.value = JSON.parse(localStorage.getItem(KEPT_RECEIPT) || 'null'); if (!d.value) throw new Error(t('مفيش إيصال محفوظ')); }
+    else d.value = await api.get(`/api/v1/pos/sales/${route.params.id}/receipt`);
+    // the window's title says what it is, not the page's address
+    document.title = `${t('إيصال')} ${d.value?.sale?.code || ''}`.trim();
+  }
   catch (e) { toast.error(errText(e)); printIfCopy('receipt', { failed: errText(e) }); return; }
   paper.value = silent && devices.receipt_via === 'driver' ? ({ r80: '80', r58: '58', a4: 'a4' } as const)[devices.receipt_paper] : d.value.receipt?.paper === 'a4' ? 'a4' : (String(devices.width) as any);
   if (silent) printIfCopy('receipt', { measure });

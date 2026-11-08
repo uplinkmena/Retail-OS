@@ -61,6 +61,7 @@ import BrandMark from './BrandMark.vue';
 import { brand } from '../brand';
 import { api } from '../api';
 import { me, can, hasModule } from '../app/session';
+import { watchKeptSales } from '../app/pos/offline';
 import { theme, applyTheme } from '../theme';
 import { t, locale, switchLocale } from '../i18n';
 
@@ -315,6 +316,11 @@ function toggleLang() { const next = locale.value === 'ar' ? 'en' : 'ar'; api.pu
 async function logout() { await api.post('/api/v1/auth/logout').catch(() => undefined); me.value = null; router.push('/login'); }
 const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); cmdOpen.value = true; } };
 onMounted(() => document.addEventListener('keydown', onKey));
+// the Windows program: sales kept on the PC while the system was away go in by themselves from any screen (a power cut left one
+// waiting until somebody opened the till, and the day's figures were short meanwhile)
+let stopKept: (() => void) | null = null;
+onMounted(async () => { if (me.value?.edition === 'desktop') stopKept = await watchKeptSales().catch(() => null); });
+onUnmounted(() => stopKept?.());
 onUnmounted(() => document.removeEventListener('keydown', onKey));
 </script>
 <style>

@@ -32,7 +32,7 @@
     <!-- what is happening: today against yesterday, the last full week against the one before -->
     <div v-if="data?.today || loading" class="ov-kpis">
       <UiStat :label="$t('مبيعات النهارده')" :value="loading ? undefined : money(data.today.sales)" :unit="cur" :hint="salesHint" :spark="spark" :loading="loading" to="/sales" tone="primary" />
-      <UiStat :label="$t('آخر 7 أيام')" :value="loading ? undefined : money(week.revenue)" :unit="cur" :delta="weekDelta" :hint="$t('{0} فاتورة', [week.invoices])" :loading="loading" to="/sales" />
+      <UiStat :label="$t('7 أيام قبل النهارده')" :value="loading ? undefined : money(week.revenue)" :unit="cur" :delta="weekDelta" :hint="$t('{0} فاتورة', [week.invoices])" :loading="loading" to="/sales" />
       <UiStat :label="$t('فواتير النهارده')" :value="data?.today?.invoices" :hint="basketHint" :loading="loading" />
       <UiStat v-if="data?.today?.profit !== undefined" :label="$t('مجمل ربح النهارده')" :value="loading ? undefined : money(data.today.profit)" :unit="cur" :hint="$t('بعد تكلفة البضاعة والضريبة')" :loading="loading" />
       <UiStat v-else-if="Number(data?.today?.returns) > 0" :label="$t('مرتجعات النهارده')" :value="money(data.today.returns)" :unit="cur" tone="warning" :loading="loading" />

@@ -210,7 +210,9 @@ async function replaySale(
 
   const online = await wouldHaveCharged(c, ctx, reg.branch_id, d.lines);
   const variance = online === null ? 0 : m2(num(sale.total) - online);
-  await c.query(`UPDATE sales SET client_id=$3, offline_at=$4, offline_variance=$5 WHERE tenant_id=$1 AND id=$2`,
+  // completed when it was really sold, not when it reached the server: a sale kept on the PC at 11:58 and sent at 00:05 is the
+  // day it was made (the time is never later than now, whatever the PC's clock said)
+  await c.query(`UPDATE sales SET client_id=$3, offline_at=$4, offline_variance=$5, completed_at=LEAST(completed_at, $4) WHERE tenant_id=$1 AND id=$2`,
     [ctx.tenantId, sale.id, a.client_id, taken, variance]);
   await write('applied', { entity_id: sale.id, code: sale.code });
 

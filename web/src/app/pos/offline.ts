@@ -249,21 +249,43 @@ export async function probe(): Promise<boolean> {
   return till.reachable;
 }
 
+/**
+ * One watch for the whole app (the till and the app's shell both ask for it): it probes the server and sends the sales kept on the
+ * PC as soon as it answers. The shell starts it on the Windows program, so a sale kept before a power cut goes in a few seconds
+ * after the PC is back, whatever screen is open, not only once someone opens the till. The till's own register wins when open.
+ */
+let watchers = 0;
+const registers: (() => string)[] = [];
+const currentRegister = () => { for (let i = registers.length - 1; i >= 0; i--) { const r = registers[i](); if (r) return r; } return ''; };
+const onUp = () => { probe().then((ok) => { till.online = ok; if (ok && till.queued && currentRegister()) sync(currentRegister()); }); };
+// the PC lost its network — but only a server that stops answering takes the till offline (the Windows program's server is right here)
+const onDown = () => { probe().then((ok) => { till.online = ok; }); };
 export function watchConnection(registerId: () => string): () => void {
-  const up = () => { probe().then((ok) => { till.online = ok; if (ok && till.queued) sync(registerId()); }); };
-  // the PC lost its network — but only a server that stops answering takes the till offline (the Windows program's server is right here)
-  const down = () => { probe().then((ok) => { till.online = ok; }); };
-  window.addEventListener('online', up);
-  window.addEventListener('offline', down);
-  // every 20 seconds while all is well; every 5 while the system does not answer or sales wait on the PC, so they are sent within
-  // seconds of it coming back
-  let tick = 0;
-  timer = setInterval(async () => {
-    tick++;
-    if (!(offline.value || till.queued) && tick % 4) return;
-    const ok = await probe();
-    till.online = ok;
-    if (ok && till.queued && !till.syncing) await sync(registerId());
-  }, 5000);
-  return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down); clearInterval(timer); };
+  registers.push(registerId);
+  if (++watchers === 1) {
+    window.addEventListener('online', onUp);
+    window.addEventListener('offline', onDown);
+    // every 20 seconds while all is well; every 5 while the system does not answer or sales wait on the PC, so they are sent within
+    // seconds of it coming back
+    let tick = 0;
+    timer = setInterval(async () => {
+      tick++;
+      if (!(offline.value || till.queued) && tick % 4) return;
+      const ok = await probe();
+      till.online = ok;
+      const reg = currentRegister();
+      if (ok && till.queued && !till.syncing && reg) await sync(reg);
+    }, 5000);
+  }
+  let done = false;
+  return () => {
+    if (done) return; done = true;
+    const i = registers.indexOf(registerId); if (i >= 0) registers.splice(i, 1);
+    if (--watchers === 0) { window.removeEventListener('online', onUp); window.removeEventListener('offline', onDown); clearInterval(timer); timer = null; }
+  };
+}
+/** The Windows program's shell: the queue counted and the watch on, for the register this PC sells on (remembered by the till). */
+export async function watchKeptSales(): Promise<() => void> {
+  await countQueue().catch(() => undefined);
+  return watchConnection(() => { try { return localStorage.getItem('ros.pos.register') || ''; } catch { return ''; } });
 }

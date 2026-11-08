@@ -270,7 +270,7 @@
         <UiButton variant="primary" icon="receipt" @click="printReceipt(done.id)">{{ $t('طباعة الإيصال') }}</UiButton>
         <UiButton @click="done = null">{{ $t('فاتورة جديدة') }} <kbd class="pos-kbd">Enter</kbd></UiButton>
         <div class="grow"></div>
-        <label class="perm"><input type="checkbox" v-model="autoPrint" @change="rememberAutoPrint" /><span class="caption">{{ $t('اطبع لوحده') }}</span></label>
+        <label class="pos-autoprint"><input type="checkbox" v-model="autoPrint" @change="rememberAutoPrint" /><span class="caption">{{ $t('اطبع لوحده') }}</span></label>
       </template>
     </UiModal>
   </div>
@@ -399,7 +399,9 @@ async function quickFinish(method: 'cash' | 'card' | 'wallet' | 'credit', raw: s
 const METHOD_LABEL: Record<string, string> = { cash: t('كاش'), card: t('كارت'), wallet: t('محفظة'), credit: t('آجل') };
 /** After a quick sale: printed, said in a line, and the amount box is ready again (or the usual till, for a one-off). */
 function quickDone(total: number, change: number, kept = false) {
-  const said = change > 0.004 ? t('اتطبعت {0}، والباقي للعميل {1}', [fmtMoney(total, currency.value), fmtMoney(change, currency.value)]) : t('اتطبعت {0}', [fmtMoney(total, currency.value)]);
+  // card, wallet or account is said, so a payment key pressed by mistake is seen at once
+  const paid = quickPay.value !== 'cash' ? ` ${METHOD_LABEL[quickPay.value]}` : '';
+  const said = change > 0.004 ? t('اتطبعت {0}، والباقي للعميل {1}', [fmtMoney(total, currency.value), fmtMoney(change, currency.value)]) : `${t('اتطبعت {0}', [fmtMoney(total, currency.value)])}${paid}`;
   // kept on the PC while the system did not answer: said so, and it goes in by itself once it does
   toast.success(kept ? `${said}. ${desk.value ? t('محفوظة على الجهاز لحد ما النظام يرجع') : t('محفوظة على الجهاز لحد ما النت يرجع')}` : said);
   if (!quickCfg.value?.start) quickMode.value = false;
@@ -623,7 +625,7 @@ async function completeOffline() {
   const payload = cart.payload(registerId.value);
   const totals = cart.totals.value;
   const local = {
-    store: me.value?.tenant.name || '', code: desk.value ? t('محفوظة على الجهاز') : t('من غير نت'), total: totals.total,
+    store: me.value?.tenant.name || '', currency: currency.value, code: desk.value ? t('محفوظة على الجهاز') : t('من غير نت'), total: totals.total,
     subtotal: totals.subtotal, discount_total: totals.discount_total, tax_total: totals.tax_total, change: cart.change.value,
     lines: totals.lines.map((b: any) => ({ name: b.line.name, qty: b.line.qty, unit_price: b.line.unit_price, total: b.total })),
     payments: cart.state.payments.filter((p: any) => Number(p.amount) > 0).map((p: any) => ({ method: p.method, amount: Number(p.amount) })),
@@ -998,5 +1000,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey); clearInterva
 @media (max-width:820px){.hide-sm{display:none}}
 .pos-setup-printer{display:inline-flex;align-items:center;justify-content:center;min-height:44px;text-align:center}
 .pos-printer-note{margin:0 0 10px}
+.pos-autoprint{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
+.pos-autoprint input{width:18px;height:18px;accent-color:var(--brand)}
 .pos-printer-link{display:inline-flex;align-items:center;min-height:44px;margin-inline-start:10px;font-weight:700;text-decoration:underline}
 </style>
