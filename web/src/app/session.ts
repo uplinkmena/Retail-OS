@@ -7,6 +7,11 @@ import { setAdminLock } from './adminLock';
 
 /** Current staff member + store (loaded once per page load, refreshed after changes that affect it). */
 export const me = ref<any>(null);
+/**
+ * The Windows program's first-run screen (activate, then open the shop): asked once per page load by the router, and set to false
+ * by that screen the moment the shop exists, so «ابدأ» goes on to the shop instead of back to the same form.
+ */
+export const firstRun = { needed: null as boolean | null };
 export async function loadMe() {
   try {
     me.value = await api.get('/api/v1/me');

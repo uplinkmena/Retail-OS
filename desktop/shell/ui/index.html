@@ -64,6 +64,10 @@
     failed: ['النظام وقف وهو بيفتح', 'حصلت مشكلة وهو بيجهّز البيانات. دوس «حاول تاني».']
   };
   var problem = /[?&]problem=1(&|$)/.test(location.search) ? 'page' : '';
+  // «أول تشغيل بياخد وقت أطول» only on the first run: this page notes that it has been shown once, when it hands over to the system
+  var FIRST_KEY = 'uplinko.splash-seen';
+  var firstRun = (function () { try { return localStorage.getItem(FIRST_KEY) !== '1'; } catch (e) { return false; } })();
+  window.addEventListener('pagehide', function () { try { localStorage.setItem(FIRST_KEY, '1'); } catch (e) { /* the hint shows again, nothing worse */ } });
   var t0 = Date.now(), health = null, answered = false, readyAt = 0, updating = false, watching = false;
 
   function ask(cmd, args) { return door && door.invoke ? Promise.resolve(door.invoke(cmd, args || {})) : Promise.reject(new Error('no window')); }
@@ -97,8 +101,9 @@
     if (!h && !answered && waited > 40) return show('server', '');
     problem = '';
     if (h && h.stage === 'database') return wait('بيستنى قاعدة البيانات…', 'بتشتغل مع الجهاز، ثواني.');
-    if (h && h.stage === 'preparing') return wait('بيجهّز البيانات…', 'أول تشغيل بعد التحديث بياخد وقت أطول. متقفلش الجهاز.');
-    wait('بيشغّل النظام…', waited > 20 ? 'لسه بيجهّز… أول تشغيل بعد التسطيب بياخد وقت أطول شوية.' : '');
+    // a few seconds of «بيجهّز» is every start; longer is a first run (everything is set up) or the first start after an update
+    if (h && h.stage === 'preparing') return wait('بيجهّز البيانات…', h.stage_seconds > 5 ? (firstRun ? 'أول تشغيل بياخد وقت أطول شوية. متقفلش الجهاز.' : 'أول تشغيل بعد التحديث بياخد وقت أطول شوية. متقفلش الجهاز.') : '');
+    wait('بيشغّل النظام…', waited > 20 ? (firstRun ? 'لسه بيجهّز… أول تشغيل بعد التسطيب بياخد وقت أطول شوية.' : 'لسه بيشتغل… ثواني.') : '');
   }
 
   function poll() {

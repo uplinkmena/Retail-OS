@@ -1,8 +1,8 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { Client } from 'pg';
 import { config } from '../config';
-import { pool } from './db';
 import { DB_SERVICE } from './windows-care';
 
 /**
@@ -82,13 +82,33 @@ async function kickDatabase(log: { warn: (o: object, m: string) => void }): Prom
   log.warn({ service: startup.dbService, why }, 'waiting for the database: its service was checked');
 }
 
+/** How long one look at the database may take: connecting, then «SELECT 1». */
+export const PROBE_MS = config.edition === 'desktop' ? 5_000 : 10_000;
+
+/**
+ * One look at the database, on a connection of its own that is closed straight after. It cannot hang: a database that takes the
+ * connection and then says nothing (hung, or another program holding its port) fails it after PROBE_MS, so the server moves on to
+ * «waiting for the database», checks its service and says why, instead of sitting at «starting» forever. And it never holds one of
+ * the pool's connections.
+ */
+export async function probeDatabase(url = config.databaseUrl, ms = PROBE_MS): Promise<void> {
+  const c = new Client({ connectionString: url, connectionTimeoutMillis: ms, query_timeout: ms });
+  c.on('error', () => undefined);
+  try {
+    await c.connect();
+    await c.query('SELECT 1');
+  } finally {
+    void c.end().catch(() => undefined);
+  }
+}
+
 /** Wait, as long as it takes, until the database answers. */
 export async function waitForDatabase(log: { warn: (o: object, m: string) => void }): Promise<void> {
   const began = Date.now();
   let checked = 0;
   for (;;) {
     try {
-      await pool.query('SELECT 1');
+      await probeDatabase();
       startup.dbService = onPc() ? 'running' : '';
       return;
     } catch (e: any) {

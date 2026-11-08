@@ -1,4 +1,5 @@
 import { FastifyInstance, FastifyRequest } from 'fastify';
+import { PoolClient } from 'pg';
 import { z } from 'zod';
 import { row, rows, withTenant } from '../../platform/db';
 import { auditIn } from '../../platform/audit';
@@ -9,6 +10,8 @@ import { IMAGE_TYPES, MAX_IMAGE_BYTES, mediaUrl, storeImage } from '../../platfo
 import { addProductImage, contributeToGlobal, newInternalBarcode, productView, scaleConfig, writeProduct, WriteCtx, ProductIn } from './service';
 import { codeVariants, decodeScale, guessScale, isGtin, normalizeCode } from './codes';
 import { parseCsv, csvCell } from './csv';
+import { adjustmentValue, createAdjustment, postAdjustment } from '../inventory/documents';
+import { invSettings } from '../inventory/service';
 
 const money = z.coerce.number().min(0).max(1e9);
 const variantIn = z.object({
@@ -30,6 +33,41 @@ export const productIn = z.object({
   variants: z.array(variantIn).min(1).max(200),
   units: z.array(z.object({ unit_id: z.string().uuid(), factor: z.coerce.number().positive().max(100000), price: money.nullish(), barcode: z.string().trim().max(40).nullish(), for_sale: z.boolean().optional(), for_purchase: z.boolean().optional() })).max(10).optional(),
 });
+
+/** «الكمية اللي عندك دلوقتي» on a new item (the item form sends it only when it asks for it). */
+const openingIn = z.object({ opening_qty: z.coerce.number().min(0).max(10_000_000).nullish() });
+
+/**
+ * A new item's opening stock, posted in the same step as the item: a shop that has just added what is on its shelves can sell it
+ * straight away, instead of meeting «الكمية مش كافية: المتاح 0» at its first sale. It is an ordinary opening adjustment, with the
+ * same rights and the same manager approval as one made from «المخزون», in the main branch's own warehouse (or the first one this
+ * person may stock). Only for a plain stocked item: one variant, no expiry dates, no serial numbers (those are entered from «المخزون»).
+ */
+async function openingStock(c: PoolClient, req: FastifyRequest, productId: string, b: ProductIn, qty: number): Promise<'posted' | 'pending'> {
+  const t = tenant(req), s = staff(req);
+  if (b.kind !== 'product' || !b.track_inventory || b.track_expiry || b.serial_kind !== 'none' || b.variants.length !== 1) {
+    throw errors.validation('Opening stock is for a plain stocked item', 'الكمية الأولى بتتسجّل هنا للصنف العادي بس: نسخة واحدة، من غير صلاحية ولا سيريال. سجّلها من «المخزون».');
+  }
+  if (!t.modules.has('inventory') || !can(req, 'inventory.adjust')) throw errors.forbidden('inventory.adjust');
+  const w = await row<any>(c, `
+    SELECT w.id FROM warehouses w LEFT JOIN branches b ON b.id=w.branch_id AND b.tenant_id=w.tenant_id
+     WHERE w.tenant_id=$1 AND w.status='active' AND ($2::boolean OR w.branch_id = ANY($3::uuid[]))
+     ORDER BY (w.branch_id IS NULL), coalesce(b.is_main, false) DESC, w.is_default DESC, w.created_at LIMIT 1`, [t.id, s.allBranches, s.branchIds]);
+  if (!w) throw errors.state('No warehouse to put it in', 'مفيش مخزن تقدر تسجّل فيه الكمية. ضيف مخزن من «الفروع والمخازن».');
+  const v = await row<any>(c, `SELECT id FROM product_variants WHERE tenant_id=$1 AND product_id=$2 ORDER BY is_default DESC, created_at LIMIT 1`, [t.id, productId]);
+  const ctx = { tenantId: t.id, actor: actorOf(req), settings: invSettings(t.settings) };
+  const opts = { modules: t.modules, userId: s.id };
+  const doc = await createAdjustment(c, ctx, { warehouse_id: w.id, kind: 'opening', reason: 'الكمية اللي كانت موجودة لما الصنف اتضاف', lines: [{ variant_id: v!.id, qty }], created_by: s.id }, opts);
+  const val = await adjustmentValue(c, t.id, doc.id);
+  const approval = ctx.settings.approval_value > 0 && val.value >= ctx.settings.approval_value && !can(req, 'approval.decide');
+  await c.query(`UPDATE stock_adjustments SET total_qty=$3, total_value=$4, approval_required=$5 WHERE tenant_id=$1 AND id=$2`, [t.id, doc.id, val.qty, val.value, approval]);
+  if (approval) {
+    await c.query(`UPDATE stock_adjustments SET status='pending' WHERE tenant_id=$1 AND id=$2`, [t.id, doc.id]);
+    return 'pending';
+  }
+  await postAdjustment(c, ctx, doc.id, opts);
+  return 'posted';
+}
 
 function ctxOf(req: FastifyRequest): WriteCtx {
   const t = tenant(req), s = staff(req);
@@ -87,7 +125,12 @@ export async function productRoutes(app: FastifyInstance) {
 
   app.post('/products', { preHandler: need('product.manage') }, async (req, reply) => {
     const b = productIn.parse(req.body) as ProductIn; const t = tenant(req);
-    const p = await withTenant(t.id, async (c) => { const id = await writeProduct(c, ctxOf(req), b); return productView(c, t.id, id, can(req, 'product.cost')); });
+    const { opening_qty } = openingIn.parse(req.body);
+    const p = await withTenant(t.id, async (c) => {
+      const id = await writeProduct(c, ctxOf(req), b);
+      const opening = opening_qty ? await openingStock(c, req, id, b, opening_qty) : undefined;
+      return { ...(await productView(c, t.id, id, can(req, 'product.cost'))), ...(opening ? { opening } : {}) };
+    });
     reply.code(201); return p;
   });
 

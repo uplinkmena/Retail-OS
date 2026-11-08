@@ -138,7 +138,7 @@
 
           <!-- behaviour -->
           <section v-if="form.kind === 'product' && (meta.modules.includes('batches_expiry') || meta.modules.includes('serials') || meta.modules.includes('warranty'))" class="panel">
-            <div class="panel-head"><h2>{{ $t('التتبع والضمان') }}</h2><span class="caption t-3">{{ $t('بيشتغل مع المخزون من المرحلة الثالثة') }}</span></div>
+            <div class="panel-head"><h2>{{ $t('التتبع والضمان') }}</h2><span class="caption t-3">{{ $t('للأصناف اللي ليها تاريخ صلاحية أو رقم لكل قطعة') }}</span></div>
             <div class="panel-body form-grid">
               <UiSwitch v-if="meta.modules.includes('batches_expiry')" v-model="form.track_expiry" :label="$t('تتبع الصلاحية والتشغيلات')" />
               <UiField v-if="meta.modules.includes('serials')" :label="$t('رقم مميز لكل قطعة')" v-slot="x"><UiSelect :id="x.id" v-model="form.serial_kind" :options="[{ value: 'none', label: $t('لا') }, { value: 'serial', label: $t('سيريال') }, { value: 'imei', label: 'IMEI' }]" /></UiField>
@@ -184,7 +184,11 @@
             <div class="panel-head"><h2>{{ $t('الحالة') }}</h2></div>
             <div class="panel-body stack">
               <UiSelect v-model="form.status" :options="[{ value: 'active', label: $t('نشط، بيظهر في البيع') }, { value: 'draft', label: $t('مسودة، مش ظاهر') }, ...(isNew ? [] : [{ value: 'archived', label: $t('مؤرشف') }])]" />
-              <UiSwitch v-if="form.kind === 'product'" v-model="form.track_inventory" :label="$t('متابعة المخزون')" :hint="$t('بيبدأ يشتغل في المرحلة الثالثة')" />
+              <UiSwitch v-if="form.kind === 'product'" v-model="form.track_inventory" :label="$t('متابعة المخزون')" :hint="$t('كل بيعة بتخصم من الكمية اللي في المخزن')" />
+              <!-- a new item comes with what is on the shelf, so it can be sold straight away (posted as its opening stock) -->
+              <UiField v-if="askOpening" :label="$t('الكمية اللي عندك دلوقتي')" :hint="$t('بتتسجّل في المخزن عشان تبيعه على طول. سيبها فاضية لو مفيش.')" v-slot="x">
+                <UiInput :id="x.id" v-model="opening" mono inputmode="decimal" :placeholder="unitSymbol ? $t('مثلًا 10 {0}', [unitSymbol]) : $t('مثلًا 10')" />
+              </UiField>
             </div>
           </section>
           <section v-if="original?.price_history?.length" class="panel">
@@ -224,6 +228,10 @@ const form = reactive<any>({ kind: 'product', name: '', name_en: '', description
   track_inventory: true, sold_by_weight: false, scale_plu: '', track_expiry: false, serial_kind: 'none', warranty_months: '', duration_minutes: '', status: 'active', attributes: {},
   hasVariants: false, variant_options: [] as any[], variants: [blankVariant()], units: [] as any[] });
 const v0 = computed(() => form.variants[0]);
+// «الكمية اللي عندك دلوقتي»: a new plain stocked item, by someone who may enter stock (the server posts it as the opening stock)
+const opening = ref('');
+const askOpening = computed(() => isNew.value && form.kind === 'product' && form.track_inventory && !form.hasVariants && !form.track_expiry && form.serial_kind === 'none'
+  && hasModule('inventory') && can('inventory.adjust'));
 const fields = computed<any[]>(() => meta.value?.settings.product_fields || []);
 const unitOptions = computed(() => (meta.value?.units || []).filter((u: any) => u.status === 'active').map((u: any) => ({ value: u.id, label: u.name })));
 const unitSymbol = computed(() => meta.value?.units.find((u: any) => u.id === form.base_unit_id)?.symbol || '');
@@ -321,12 +329,16 @@ async function save() {
   // the server refuses a barcode under three characters; say which one, rather than «بيانات الطلب غير صحيحة»
   const shortCode = form.variants.flatMap((v: any) => v.barcodes || []).find((c: any) => String(c).trim().length < 3);
   if (shortCode !== undefined) { formErr.value = t('الباركود «{0}» قصير، لازم 3 حروف أو أرقام على الأقل', [shortCode]); return; }
+  const openingQty = askOpening.value && String(opening.value).trim() !== '' ? Number(opening.value) : null;
+  if (openingQty !== null && (!Number.isFinite(openingQty) || openingQty < 0)) { formErr.value = t('الكمية لازم تكون رقم، زي 10 أو 2.5'); return; }
   saving.value = true;
   try {
     if (isNew.value) {
-      const p = await api.post('/api/v1/products', payload());
+      const p = await api.post('/api/v1/products', { ...payload(), ...(openingQty ? { opening_qty: openingQty } : {}) });
       if (pending.value.length) { original.value = p; await uploadFiles(p.id, pending.value.map((x) => x.file)); pending.value = []; }
-      toast.success(t('تم حفظ الصنف'));
+      if (p.opening === 'pending') toast.info(t('الصنف اتحفظ، والكمية مستنية موافقة المدير'));
+      else toast.success(p.opening === 'posted' ? t('الصنف اتحفظ، والكمية اتسجّلت في المخزن') : t('تم حفظ الصنف'));
+      opening.value = '';
       router.replace(`/products/${p.id}`);
     } else {
       fill(await api.put(`/api/v1/products/${route.params.id}`, payload()));

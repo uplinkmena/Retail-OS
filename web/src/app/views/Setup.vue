@@ -64,7 +64,7 @@ import { useRouter } from 'vue-router';
 import { UiAlert, UiButton, UiCopy, UiField, UiIcon, UiInput, UiSkeleton, UiTextarea, toast } from '../../ui';
 import { api, errText } from '../../api';
 import { locale, t } from '../../i18n';
-import { loadMe } from '../session';
+import { firstRun, loadMe } from '../session';
 import BrandMark from '../../shell/BrandMark.vue';
 import '../bookings.css';
 
@@ -73,7 +73,7 @@ const router = useRouter();
 const s = ref<any>(null); const busy = ref(false);
 const step = computed(() => (s.value?.activated ? 2 : 1));
 const how = ref<'online' | 'offline'>('online'); const serial = ref(''); const challenge = ref(''); const grant = ref('');
-async function load() { s.value = await api.get('/api/v1/setup'); if (!s.value.needed) router.replace('/login'); if (s.value && !s.value.online) how.value = 'offline'; if (how.value === 'offline' && !challenge.value && !s.value.activated) startOffline(); }
+async function load() { s.value = await api.get('/api/v1/setup'); if (!s.value.needed) { firstRun.needed = false; router.replace('/login'); return; } if (s.value && !s.value.online) how.value = 'offline'; if (how.value === 'offline' && !challenge.value && !s.value.activated) startOffline(); }
 const actError = ref('');
 async function activate() {
   busy.value = true; actError.value = '';
@@ -103,6 +103,8 @@ async function createShop() {
     const r = await api.post('/api/v1/setup/store', { template: f.template, name: f.name.trim(), owner_name: f.owner.trim(), phone: phoneDigits.value, password: f.password });
     await api.post('/api/v1/auth/login', { store: r.store, username: r.username, password: f.password });
     try { localStorage.setItem('ros.store', r.store); } catch { /* private mode */ }
+    // the shop exists now: the router must stop sending every screen back here (it asked once, when the page opened)
+    firstRun.needed = false;
     await loadMe(); router.replace('/');
   } catch (e) { toast.error(errText(e)); } finally { busy.value = false; }
 }

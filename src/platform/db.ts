@@ -10,7 +10,25 @@ import { config } from '../config';
  * RLS reads two transaction-local settings: app.tenant_id (the store) and app.bypass_rls (platform work).
  * A query that runs with neither set sees no tenant rows at all — isolation fails closed.
  */
-export const pool = new Pool({ connectionString: config.databaseUrl, max: 12 });
+export const pool = new Pool({
+  connectionString: config.databaseUrl, max: 12,
+  // the Windows program: a database that takes the connection and then never answers (hung, or another program on its port) fails
+  // the attempt after a few seconds instead of holding a request forever. A server keeps waiting for a free connection as before:
+  // under a burst of work, a short wait for one of the twelve is normal there and must not become an error
+  ...(config.edition === 'desktop' ? { connectionTimeoutMillis: 5_000 } : {}),
+});
+
+/**
+ * PostgreSQL closing a connection (it stopped or restarted: 57P01 «terminating connection due to administrator command») must not
+ * take the server down with it. Node stops the whole process on an 'error' event nobody listens to, and the pool raises one for a
+ * connection that dies while it waits idle; a connection lent out to a request raises its own. Both are only written down here:
+ * the query that was running gets the error itself, the pool drops the dead connection, and the next query opens a new one.
+ */
+export function connectionDropped(e: any): void {
+  console.error(JSON.stringify({ level: 40, time: Date.now(), msg: 'a database connection was closed by the database; a new one opens on the next query', code: e?.code ?? null, err: String(e?.message || e).slice(0, 200) }));
+}
+pool.on('error', connectionDropped);
+pool.on('connect', (client) => { client.on('error', connectionDropped); });
 
 export type Db = PoolClient;
 

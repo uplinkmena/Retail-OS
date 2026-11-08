@@ -126,6 +126,9 @@
 
 /* ===== base ===== */
 *,*::before,*::after{box-sizing:border-box}
+/* the program's window (WebView2, like Edge) draws its own eye and clear button inside password and text boxes; the system has its
+   own eye (UiInput), so two eyes showed side by side */
+input::-ms-reveal,input::-ms-clear{display:none}
 html{-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--ground);color:var(--ink);font-family:var(--font);font-size:var(--fs-body);line-height:var(--lh-body);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;transition:background var(--t-base) var(--ease),color var(--t-base) var(--ease)}
 h1,h2,h3,h4,h5,p{margin:0}

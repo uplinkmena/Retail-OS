@@ -171,6 +171,28 @@ async fn escpos(printer: String, data: Vec<u8>, title: Option<String>) -> Result
     tauri::async_runtime::spawn_blocking(move || printing::print_raw(&printer, &title, &data)).await.map_err(|e| format!("task:{e}"))?
 }
 
+/// The color of the waiting screen (ui/index.html). The window is this color from the moment it shows: on a slow PC WebView2 takes
+/// half a minute to start, and a white window that long looked like the old white screen.
+const WAITING_COLOR: tauri::window::Color = tauri::window::Color(0x0e, 0x1a, 0x2b, 0xff);
+/// Said in the title bar until WebView2 is up and the waiting screen shows.
+pub const TITLE_OPENING: &str = "UPLINKO Retail OS · بيفتح…";
+pub const TITLE: &str = "UPLINKO Retail OS";
+
+/// A second click on the icon reaches this copy through a message to the single-instance plugin's hidden window. Windows drops that
+/// message when this copy runs as administrator (the installer's last page used to open it so) and the click comes from a normal one:
+/// the desktop icon did nothing until the PC was restarted. Let it through.
+#[cfg(windows)]
+fn let_second_clicks_in() {
+    use windows::core::w;
+    use windows::Win32::UI::WindowsAndMessaging::{ChangeWindowMessageFilterEx, FindWindowW, MSGFLT_ALLOW, WM_COPYDATA};
+    unsafe {
+        // the plugin names its window after the app's identifier (tauri.conf.json): "<identifier>-sic" / "<identifier>-siw"
+        if let Ok(hwnd) = FindWindowW(w!("com.uplinko.retailos-sic"), w!("com.uplinko.retailos-siw")) {
+            let _ = ChangeWindowMessageFilterEx(hwnd, WM_COPYDATA, MSGFLT_ALLOW, None);
+        }
+    }
+}
+
 /// Bring the window back: from the icon beside the clock, or from a second click on the shortcut.
 fn show_main(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
@@ -221,6 +243,8 @@ fn main() {
             }
         })
         .setup(|app| {
+            #[cfg(windows)]
+            let_second_clicks_in();
             let open = MenuItem::with_id(app, "open", "افتح UPLINKO", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "اقفل البرنامج", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &quit])?;
@@ -243,7 +267,9 @@ fn main() {
                 .build(app)?;
 
             let built = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
-                .title("UPLINKO Retail OS")
+                .title(TITLE_OPENING)
+                // the window and WebView2's first frame are the waiting screen's navy, never white (guard::attach sets the title back)
+                .background_color(WAITING_COLOR)
                 .inner_size(1366.0, 820.0)
                 .min_inner_size(1000.0, 620.0)
                 .maximized(true)

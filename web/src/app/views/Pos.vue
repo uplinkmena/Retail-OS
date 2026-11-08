@@ -259,12 +259,13 @@
         <span v-if="Number(done?.change_given) > 0" class="done-change">{{ $t('الباقي للعميل') }} <strong class="num">{{ fmtMoney(done?.change_given, currency) }}</strong></span>
         <span v-if="Number(done?.credit_total) > 0" class="caption t-bad">{{ $t('على الحساب {0}', [fmtMoney(done?.credit_total, currency)]) }}</span>
         <span class="caption t-3 mono ltr">{{ done?.code }}</span>
+        <!-- here, under the total, it reads as one line; squeezed in beside the buttons it broke into five -->
+        <router-link v-if="support.windows && devices.printer === 'browser'" to="/settings/printing" class="caption pos-setup-printer">{{ $t('ظبّط الطابعة عشان تطبع على طول') }}</router-link>
       </div>
       <template #footer>
         <UiButton variant="primary" icon="receipt" @click="printReceipt(done.id)">{{ $t('طباعة الإيصال') }}</UiButton>
         <UiButton @click="done = null">{{ $t('فاتورة جديدة') }} <kbd class="pos-kbd">Enter</kbd></UiButton>
         <div class="grow"></div>
-        <router-link v-if="support.windows && devices.printer === 'browser'" to="/settings/printing" class="caption pos-setup-printer">{{ $t('ظبّط الطابعة عشان تطبع على طول') }}</router-link>
         <label class="perm"><input type="checkbox" v-model="autoPrint" @change="rememberAutoPrint" /><span class="caption">{{ $t('اطبع لوحده') }}</span></label>
       </template>
     </UiModal>
@@ -931,5 +932,5 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey); clearInterva
 .done-change{font-size:18px;color:var(--ok)}
 .qty input{width:90px;text-align:center}
 @media (max-width:820px){.hide-sm{display:none}}
-.pos-setup-printer{display:inline-flex;align-items:center;min-height:32px;margin-inline-end:12px}
+.pos-setup-printer{display:inline-flex;align-items:center;justify-content:center;min-height:44px;text-align:center}
 </style>

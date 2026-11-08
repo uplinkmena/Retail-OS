@@ -16,7 +16,8 @@ serde = { version = "1", features = ["derive"] }
 # WebView2's own silent print (silent.rs): the same versions the window is built on
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
-windows = "0.62"
+# FindWindowW + ChangeWindowMessageFilterEx: a second click on the icon must reach a window the installer opened as administrator
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
 
 [features]
 # `tauri build` switches this on by itself; building with cargo alone has to do it by hand, or the window looks for a dev server

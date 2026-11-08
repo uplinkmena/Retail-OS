@@ -51,13 +51,10 @@ Var DataDir   ; <place>\Retail OS Data
 !define MUI_ICON "${STAGE}/payload/setup/uplinko.ico"
 !define MUI_UNICON "${STAGE}/payload/setup/uplinko.ico"
 !define MUI_ABORTWARNING
-; the program's own window (desktop/shell) when this build carries it; otherwise Edge in app mode through the old launcher
-!ifdef HAVE_SHELL
-  !define MUI_FINISHPAGE_RUN "$ProgDir\launcher\UPLINKO.exe"
-!else
-  !define MUI_FINISHPAGE_RUN "$SYSDIR\wscript.exe"
-  !define MUI_FINISHPAGE_RUN_PARAMETERS '$\"$ProgDir\launcher\open.vbs$\"'
-!endif
+; «افتح UPLINKO Retail OS» on the last page opens the program as the person signed in, not as the administrator the installer runs
+; as (OpenAsUser below): a window opened as administrator could not be brought back by the desktop icon until a restart
+!define MUI_FINISHPAGE_RUN
+!define MUI_FINISHPAGE_RUN_FUNCTION OpenAsUser
 !define MUI_FINISHPAGE_RUN_TEXT "افتح UPLINKO Retail OS"
 !insertmacro MUI_PAGE_WELCOME
 !define MUI_PAGE_HEADER_TEXT "مكان البرنامج وبيانات المحل"
@@ -66,18 +63,32 @@ Var DataDir   ; <place>\Retail OS Data
 !define MUI_DIRECTORYPAGE_TEXT_DESTINATION "المكان (فيه فولدر للبرنامج وفولدر لبيانات المحل)"
 !define MUI_PAGE_CUSTOMFUNCTION_LEAVE PlaceLeave
 !insertmacro MUI_PAGE_DIRECTORY
+!define MUI_PAGE_HEADER_TEXT "اختيارات"
+!define MUI_PAGE_HEADER_SUBTEXT "البرنامج يفتح لوحده لما الجهاز يشتغل، ولا تفتحه إنت"
+!define MUI_COMPONENTSPAGE_TEXT_TOP "علّم على اللي عايزه، وبعدين دوس «تنصيب»."
+; the list takes the page's width and the explanation goes under it: a long Arabic line was cut at the side
+!define MUI_COMPONENTSPAGE_SMALLDESC
 !insertmacro MUI_PAGE_COMPONENTS
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
+; Arabic only, on every Windows: with English beside it, an English Windows got English pages and the Arabic lines in them backwards
+; (the pages are laid out right to left only in Arabic)
 !insertmacro MUI_LANGUAGE "Arabic"
-!insertmacro MUI_LANGUAGE "English"
 
 !define NOTE_NEW "هيتعمل هنا فولدرين: «Retail OS» للبرنامج و«Retail OS Data» لبيانات المحل. لو الويندوز اتسطّب من جديد، سطّب البرنامج في نفس المكان وهيكمّل على بياناته من غير تفعيل جديد."
 !define NOTE_FOUND "لقينا هنا بيانات محل متسطّبة قبل كده. البرنامج هيتسطّب في نفس المكان ويكمّل عليها زي ما هي: المبيعات والأصناف والصور والتفعيل."
 
 Function .onInit
+  ; one installer at a time: Windows takes about a minute to check a file this size before it asks for permission, and a second
+  ; double-click meanwhile started a second installer
+  System::Call 'kernel32::CreateMutex(p 0, i 0, t "UPLINKO-RetailOS-Setup") p .r0 ?e'
+  Pop $1
+  ${If} $1 == 183
+    MessageBox MB_ICONINFORMATION "التسطيب شغال بالفعل في شباك تاني."
+    Abort
+  ${EndIf}
   ${IfNot} ${RunningX64}
     MessageBox MB_ICONSTOP "البرنامج محتاج ويندوز 10 أو 11 نسخة 64 بت."
     Abort
@@ -408,7 +419,7 @@ Function PlaceLeave
   ${EndIf}
 FunctionEnd
 
-Section "UPLINKO Retail OS"
+Section "UPLINKO Retail OS" SecMain
   SectionIn RO
   SetShellVarContext all
   SetRegView 64
@@ -479,7 +490,7 @@ Section "UPLINKO Retail OS"
 SectionEnd
 
 ; a shop's PC is switched on in the morning: the program is in front of the cashier by itself. Unticked on the components page = not created.
-Section "افتح البرنامج مع تشغيل الويندوز" SecAuto
+Section "افتحه مع تشغيل الجهاز" SecAuto
   SetShellVarContext all
 !ifdef HAVE_SHELL
   CreateShortcut "$SMSTARTUP\UPLINKO Retail OS.lnk" "$ProgDir\launcher\UPLINKO.exe" "" "$ProgDir\setup\uplinko.ico"
@@ -487,6 +498,21 @@ Section "افتح البرنامج مع تشغيل الويندوز" SecAuto
   CreateShortcut "$SMSTARTUP\UPLINKO Retail OS.lnk" "$SYSDIR\wscript.exe" '"$ProgDir\launcher\open.vbs"' "$ProgDir\setup\uplinko.ico"
 !endif
 SectionEnd
+
+!insertmacro MUI_FUNCTION_DESCRIPTION_BEGIN
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecMain} "البرنامج نفسه، وقاعدة البيانات، والنسخ الاحتياطية. لازم."
+  !insertmacro MUI_DESCRIPTION_TEXT ${SecAuto} "كل ما الجهاز يشتغل الصبح، البرنامج يفتح لوحده قدام الكاشير."
+!insertmacro MUI_FUNCTION_DESCRIPTION_END
+
+; the installer runs as administrator, so a program it starts would too. Explorer (already running as the person signed in) opens it
+; instead, the way the desktop icon does. A program run as administrator could not be brought back by a click on its icon.
+Function OpenAsUser
+!ifdef HAVE_SHELL
+  Exec '"$WINDIR\explorer.exe" "$ProgDir\launcher\UPLINKO.exe"'
+!else
+  Exec '"$WINDIR\explorer.exe" "$ProgDir\launcher\open.vbs"'
+!endif
+FunctionEnd
 
 Section "Uninstall"
   SetShellVarContext all

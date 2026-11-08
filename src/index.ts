@@ -60,7 +60,7 @@ import { backupOwnerRoutes } from './modules/platform/backup-owner-routes';
 import { resetDataRoutes } from './modules/platform/reset-data';
 import { resetByCodeRoutes } from './modules/auth/reset-by-code';
 import { noteActivity, updateTick } from './platform/updates';
-import { bootstrapPlatform, syncOwnerRoles } from './modules/platform/service';
+import { bootstrapPlatform, ensureFirstTill, syncOwnerRoles } from './modules/platform/service';
 import { loadPublicUrl } from './platform/public-url';
 import { backupHealth, backupTick } from './platform/backup';
 import { assertWritable, licenseHealth, licenseState, licenseTick } from './platform/license';
@@ -331,6 +331,8 @@ async function prepare(log: FastifyBaseLogger): Promise<void> {
       await syncOwnerRoles();
       const seeded = await seedExistingStores(templateByCode);
       if (seeded) log.info({ seeded }, 'catalogue basics seeded for existing stores');
+      // the Windows program: a shop opened by an older version, with no till at all, gets the one every new shop now starts with
+      if (config.edition === 'desktop') { const tills = await ensureFirstTill(); if (tills) log.info({ tills }, 'a first till was added to shops that had none'); }
       const address = await loadPublicUrl();
       await licenseState();
       if (address !== config.publicUrl.replace(/\/+$/, '')) log.info({ address }, 'outward links use the address configured in the platform console');

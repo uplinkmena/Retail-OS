@@ -96,7 +96,9 @@ async function issueStock(c: PoolClient, ctx: PosCtx, sale: { id: string; code: 
   const recipe = ctx.modules.has('recipes') && !v.track_inventory
     ? (await consumeRecipe(c, { tenantId: ctx.tenantId, actor: ctx.actor, inv: ctx.inv, warehouseId: ctx.warehouseId }, sale, { product_id: v.product_id, qty: line.qty, name: line.name, modifiers: line.modifiers })).cost
     : 0;
-  if (v.kind === 'service' || !v.track_inventory) return recipe;
+  // nothing leaves a shelf for a service or an item whose stock is not counted, but it still cost what the shop wrote down for it:
+  // without that, «مجمل ربح النهارده» counted the whole price as profit
+  if (v.kind === 'service' || !v.track_inventory) return recipe || line.qty * num(v.cost);
   const common = { warehouseId: ctx.warehouseId, variantId: v.variant_id, productId: v.product_id, reason: 'sale' as const, docType: 'sale' as const, docId: sale.id, docCode: sale.code, note: line.note };
   const moveCtx = { tenantId: ctx.tenantId, actor: ctx.actor, settings: ctx.inv };
   let cost = 0;
@@ -484,6 +486,9 @@ export async function returnSale(c: PoolClient, ctx: PosCtx, input: ReturnIn): P
       [ctx.tenantId, ret!.id, l.variant_id, l.product_id, l.name, l.unit_label, qty, unit, num(l.list_price), num(l.tax_rate), lineTax, lineTotal, l.unit_cost, serials, r.restock === false ? 'تالف — مش راجع للرف' : null, i++]);
     if (v && v.kind !== 'service' && v.track_inventory && r.restock !== false) {
       await restock(c, ctx, { id: ret!.id, code }, v, qty, serials, `مرتجع ${orig.code}`);
+      cost += num(l.unit_cost) * qty;
+    } else if (v && (v.kind === 'service' || (!v.track_inventory && r.restock !== false))) {
+      // no shelf to go back to, but the cost the sale counted comes off with it, so a returned sale nets to no profit
       cost += num(l.unit_cost) * qty;
     }
     await c.query(`UPDATE sale_lines SET returned_qty = returned_qty + $3 WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, l.id, qty]);

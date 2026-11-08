@@ -7,7 +7,7 @@ import '../ui/decor/decor.css';
 import App from './App.vue';
 import { api, setAuthHandlers } from '../api';
 import { bootTheme } from '../theme';
-import { me, loadMe } from './session';
+import { me, loadMe, firstRun } from './session';
 import { adminOpen, askAdminPassword, isAdminPath, touchAdmin } from './adminLock';
 import { pageOpened } from './opened';
 import { checkBuild } from './updating';
@@ -270,7 +270,6 @@ router.onError((err, to) => {
   }
 });
 
-let setupNeeded: boolean | null = null;
 router.beforeEach(async (to, from) => {
   if (to.meta.shop) {
     try { await loadShop(String(to.params.slug)); } catch { return { path: '/', query: { unknown_store: String(to.params.slug) } }; }
@@ -279,9 +278,10 @@ router.beforeEach(async (to, from) => {
     return true;
   }
   // the Windows program opens on its first-run screen until it is activated and has a shop
-  if (setupNeeded === null) setupNeeded = await api.get('/api/v1/setup').then((r: any) => !!r.needed).catch(() => false);
-  if (setupNeeded && to.path !== '/setup' && !to.path.startsWith('/platform')) return { path: '/setup' };
-  if (to.path === '/setup' && setupNeeded) return true;
+  // (a server that did not answer is asked again on the next screen, rather than remembered as «no first run»)
+  if (firstRun.needed === null) firstRun.needed = await api.get('/api/v1/setup').then((r: any) => !!r.needed).catch(() => null);
+  if (firstRun.needed && to.path !== '/setup' && !to.path.startsWith('/platform')) return { path: '/setup' };
+  if (to.path === '/setup' && firstRun.needed) return true;
   if (to.meta.public) return true;
   if (to.meta.platform) {
     if (platformMe.value) return true;

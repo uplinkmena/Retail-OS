@@ -127,7 +127,15 @@ export function publicBackupSettings(s: BackupSettings) {
 /* ------------------------------------------------------------------ running one */
 
 // 20260926-031500 — the date and the time, and nothing of the milliseconds that follow them
-const stamp = () => new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14).replace(/(\d{8})(\d{6})/, '$1-$2');
+/**
+ * A backup's name is its time on the shop's clock (Egypt), the way the owner reads it in the folder: a backup taken at 06:38 is not
+ * named 04:38 (UTC). BACKUP_TIMEZONE changes the clock for a platform elsewhere.
+ */
+export function stamp(at = new Date(), timeZone = process.env.BACKUP_TIMEZONE || 'Africa/Cairo'): string {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(at);
+  const p = Object.fromEntries(parts.map((x) => [x.type, x.value]));
+  return `${p.year}${p.month}${p.day}-${p.hour}${p.minute}${p.second}`;
+}
 
 function run(cmd: string, args: string[], opts: { env?: any; stdin?: string; cwd?: string } = {}): Promise<{ code: number; out: string; err: string }> {
   return new Promise((resolve) => {

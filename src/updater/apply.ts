@@ -85,7 +85,11 @@ const WHY_AR = {
 };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-const stampOf = (d: Date) => d.toISOString().replace(/[-:]/g, '').replace(/\..*$/, '').replace('T', '-');
+/** A time in names the owner sees in the backups folder: on the shop's clock (Egypt), not UTC. */
+const stampOf = (d: Date) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: process.env.BACKUP_TIMEZONE || 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p.year}${p.month}${p.day}-${p.hour}${p.minute}${p.second}`;
+};
 
 export function paths(o: { installDir: string; dataDir: string }) {
   const upd = path.join(o.dataDir, 'updates');

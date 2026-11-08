@@ -476,7 +476,10 @@ fn drop_kept(window: &WebviewWindow) -> Result<(), String> {
 /// Listen to the main window's WebView2: each load, failed loads, and its processes dying or hanging.
 pub fn attach(window: &WebviewWindow) {
     let app = window.app_handle().clone();
+    let shown = window.clone();
     let _ = window.with_webview(move |webview| {
+        // WebView2 is up: the waiting screen is about to show, the title bar stops saying «بيفتح…»
+        let _ = shown.set_title(crate::TITLE);
         #[cfg(windows)]
         unsafe {
             if let Err(e) = win::attach(&webview, app.clone()) {

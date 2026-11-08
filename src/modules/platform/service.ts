@@ -52,7 +52,24 @@ async function setModules(c: PoolClient, tenantId: string, keys: string[], by: s
   return Array.from(on);
 }
 
-/** Creates a complete, ready-to-use store in one transaction: store, modules, roles, main branch + warehouse, owner. */
+/** The till every new shop gets, so its first sale needs no setting up. */
+export const FIRST_TILL = { code: 'POS-1', name: 'كاشير 1' };
+
+/**
+ * The Windows program: a shop opened before stores came with a till (0.41.0 and older) gets that till too, at its main branch,
+ * when it has none at all and sells at a till. A till the owner stopped is never brought back (it still exists).
+ */
+export async function ensureFirstTill(): Promise<number> {
+  const made = await pq<any>(`
+    INSERT INTO registers(tenant_id, branch_id, code, name)
+    SELECT t.id, b.id, $1, $2 FROM tenants t JOIN branches b ON b.tenant_id=t.id AND b.is_main
+     WHERE NOT EXISTS (SELECT 1 FROM registers r WHERE r.tenant_id=t.id)
+       AND EXISTS (SELECT 1 FROM tenant_modules m WHERE m.tenant_id=t.id AND m.module='pos' AND m.enabled)
+    RETURNING tenant_id`, [FIRST_TILL.code, FIRST_TILL.name]);
+  return made.length;
+}
+
+/** Creates a complete, ready-to-use store in one transaction: store, modules, roles, main branch + warehouse, first till, owner. */
 export async function createStore(input: NewStore, actor: Actor) {
   const tpl = templateByCode(input.template);
   if (!tpl) throw errors.validation('Unknown business template', 'نوع النشاط غير معروف');
@@ -73,6 +90,8 @@ export async function createStore(input: NewStore, actor: Actor) {
       [t.id, input.branch.name, input.branch.city ?? null, input.branch.address ?? null, input.branch.phone ?? null]);
     await c.query(`INSERT INTO warehouses(tenant_id, branch_id, code, name, kind, is_default) VALUES ($1,$2,'WH-MAIN',$3,'store',true)`, [t.id, br!.id, `مخزن ${input.branch.name}`]);
     if (modules.includes('warehouses') && tpl.code === 'ENTERPRISE_RETAIL') await c.query(`INSERT INTO warehouses(tenant_id, code, name, kind) VALUES ($1,'CENTRAL','المخزن المركزي','central')`, [t.id]);
+    // the shop sells from its first minute: one till at the main branch (more are added from «الفروع والمخازن»)
+    if (modules.includes('pos')) await c.query(`INSERT INTO registers(tenant_id, branch_id, code, name) VALUES ($1,$2,$3,$4)`, [t.id, br!.id, FIRST_TILL.code, FIRST_TILL.name]);
     const u = await row<any>(c, `INSERT INTO users(tenant_id, username, name, phone, password_hash, is_owner, all_branches, must_change_password)
       VALUES ($1,$2,$3,$4,$5,true,true,true) RETURNING id, username`, [t.id, input.owner.username, input.owner.name, input.owner.phone ?? null, hashPassword(password)]);
     await c.query(`INSERT INTO user_roles(tenant_id, user_id, role_id) VALUES ($1,$2,$3)`, [t.id, u!.id, ownerRole]);

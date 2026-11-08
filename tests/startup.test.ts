@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 
 process.env.DATABASE_URL = process.env.DATABASE_URL || 'postgres://invalid';
 process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-secret';
-const { serviceState, postgresReason, startup, setStage, isReady } = require('../src/platform/startup') as typeof import('../src/platform/startup');
+const { serviceState, postgresReason, startup, setStage, isReady, probeDatabase } = require('../src/platform/startup') as typeof import('../src/platform/startup');
 
 test('the database service as sc query says it', () => {
   assert.equal(serviceState('SERVICE_NAME: UPLINKO-RetailOS-DB\r\n        TYPE               : 10  WIN32_OWN_PROCESS\r\n        STATE              : 1  STOPPED\r\n'), 'stopped');
@@ -38,4 +38,27 @@ test('the stage moves on, and only "ready" opens the door', () => {
   setStage('ready');
   assert.equal(isReady(), true);
   assert.equal(startup.detail, '');
+});
+
+test('a database that takes the connection and then never answers fails the check in its time; startup is never held at «starting»', async () => {
+  const net = require('node:net');
+  const held: any[] = [];
+  // takes every connection and says nothing: a hung PostgreSQL, or another program holding its port
+  const silent = net.createServer((sock: any) => { held.push(sock); });
+  await new Promise<void>((r) => silent.listen(0, '127.0.0.1', r));
+  const began = Date.now();
+  try {
+    await assert.rejects(probeDatabase(`postgres://u:p@127.0.0.1:${silent.address().port}/db`, 300));
+    assert.ok(Date.now() - began < 3000, `gave up after its time, not ${Date.now() - began} ms`);
+  } finally {
+    for (const s of held) s.destroy();
+    silent.close();
+  }
+});
+
+test('a backup is named by the time on the shop\'s clock (Egypt), not UTC', () => {
+  const { stamp } = require('../src/platform/backup') as typeof import('../src/platform/backup');
+  assert.equal(stamp(new Date('2026-11-08T04:38:42Z')), '20261108-063842', 'winter: two hours ahead of UTC');
+  assert.equal(stamp(new Date('2026-07-01T04:38:42Z')), '20260701-073842', 'summer time: three hours ahead');
+  assert.equal(stamp(new Date('2026-11-08T23:05:00Z')), '20261109-010500', 'after midnight in Cairo, the next day');
 });
