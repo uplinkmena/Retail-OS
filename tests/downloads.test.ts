@@ -38,13 +38,14 @@ test('the page offers the newest installer with its real size, its version and i
   assert.equal(readLatest(dir)?.size, BODY.length, 'the size is read from the file, not trusted from latest.json');
 });
 
-test('the file comes whole, as a download kept for a week, and a dropped download goes on from where it stopped', async () => {
+test('the file comes whole, as a download, and a dropped download goes on from where it stopped', async () => {
   const r = await app.inject({ method: 'GET', url: `/download/${FILE}` });
   assert.equal(r.statusCode, 200);
   assert.equal(r.rawPayload.toString(), BODY.toString());
   assert.equal(r.headers['content-length'], String(BODY.length));
   assert.match(String(r.headers['content-disposition']), /attachment; filename="UPLINKO-Retail-OS-Setup-9\.9\.9\.exe"/);
-  assert.equal(r.headers['cache-control'], 'public, max-age=604800');
+  assert.equal(r.headers['cache-control'], 'private, no-store', 'never kept by Cloudflare, so a resumed download is passed straight through');
+  assert.match(String(r.headers.etag), /^"[0-9a-f]+-[0-9a-f]+"$/);
   assert.equal(r.headers['accept-ranges'], 'bytes');
   const rest = await app.inject({ method: 'GET', url: `/download/${FILE}`, headers: { range: 'bytes=10-' } });
   assert.equal(rest.statusCode, 206);

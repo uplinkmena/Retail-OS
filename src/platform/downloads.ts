@@ -115,6 +115,7 @@ footer a{color:var(--ink)}
 <main><div class="wrap">
   <h2>التسطيب</h2>
   <ol>
+    <li><b>استنى التحميل يخلص.</b>الملف كبير، فممكن ياخد وقت. لو وقف في النص، افتح التنزيلات في المتصفح ودوس «استئناف» أو Resume، وهيكمّل من مكانه.</li>
     <li><b>افتح الملف اللي نزل.</b>لو المتصفح قال إن الملف مش منتشر، اختار «الاحتفاظ بالملف» أو Keep.</li>
     <li><b>لو ويندوز قال «Windows protected your PC»</b>دوس «More info» وبعدين «Run anyway». ده بيظهر لأي برنامج جديد على الجهاز.</li>
     <li><b>اختار المكان ودوس «تنصيب».</b>ويندوز هيسألك تسمح للبرنامج، دوس «Yes». التسطيب بياخد حوالي 3 دقايق.</li>
@@ -154,8 +155,10 @@ export async function downloadRoutes(app: FastifyInstance, opts: { dir: string; 
     if (!st?.isFile()) return reply.code(404).header('Cache-Control', 'no-store').type('text/plain; charset=utf-8').send('الملف ده مش موجود. افتح /download وخد النسخة الجديدة.');
     const span = byteRange(req.headers.range, st.size);
     if (span === 'bad') return reply.code(416).header('Content-Range', `bytes */${st.size}`).send();
-    // a file's name carries its version, so a copy kept by Cloudflare or the browser never goes stale
-    reply.header('Cache-Control', 'public, max-age=604800').header('Accept-Ranges', 'bytes')
+    // never kept by Cloudflare: for a file it may keep, it ignores the browser's «the rest from byte N» and pulls the whole file from
+    // here first, and over this server's slow upload that pull broke at ~110 MB every time (2026-11-08), so a dropped download could
+    // never go on. Passed straight through, the browser's «استئناف» (or a download manager) picks up exactly where it stopped.
+    reply.header('Cache-Control', 'private, no-store').header('Accept-Ranges', 'bytes').header('ETag', `"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`)
       .header('Last-Modified', st.mtime.toUTCString()).header('Content-Disposition', `attachment; filename="${name}"`)
       .type(name.endsWith('.pdf') ? 'application/pdf' : 'application/octet-stream');
     // a weak line that drops half-way picks up from where it stopped (the browser asks for the rest), never from the start
