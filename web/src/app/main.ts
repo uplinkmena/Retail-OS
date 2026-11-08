@@ -117,6 +117,11 @@ const routes = [
   // the gaming lounge: the board and the consoles
   { path: '/gaming/board', component: () => import('./views/GamingBoard.vue') },
   { path: '/gaming/setup', component: () => import('./views/GamingSetup.vue') },
+  // furnished stays and small hotels, on the rental engine
+  { path: '/stays/today', component: () => import('./views/StaysHome.vue') },
+  { path: '/stays/calendar', component: () => import('./views/StaysCalendar.vue') },
+  { path: '/stays/register', component: () => import('./views/StaysRegister.vue') },
+  { path: '/stays/setup', component: () => import('./views/StaysSetup.vue') },
   // the tailor and the print shop run on the same job engine, each in its own words: same screens, their own door
   { path: '/tailor/today', component: () => import('./views/TailorHome.vue') },
   { path: '/tailor', component: () => import('./views/JobsBoard.vue') },

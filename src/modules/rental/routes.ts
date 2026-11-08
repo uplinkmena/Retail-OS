@@ -61,7 +61,7 @@ export async function rentalRoutes(app: FastifyInstance) {
     });
     return { settings: b };
   });
-  const itemIn = z.object({ name: z.string().trim().min(2).max(80), category: optText(60), description: optText(600), pricing: z.enum(['per_rental', 'per_day']).default('per_rental'), price: z.coerce.number().min(0).max(1e8),
+  const itemIn = z.object({ name: z.string().trim().min(2).max(80), category: optText(60), description: optText(600), pricing: z.enum(['per_rental', 'per_day', 'per_night']).default('per_rental'), price: z.coerce.number().min(0).max(1e8),
     security: z.coerce.number().min(0).max(1e8).default(0), late_fee: z.coerce.number().min(0).max(1e7).default(0), rental_days: z.coerce.number().int().min(1).max(60).default(2), buffer_days: z.coerce.number().int().min(0).max(30).default(1),
     online: z.boolean().default(true), sort: z.coerce.number().int().default(0), status: z.enum(['active', 'archived']).default('active') });
   app.post('/rental/items', { preHandler: need('rental.manage') }, async (req, reply) => {

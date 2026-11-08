@@ -66,9 +66,10 @@ export async function quote(c: PoolClient, ctx: RentalCtx, b: { unit_ids: string
   const units = await rows<any>(c, `SELECT u.id, u.code, u.size, u.color, u.status, i.id AS item_id, i.name, i.pricing, i.price, i.security, i.late_fee, i.rental_days, i.buffer_days
       FROM rental_units u JOIN rental_items i ON i.id=u.item_id AND i.tenant_id=u.tenant_id WHERE u.tenant_id=$1 AND u.id = ANY($2::uuid[])`, [ctx.tenantId, ids]);
   if (units.length !== ids.length) throw errors.notFound('Piece');
+  if (units.some((u) => u.pricing === 'per_night') && b.ends_on <= b.starts_on) throw errors.validation('Leave after you arrive', 'يوم الخروج لازم يكون بعد يوم الدخول');
   const days = Math.max(1, daysBetween(b.starts_on, b.ends_on));
   const lines = units.map((u) => {
-    const amount = u.pricing === 'per_day' ? m2(num(u.price) * days) : num(u.price);
+    const amount = u.pricing === 'per_day' || u.pricing === 'per_night' ? m2(num(u.price) * days) : num(u.price);
     return { unit_id: u.id, item_id: u.item_id, name: u.name, code: u.code, size: u.size, color: u.color, pricing: u.pricing, price: num(u.price), days, amount, security: num(u.security), late_fee: num(u.late_fee), buffer_days: u.buffer_days };
   });
   const subtotal = m2(lines.reduce((n, l) => n + l.amount, 0));
@@ -77,6 +78,12 @@ export async function quote(c: PoolClient, ctx: RentalCtx, b: { unit_ids: string
   return { lines, days, subtotal, discount, total, deposit: m2(Math.ceil((total * ctx.settings.deposit_pct) / 100)), security: m2(lines.reduce((n, l) => n + l.security, 0)) };
 }
 
+/**
+ * The last day a booking holds its piece: the day it is due back plus its cleaning days — except a stay counted in nights,
+ * which holds its room until the night before the guest leaves, so the next guest can arrive the day this one leaves.
+ */
+const nightsEnd = (ends: string, l: { pricing?: string; buffer_days?: number }) => addDays(ends, (l.buffer_days || 0) - (l.pricing === 'per_night' ? 1 : 0));
+
 async function bookUnits(c: PoolClient, ctx: RentalCtx, orderId: string, lines: any[], starts: string, ends: string): Promise<void> {
   try {
     await c.query('SAVEPOINT rnt_units');
@@ -84,7 +91,7 @@ async function bookUnits(c: PoolClient, ctx: RentalCtx, orderId: string, lines: 
       const u = await row<any>(c, `SELECT status FROM rental_units WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, l.unit_id]);
       if (u?.status !== 'available') throw errors.state('Not available', `القطعة ${l.code} مش متاحة (صيانة أو متشالة)`);
       await c.query(`INSERT INTO rental_order_units (tenant_id, order_id, unit_id, item_id, starts_on, blocked_until) VALUES ($1,$2,$3,$4,$5,$6)`,
-        [ctx.tenantId, orderId, l.unit_id, l.item_id, starts, addDays(ends, l.buffer_days || 0)]);
+        [ctx.tenantId, orderId, l.unit_id, l.item_id, starts, nightsEnd(ends, l)]);
     }
     await c.query('RELEASE SAVEPOINT rnt_units');
   } catch (e) { await c.query('ROLLBACK TO SAVEPOINT rnt_units').catch(() => undefined); throw clash(e); }
@@ -186,7 +193,7 @@ export async function takeBack(c: PoolClient, ctx: RentalCtx, pos: PosCtx | null
   for (const l of o.lines || []) {
     try {
       await c.query('SAVEPOINT rnt_back');
-      await c.query(`UPDATE rental_order_units SET blocked_until=greatest(starts_on, $4::date) WHERE tenant_id=$1 AND order_id=$2 AND unit_id=$3`, [ctx.tenantId, id, l.unit_id, addDays(today, l.buffer_days || 0)]);
+      await c.query(`UPDATE rental_order_units SET blocked_until=greatest(starts_on, $4::date) WHERE tenant_id=$1 AND order_id=$2 AND unit_id=$3`, [ctx.tenantId, id, l.unit_id, nightsEnd(today, l)]);
       await c.query('RELEASE SAVEPOINT rnt_back');
     } catch { await c.query('ROLLBACK TO SAVEPOINT rnt_back').catch(() => undefined); }
     const cond = input.conditions?.[l.unit_id];

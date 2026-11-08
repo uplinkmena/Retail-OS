@@ -1,6 +1,7 @@
 <template>
   <NurseryHome v-if="hasModule('nursery')" />
   <EventsHome v-else-if="hasModule('events_hall') && can('events.view')" />
+  <StaysHome v-else-if="hasModule('stays') && can('rental.view')" />
   <RentalHome v-else-if="hasModule('rental') && can('rental.view')" />
   <LaundryHome v-else-if="hasModule('laundry') && can('laundry.view')" />
   <BakeryHome v-else-if="me?.tenant.template === 'BAKERY' && hasModule('bakery_supply') && can('supply.view')" />
@@ -25,6 +26,7 @@ import { can, hasModule, me } from '../session';
 /** The first screen: a nursery, a hall, a rental shop, a laundry, a bakery or a perfume shop opens on its own day; every other business on the store overview. */
 const NurseryHome = defineAsyncComponent(() => import('./NurseryHome.vue'));
 const EventsHome = defineAsyncComponent(() => import('./EventsHome.vue'));
+const StaysHome = defineAsyncComponent(() => import('./StaysHome.vue'));
 const RentalHome = defineAsyncComponent(() => import('./RentalHome.vue'));
 const LaundryHome = defineAsyncComponent(() => import('./LaundryHome.vue'));
 const BakeryHome = defineAsyncComponent(() => import('./BakeryHome.vue'));

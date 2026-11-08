@@ -89,7 +89,7 @@ const branchLabel = computed(() => { const b = me.value?.branches || []; if (me.
 
 const nursery = computed(() => hasModule('nursery'));
 /** which business owns the first screen: a nursery, then a hall, then a rental shop; anything else opens on the store */
-const homeKind = computed(() => (nursery.value ? 'nursery' : hasModule('events_hall') ? 'events' : hasModule('rental') ? 'rental' : hasModule('laundry') ? 'laundry' : me.value?.tenant.template === 'BAKERY' ? 'bakery' : me.value?.tenant.template === 'PERFUMES' && hasModule('perfume_bar') ? 'perfume' : hasModule('vet_clinic') ? 'vet' : hasModule('tutoring') ? 'tutor' : hasModule('gaming') ? 'gaming' : hasModule('butchery') ? 'butcher' : hasModule('florist') ? 'florist' : hasModule('contractors') ? 'contractors' : hasModule('bookshop') ? 'books' : hasModule('auto_parts') ? 'parts' : hasModule('optics') ? 'optics' : hasModule('tailoring') ? 'tailor' : hasModule('print_shop') ? 'press' : hasModule('workshop') ? 'workshop' : ''));
+const homeKind = computed(() => (nursery.value ? 'nursery' : hasModule('events_hall') ? 'events' : hasModule('stays') ? 'stays' : hasModule('rental') ? 'rental' : hasModule('laundry') ? 'laundry' : me.value?.tenant.template === 'BAKERY' ? 'bakery' : me.value?.tenant.template === 'PERFUMES' && hasModule('perfume_bar') ? 'perfume' : hasModule('vet_clinic') ? 'vet' : hasModule('tutoring') ? 'tutor' : hasModule('gaming') ? 'gaming' : hasModule('butchery') ? 'butcher' : hasModule('florist') ? 'florist' : hasModule('contractors') ? 'contractors' : hasModule('bookshop') ? 'books' : hasModule('auto_parts') ? 'parts' : hasModule('optics') ? 'optics' : hasModule('tailoring') ? 'tailor' : hasModule('print_shop') ? 'press' : hasModule('workshop') ? 'workshop' : ''));
 /** A business that is not a shop sees only its own work: a laundry has no products, labels, till or online orders. */
 const HIDE: Record<string, string[]> = { laundry: ['/products', '/catalog', '/labels', '/pos', '/orders', '/delivery'], bakery: ['/production', '/custom-orders'], vet: ['/today', '/appointments', '/queue'] };
 const allGroups = computed(() => [
@@ -103,6 +103,13 @@ const allGroups = computed(() => [
     { to: '/nursery-fees', label: t('المصروفات'), icon: 'wallet', perm: 'nursery.fees', mod: 'nursery_fees' },
     { to: '/bus', label: t('الباص'), icon: 'bus', perm: 'nursery.bus|nursery.manage', mod: 'nursery_bus' },
     { to: '/nursery-setup', label: t('إعداد الحضانة'), icon: 'sliders', perm: 'nursery.manage', mod: 'nursery' },
+  ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
+  // furnished stays: today's units, the calendar, the guest register, the units
+  { label: t('الشقق والفندق'), items: [
+    { to: homeKind.value === 'stays' ? '/' : '/stays/today', label: t('الوحدات النهارده'), icon: 'bed', perm: 'rental.view', mod: 'stays', own: true },
+    { to: '/stays/calendar', label: t('تقويم الوحدات'), icon: 'calendar', perm: 'rental.view', mod: 'stays', own: true },
+    { to: '/stays/register', label: t('سجل النزلاء'), icon: 'file', perm: 'stay.desk', mod: 'stays', own: true },
+    { to: '/stays/setup', label: t('إعداد الوحدات'), icon: 'sliders', perm: 'rental.manage', mod: 'stays', own: true },
   ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
   // a bakery: the bake plan, the morning's supply, the pre-orders — its own work first (own = kept by the hide list)
   { label: t('المخبز'), items: [
