@@ -27,11 +27,27 @@ export function readLatest(dir: string): Latest | null {
   }
 }
 
+/**
+ * The app's own Arabic face (IBM Plex Sans Arabic, already in the web app's build): a phone or PC with no Arabic font of its own
+ * showed the page's words as separate letters. The files carry a hash in their names, so they are looked up once in the build.
+ */
+export function fontFaces(webDist: string | undefined): string {
+  if (!webDist) return '';
+  let names: string[] = [];
+  try { names = fs.readdirSync(path.join(webDist, 'assets')); } catch { return ''; }
+  const face = (sub: string, w: number, range: string) => {
+    const f = names.find((n) => n.startsWith(`ibm-plex-sans-arabic-${sub}-${w}-normal-`) && n.endsWith('.woff2'));
+    return f ? `@font-face{font-family:"Plex Arabic";font-weight:${w};font-display:swap;src:url(/assets/${f}) format("woff2");unicode-range:${range}}` : '';
+  };
+  const AR = 'U+0600-06FF,U+0750-077F,U+0870-08FF,U+FB50-FDFF,U+FE70-FEFF,U+200C-200E', LA = 'U+0000-00FF,U+2000-206F';
+  return [face('arabic', 400, AR), face('arabic', 700, AR), face('latin', 400, LA), face('latin', 700, LA)].join('');
+}
+
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string));
 const mb = (n: number) => `${Math.round(n / 1048576)} ميجا`;
 
 /** The page itself: no script, so it opens the same on an old phone, and the header rule of the rest of the site still holds. */
-export function downloadPage(latest: Latest | null): string {
+export function downloadPage(latest: Latest | null, fonts = ''): string {
   const file = latest ? `/download/${encodeURIComponent(latest.file)}` : '';
   const main = latest
     ? `<a class="get" href="${file}" download>نزّل البرنامج</a>
@@ -58,9 +74,10 @@ export function downloadPage(latest: Latest | null): string {
 <meta name="description" content="برنامج المحل على الكمبيوتر: بيبيع ويطبع من غير نت، وبيانات المحل بتفضل عندك.">
 <link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
 <style>
+${fonts}
 :root{--night:#0E1A2B;--night-2:#16263D;--amber:#F2B233;--paper:#F6F4EF;--ink:#16202C;--ink-2:#4A5563;--line:#DCD8CF}
 *{box-sizing:border-box}
-body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.7 "Segoe UI",Tahoma,"Noto Sans Arabic",Arial,sans-serif}
+body{margin:0;background:var(--paper);color:var(--ink);font:17px/1.7 "Plex Arabic","Segoe UI",Tahoma,"Noto Sans Arabic",Arial,sans-serif}
 .top{background:var(--night);color:#fff;padding:40px 16px 56px}
 .wrap{max-width:760px;margin:0 auto}
 .brand{display:flex;align-items:center;gap:12px;font-weight:700;letter-spacing:.2px}
@@ -122,11 +139,12 @@ export function byteRange(h: string | undefined, size: number): { start: number;
   return { start, end };
 }
 
-export async function downloadRoutes(app: FastifyInstance, opts: { dir: string }): Promise<void> {
+export async function downloadRoutes(app: FastifyInstance, opts: { dir: string; webDist?: string }): Promise<void> {
   const dir = opts.dir;
+  const fonts = fontFaces(opts.webDist);
   app.get('/download', async (_req, reply) => {
     reply.header('Cache-Control', 'no-cache').type('text/html; charset=utf-8');
-    return downloadPage(readLatest(dir));
+    return downloadPage(readLatest(dir), fonts);
   });
   app.get<{ Params: { file: string } }>('/download/:file', async (req, reply) => {
     const name = req.params.file;

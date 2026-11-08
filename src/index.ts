@@ -303,7 +303,7 @@ async function main() {
   app.all('/api/*', async (_req, reply) => reply.code(404).send({ error: 'not_found', message: 'Unknown API route' }));
 
   // the Windows program for customers: one page and the installer beside it (the program on a shop's PC has no need of it)
-  if (config.edition === 'server') await app.register(downloadRoutes, { dir: config.downloadsDir });
+  if (config.edition === 'server') await app.register(downloadRoutes, { dir: config.downloadsDir, webDist: WEB_DIST });
 
   // ---- web app (back office + platform console)
   if (fs.existsSync(WEB_DIST)) {

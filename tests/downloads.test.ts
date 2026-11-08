@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import Fastify, { type FastifyInstance } from 'fastify';
-import { downloadRoutes, byteRange, readLatest, SAFE_NAME, downloadPage } from '../src/platform/downloads';
+import { downloadRoutes, byteRange, readLatest, SAFE_NAME, downloadPage, fontFaces } from '../src/platform/downloads';
 
 let dir = '';
 let app: FastifyInstance;
@@ -78,4 +78,17 @@ test('with no version in the folder yet, the page says so and offers no broken b
   assert.ok(!html.includes('href="/download/'));
   assert.ok(html.includes('بتترفع دلوقتي'));
   assert.equal(readLatest(path.join(dir, 'nowhere')), null);
+});
+
+test('the page wears the app\'s own Arabic face from the build, and does without when there is none', () => {
+  const web = fs.mkdtempSync(path.join(os.tmpdir(), 'ros-dl-web-'));
+  fs.mkdirSync(path.join(web, 'assets'));
+  for (const f of ['ibm-plex-sans-arabic-arabic-400-normal-CyU-ddYS.woff2', 'ibm-plex-sans-arabic-arabic-700-normal-Ab12Cd34.woff2', 'ibm-plex-sans-arabic-latin-400-normal-Xy.woff2']) fs.writeFileSync(path.join(web, 'assets', f), '');
+  const css = fontFaces(web);
+  assert.match(css, /url\(\/assets\/ibm-plex-sans-arabic-arabic-400-normal-CyU-ddYS\.woff2\)/);
+  assert.match(css, /font-weight:700/);
+  assert.ok(downloadPage(null, css).includes('Plex Arabic'));
+  assert.equal(fontFaces(path.join(web, 'nowhere')), '');
+  assert.equal(fontFaces(undefined), '');
+  fs.rmSync(web, { recursive: true, force: true });
 });
