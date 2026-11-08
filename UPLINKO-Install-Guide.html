@@ -43,7 +43,7 @@ th{background:#f3f5f8}
 <header class="hero">
   <h1>دليل تسطيب UPLINKO Retail OS على جهاز العميل</h1>
   <p>من أول ما تفتح الملف لحد ما العميل يبيع أول فاتورة — خطوة خطوة.</p>
-  <div class="chips"><span class="chip">الإصدار 0.42.0</span><span class="chip">ويندوز 10 / 11 — 64 بت</span><span class="chip">من غير نت</span></div>
+  <div class="chips"><span class="chip">الإصدار 0.43.0</span><span class="chip">ويندوز 10 / 11 — 64 بت</span><span class="chip">من غير نت</span></div>
 </header>
 
 <div class="box warn">
@@ -60,7 +60,7 @@ th{background:#f3f5f8}
     <li><b>الملفات اللي بعتهالك:</b>
       <table>
         <tr><th>الملف</th><th>ده إيه</th></tr>
-        <tr><td><code>UPLINKO-Retail-OS-Setup-0.42.0.exe</code></td><td>برنامج التسطيب (حجمه حوالي 308 ميجا، وشايل جواه محرك الشباك فمش محتاج نت). للعميل: ابعتله الرابط <b dir="ltr">retail.uplinko-tech.com/download</b> وهو ينزّله ملف واحد. وعلى GitHub متقسّم 4 أجزاء: نزّلهم مع <code>join-setup-0.42.0.bat</code> في فولدر واحد ودوس عليه دبل كليك، بيجمعهم ويتأكد إنهم سليمين. الـ SHA-256 بتاعه: <code>348ae9a3b5c10f237a75280bea02bbdf68fd6a7f2c11b3de77abd0fedb72895b</code></td></tr>
+        <tr><td><code>UPLINKO-Retail-OS-Setup-0.43.0.exe</code></td><td>برنامج التسطيب (حجمه حوالي 316 ميجا، وشايل جواه محرك الشباك فمش محتاج نت). للعميل: ابعتله الرابط <b dir="ltr">retail.uplinko-tech.com/download</b> وهو ينزّله ملف واحد. وعلى GitHub متقسّم 4 أجزاء: نزّلهم مع <code>join-setup-0.43.0.bat</code> في فولدر واحد ودوس عليه دبل كليك، بيجمعهم ويتأكد إنهم سليمين. الـ SHA-256 بتاعه: <code>348ae9a3b5c10f237a75280bea02bbdf68fd6a7f2c11b3de77abd0fedb72895b</code></td></tr>
         <tr><td><code>licence-lifetime.txt</code></td><td>ترخيص مدى الحياة (نص واحد طويل) — هتلصقه في أول تشغيل. النص اتبعتلك في الشات لوحده: اعمل ملف بالـ Notepad باسم <code>licence-lifetime.txt</code> والصق فيه النص، أو ابعته لنفسك على واتساب وانسخه من الجهاز.</td></tr>
         <tr><td><code>UPLINKO-Install-Guide.html</code></td><td>الدليل ده</td></tr>
       </table>
@@ -75,8 +75,8 @@ th{background:#f3f5f8}
 <section>
   <h2><span class="n">2</span>التسطيب — من 5 لـ 10 دقايق</h2>
   <ol>
-    <li>انقل ملف التسطيب لجهاز العميل (فلاشة أو واتساب ويب أو أي طريقة). <span class="small">لو عايز تتأكد إنه وصل سليم: افتح PowerShell في مكان الملف واكتب <code>Get-FileHash .\UPLINKO-Retail-OS-Setup-0.42.0.exe</code> وقارن الرقم بالـ SHA-256 اللي فوق.</span></li>
-    <li>دوس <b>دبل كليك مرة واحدة</b> على <code>UPLINKO-Retail-OS-Setup-0.42.0.exe</code> واستنى: ويندوز بياخد حوالي دقيقة يفحص الملف قبل ما يسأل. <b>لو عدّت 3 دقايق ومظهرش أي سؤال، اعمل ريستارت للجهاز وافتح الملف تاني.</b></li>
+    <li>انقل ملف التسطيب لجهاز العميل (فلاشة أو واتساب ويب أو أي طريقة). <span class="small">لو عايز تتأكد إنه وصل سليم: افتح PowerShell في مكان الملف واكتب <code>Get-FileHash .\UPLINKO-Retail-OS-Setup-0.43.0.exe</code> وقارن الرقم بالـ SHA-256 اللي فوق.</span></li>
+    <li>دوس <b>دبل كليك مرة واحدة</b> على <code>UPLINKO-Retail-OS-Setup-0.43.0.exe</code> واستنى: ويندوز بياخد حوالي دقيقة يفحص الملف قبل ما يسأل. <b>لو عدّت 3 دقايق ومظهرش أي سؤال، اعمل ريستارت للجهاز وافتح الملف تاني.</b></li>
     <li>هتظهر شاشة زرقاء من ويندوز مكتوب فيها <b>Windows protected your PC</b> (SmartScreen). ده طبيعي لأن البرنامج مالوش توقيع رقمي لسه. دوس <span class="btn">More info</span> وبعدها <span class="btn">Run anyway</span>.</li>
     <li>لو ويندوز سأل «تسمح للبرنامج ده يعمل تغييرات؟» (UAC): <span class="btn">Yes</span>.</li>
     <li>شاشة الترحيب ← <b>التالي</b> ← شاشة <b>«مكان البرنامج وبيانات المحل»</b>: التسطيب بيقترح <code>D:\UPLINKO</code> لوحده لو الجهاز فيه بارتشن D (أو أي هارد تاني). <b>سيبه على D</b>: لو الويندوز اتسطّب من جديد في يوم، البيانات تفضل سليمة على D. لو الجهاز C بس، هيقترح <code>C:\UPLINKO</code>. تقدر تغيّره بـ «عرض...»، بس لازم يكون فولدر جديد أو فاضي، واسمه بحروف إنجليزي. جواه هيتعمل فولدرين: <code>Retail OS</code> للبرنامج و<code>Retail OS Data</code> لبيانات المحل ← <b>التالي</b> ← شاشة فيها اختيار <b>«افتحه مع تشغيل الجهاز»</b>: سيبه معلّم لو العميل عايز البرنامج يفتح لوحده كل ما الجهاز يشتغل (ده الأنسب لجهاز كاشير)، وشيل العلامة لو لأ ← <b>تنصيب</b> ← استنى. <b>المرة الأولى بتاخد من دقيقتين لخمسة</b>: بيسطّب مكتبات ويندوز المطلوبة، وبيجهّز قاعدة البيانات على الجهاز، وبيعمل خدمتين بيشتغلوا مع الجهاز. <b>ماتقفلش الشاشة ولا تطفّي الجهاز.</b></li>
@@ -241,7 +241,7 @@ th{background:#f3f5f8}
   </ul>
 </section>
 
-<p class="small">UPLINKO Retail OS 0.42.0 — دليل التسطيب</p>
+<p class="small">UPLINKO Retail OS 0.43.0 — دليل التسطيب</p>
 </div>
 </body>
 </html>
