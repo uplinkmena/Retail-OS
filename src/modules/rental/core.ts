@@ -141,6 +141,13 @@ export async function takeDeposit(c: PoolClient, ctx: RentalCtx, id: string, inp
   return out;
 }
 
+/** A night stay goes in and out from the units board (stays), where every guest's ID is written down and the unit is left to be cleaned. */
+export async function notAStay(c: PoolClient, tenantId: string, orderId: string) {
+  const s = await row<{ n: number }>(c, `SELECT count(*)::int AS n FROM rental_order_units r JOIN rental_units u ON u.id=r.unit_id AND u.tenant_id=r.tenant_id
+      JOIN rental_items i ON i.id=u.item_id AND i.tenant_id=u.tenant_id WHERE r.tenant_id=$1 AND r.order_id=$2 AND i.pricing='per_night'`, [tenantId, orderId]);
+  if (s && s.n > 0) throw errors.state('A stay checks in and out from the units board', 'دخول وخروج النزلاء من شاشة «الوحدات النهارده»، عشان بطايق النزلاء تتكتب في السجل والوحدة تتعلّم للتنضيف');
+}
+
 /**
  * Handover: the fee is invoiced now (the deposit pays part of it), and the security is taken — usually cash, so it
  * can go back the same way. A piece goes out only on or after its first day.

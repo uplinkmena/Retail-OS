@@ -108,6 +108,7 @@ const allGroups = computed(() => [
   { label: t('الشقق والفندق'), items: [
     { to: homeKind.value === 'stays' ? '/' : '/stays/today', label: t('الوحدات النهارده'), icon: 'bed', perm: 'rental.view', mod: 'stays', own: true },
     { to: '/stays/calendar', label: t('تقويم الوحدات'), icon: 'calendar', perm: 'rental.view', mod: 'stays', own: true },
+    { to: '/rentals', label: t('الحجوزات'), icon: 'bookmark', perm: 'rental.view', mod: 'stays', own: true },
     { to: '/stays/register', label: t('سجل النزلاء'), icon: 'file', perm: 'stay.desk', mod: 'stays', own: true },
     { to: '/stays/setup', label: t('إعداد الوحدات'), icon: 'sliders', perm: 'rental.manage', mod: 'stays', own: true },
   ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
@@ -239,7 +240,7 @@ const allGroups = computed(() => [
     { to: '/rentals', label: t('حجوزات التأجير'), icon: 'file', perm: 'rental.view', mod: 'rental' },
     { to: '/rentals/calendar', label: t('جدول القطع'), icon: 'calendar', perm: 'rental.view', mod: 'rental' },
     { to: '/rental-items', label: t('قطع التأجير'), icon: 'shirt', perm: 'rental.view', mod: 'rental' },
-  ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
+  ].filter((i) => !hasModule('stays') && (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) }, // a hotel has its own units menu above
   { label: nursery.value ? t('الزي والأدوات') : homeKind.value === 'events' ? t('المنتجات والخدمات') : t('المتجر'), items: [
     ...(homeKind.value ? [] : [{ to: '/', label: t('الرئيسية'), icon: 'home' }]),
     { to: '/products', label: nursery.value ? t('الزي والأدوات') : t('المنتجات والخدمات'), icon: 'box', perm: 'product.view' },

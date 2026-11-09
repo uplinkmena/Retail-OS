@@ -7912,4 +7912,13 @@ export const en: Record<string, string> = {
 "يوليو": "July",
 "يوم التوصيل": "Delivery day",
 "يونيو": "June",
+"حجوزات الوحدات": "Unit bookings",
+"كل حجز بالليلة، والفلوس والتأمين عليه. الدخول والخروج من شاشة «الوحدات النهارده».": "Every booking by the night, with its money and security. Check-in and check-out are done from «Units today».",
+"اسم أو موبايل أو وحدة": "Name, mobile or unit",
+"الليالي": "Nights",
+"ميعاد الدخول جه. سجّل الدخول من شاشة «الوحدات النهارده» وبطايق النزلاء معاك.": "Check-in day is here. Check the guests in from «Units today» with their IDs.",
+"كان المفروض يخرج {0}. كل ليلة زيادة بتتحسب عند الخروج.": "Should have checked out {0}. Every extra night is charged at check-out.",
+"وحدات الحجز": "Units in this booking",
+"الخروج من شاشة الوحدات": "Check out from the units board",
+"الدخول من شاشة الوحدات": "Check in from the units board",
 };

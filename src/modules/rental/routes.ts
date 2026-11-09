@@ -12,7 +12,7 @@ import { posCtx } from '../pos/routes';
 import { nextCounter } from '../catalog/service';
 import { shopperGuard } from '../orders/customer-auth';
 import {
-  type RentalCtx, rentalSettings, RENTAL_DEFAULTS, localDay, addDays, availability, quote, createRental, reserveRequest, takeDeposit, handOver, takeBack, cancelRental, orderView, notify,
+  type RentalCtx, rentalSettings, RENTAL_DEFAULTS, localDay, addDays, availability, quote, createRental, reserveRequest, takeDeposit, handOver, takeBack, cancelRental, orderView, notify, notAStay,
 } from './core';
 
 /** The rental shop's doors: items and pieces, what is free, bookings, handover and return — and the customer's own. */
@@ -187,13 +187,13 @@ export async function rentalRoutes(app: FastifyInstance) {
   app.post('/rental/orders/:id/handover', { preHandler: [need('rental.handover'), need('pos.sell')] }, async (req) => {
     const t = tenant(req); const { id } = idParam.parse(req.params);
     const b = z.object({ register_id: uuid, rest: z.array(payIn).max(3).default([]), security: z.coerce.number().min(0).max(1e9), security_method: method.default('cash') }).parse(req.body);
-    return withTenant(t.id, async (c) => handOver(c, rctx(req), await posCtx(app, c, req, b.register_id), id, b));
+    return withTenant(t.id, async (c) => { await notAStay(c, t.id, id); return handOver(c, rctx(req), await posCtx(app, c, req, b.register_id), id, b); });
   });
   app.post('/rental/orders/:id/return', { preHandler: need('rental.handover') }, async (req) => {
     const t = tenant(req); const { id } = idParam.parse(req.params);
     const b = z.object({ register_id: uuid.nullish(), damage: z.coerce.number().min(0).max(1e9).default(0), damage_note: optText(300), waive_late: z.boolean().default(false), rest: z.array(payIn).max(3).default([]),
       back_method: method.optional(), conditions: z.record(z.string().uuid(), z.string().max(300)).default({}) }).parse(req.body);
-    return withTenant(t.id, async (c) => takeBack(c, rctx(req), b.register_id ? await posCtx(app, c, req, b.register_id) : null, id, b));
+    return withTenant(t.id, async (c) => { await notAStay(c, t.id, id); return takeBack(c, rctx(req), b.register_id ? await posCtx(app, c, req, b.register_id) : null, id, b); });
   });
   app.post('/rental/orders/:id/cancel', { preHandler: need('rental.manage') }, async (req) => {
     const t = tenant(req); const { id } = idParam.parse(req.params);

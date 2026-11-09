@@ -102,3 +102,14 @@ test('another place sees none of it', { skip }, async () => {
   assert.equal(b.units.length, 0);
   await assert.rejects(() => w((c) => st!.setClean(c, rctx(O), A101, 'clean'), O), /not found/i);
 });
+
+test('the shared bookings page cannot hand a stay over without the guests\' IDs', { skip }, async () => {
+  await assert.rejects(() => w((c) => rental!.notAStay(c, S.T, STAY.id)), /units board/);
+  // a dress or a tool rented by the day is still handed over from the bookings page
+  const day = await w(async (c) => {
+    const it = (await c.query(`INSERT INTO rental_items (tenant_id, name, pricing, price, security) VALUES ($1,'مرتبة إضافية','per_day',50,0) RETURNING id`, [S.T])).rows[0].id;
+    const un = (await c.query(`INSERT INTO rental_units (tenant_id, item_id, code) VALUES ($1,$2,'X-1') RETURNING id`, [S.T, it])).rows[0].id;
+    return rental!.createRental(c, rctx(), { unit_ids: [un], starts_on: today(), ends_on: rental!.addDays(today(), 1), customer_label: 'ضيف', branch_id: S.branch });
+  });
+  await w((c) => rental!.notAStay(c, S.T, day.id));
+});

@@ -1,15 +1,15 @@
 <template>
   <div class="stack lg">
-    <PageHeader :title="$t('حجوزات التأجير')" :description="$t('كل قطعة طالعة أو راجعة، والفلوس والتأمين على كل حجز.')">
+    <PageHeader :title="stay ? $t('حجوزات الوحدات') : $t('حجوزات التأجير')" :description="stay ? $t('كل حجز بالليلة، والفلوس والتأمين عليه. الدخول والخروج من شاشة «الوحدات النهارده».') : $t('كل قطعة طالعة أو راجعة، والفلوس والتأمين على كل حجز.')">
       <template #actions>
-        <UiButton icon="calendar" to="/rentals/calendar">{{ $t('جدول القطع') }}</UiButton>
-        <UiButton v-if="can('rental.book')" variant="primary" icon="plus" to="/rentals/new">{{ $t('حجز جديد') }}</UiButton>
+        <UiButton icon="calendar" :to="stay ? '/stays/calendar' : '/rentals/calendar'">{{ stay ? $t('تقويم الوحدات') : $t('جدول القطع') }}</UiButton>
+        <UiButton v-if="can('rental.book') && !stay" variant="primary" icon="plus" to="/rentals/new">{{ $t('حجز جديد') }}</UiButton>
       </template>
     </PageHeader>
 
     <div class="row between wrap" style="gap:12px">
       <UiTabs v-model="status" :tabs="tabs" />
-      <UiInput v-model="q" icon="search" :placeholder="$t('اسم أو موبايل أو قطعة')" style="width:240px" :aria-label="$t('بحث')" />
+      <UiInput v-model="q" icon="search" :placeholder="stay ? $t('اسم أو موبايل أو وحدة') : $t('اسم أو موبايل أو قطعة')" style="width:240px" :aria-label="$t('بحث')" />
     </div>
 
     <UiTable :columns="cols" :rows="items || []" :loading="!items" clickable @row-click="(r: any) => $router.push(`/rentals/${r.id}`)" :empty-title="$t('مفيش حجوزات هنا')">
@@ -28,9 +28,12 @@ import { useRoute, useRouter } from 'vue-router';
 import PageHeader from '../../shell/PageHeader.vue';
 import { UiBadge, UiButton, UiInput, UiTable, UiTabs, fmtMoney, toast } from '../../ui';
 import { api, errText, qs } from '../../api';
-import { can, me } from '../session';
+import { can, hasModule, me } from '../session';
 import { t } from '../../i18n';
 import { RENTAL_STATUS, RENTAL_TONE, dayText } from '../bookings';
+
+/** a furnished-stays business: units and nights, not pieces and days */
+const stay = hasModule('stays');
 
 /** Every rental by where it stands; the search also finds a piece by its name or code. */
 const route = useRoute(); const router = useRouter();
@@ -42,7 +45,7 @@ const tabs = computed(() => [
   { key: 'late', label: t('متأخرة') }, { key: 'returned', label: t('رجعت') }, { key: 'cancelled', label: t('اتلغت') }, { key: 'all', label: t('الكل') },
 ]);
 const cols = computed(() => [
-  { key: 'who', label: t('العميل') }, { key: 'items', label: t('القطع') }, { key: 'days', label: t('الأيام'), width: '150px' },
+  { key: 'who', label: t('العميل') }, { key: 'items', label: stay ? t('الوحدات') : t('القطع') }, { key: 'days', label: stay ? t('الليالي') : t('الأيام'), width: '150px' },
   { key: 'total', label: t('الإيجار'), num: true, width: '120px' }, { key: 'security', label: t('التأمين'), num: true, width: '120px' }, { key: 'status', label: t('الحالة'), width: '120px' },
 ]);
 let seq = 0; let timer: any = null;

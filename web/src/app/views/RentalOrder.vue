@@ -2,20 +2,20 @@
   <div class="stack lg">
     <UiSkeleton v-if="!d" :lines="10" />
     <template v-else>
-      <PageHeader :title="o.customer_label" :description="$t('من {0} لـ {1}', [dayText(o.starts_on, true), dayText(o.ends_on, true)])" :crumbs="[{ label: $t('حجوزات التأجير'), to: '/rentals' }, { label: o.code }]">
+      <PageHeader :title="o.customer_label" :description="$t('من {0} لـ {1}', [dayText(o.starts_on, true), dayText(o.ends_on, true)])" :crumbs="[{ label: stay ? $t('حجوزات الوحدات') : $t('حجوزات التأجير'), to: '/rentals' }, { label: o.code }]">
         <template #status><UiBadge :tone="late ? 'danger' : RENTAL_TONE[o.status]" dot>{{ late ? $t('متأخر {0} يوم', [lateDays]) : RENTAL_STATUS()[o.status] }}</UiBadge></template>
         <template #actions><UiButton icon="printer" :to="`/rentals/${o.id}/contract`">{{ $t('الإيصال') }}</UiButton></template>
       </PageHeader>
 
       <UiAlert v-if="o.status === 'request'" tone="info">{{ $t('ده طلب من التطبيق — اختار القطعة اللي هتطلع واحجزها، أو كلّم العميل لو مفيش.') }}</UiAlert>
-      <UiAlert v-else-if="o.status === 'reserved' && o.starts_on <= today" tone="success">{{ $t('ميعاد الاستلام جه — اضغط «تسليم» لما العميل ييجي.') }}</UiAlert>
-      <UiAlert v-else-if="late" tone="danger">{{ $t('كان المفروض يرجع {0}. كل يوم تأخير بيتحسب عند الرجوع.', [dayText(o.ends_on, true)]) }}</UiAlert>
+      <UiAlert v-else-if="o.status === 'reserved' && o.starts_on <= today" tone="success">{{ stay ? $t('ميعاد الدخول جه. سجّل الدخول من شاشة «الوحدات النهارده» وبطايق النزلاء معاك.') : $t('ميعاد الاستلام جه — اضغط «تسليم» لما العميل ييجي.') }}</UiAlert>
+      <UiAlert v-else-if="late" tone="danger">{{ stay ? $t('كان المفروض يخرج {0}. كل ليلة زيادة بتتحسب عند الخروج.', [dayText(o.ends_on, true)]) : $t('كان المفروض يرجع {0}. كل يوم تأخير بيتحسب عند الرجوع.', [dayText(o.ends_on, true)]) }}</UiAlert>
       <UiAlert v-else-if="o.status === 'cancelled'" tone="neutral">{{ $t('اتلغى: {0}', [o.cancelled_reason || '—']) }}</UiAlert>
 
       <div class="bk-grid">
         <div class="stack lg">
           <section class="panel">
-            <div class="panel-head"><h2>{{ $t('قطع الحجز') }}</h2><span class="caption t-3">{{ $t('{0} يوم', [o.lines[0]?.days || 1]) }}</span></div>
+            <div class="panel-head"><h2>{{ stay ? $t('وحدات الحجز') : $t('قطع الحجز') }}</h2><span class="caption t-3">{{ $t(stay ? '{0} ليلة' : '{0} يوم', [o.lines[0]?.days || 1]) }}</span></div>
             <div class="panel-body flush">
               <div v-for="l in o.lines" :key="l.unit_id" class="nf-row">
                 <span class="grow stack" style="gap:0"><strong class="sm">{{ l.name }}<span v-if="l.size" class="t-2"> — {{ $t('مقاس {0}', [l.size]) }}</span><span v-if="l.color" class="t-3"> · {{ l.color }}</span></strong>
@@ -61,8 +61,9 @@
 
               <div class="stack sm-gap">
                 <UiButton v-if="o.status === 'request' && can('rental.book')" variant="primary" icon="check" block @click="openReserve">{{ $t('اختار القطعة واحجز') }}</UiButton>
-                <UiButton v-if="o.status === 'reserved' && can('rental.handover') && can('pos.sell')" :variant="o.starts_on <= today ? 'primary' : 'secondary'" icon="shirt" block :disabled="o.starts_on > today" @click="openHand">{{ o.starts_on > today ? $t('التسليم يوم {0}', [dayText(o.starts_on)]) : $t('تسليم للعميل') }}</UiButton>
-                <UiButton v-if="o.status === 'out' && can('rental.handover')" variant="primary" icon="refresh" block @click="openBack">{{ $t('استلام القطع راجعة') }}</UiButton>
+                <UiButton v-if="stay && (o.status === 'reserved' || o.status === 'out')" variant="primary" icon="bed" block to="/stays/today">{{ o.status === 'out' ? $t('الخروج من شاشة الوحدات') : $t('الدخول من شاشة الوحدات') }}</UiButton>
+                <UiButton v-if="!stay && o.status === 'reserved' && can('rental.handover') && can('pos.sell')" :variant="o.starts_on <= today ? 'primary' : 'secondary'" icon="shirt" block :disabled="o.starts_on > today" @click="openHand">{{ o.starts_on > today ? $t('التسليم يوم {0}', [dayText(o.starts_on)]) : $t('تسليم للعميل') }}</UiButton>
+                <UiButton v-if="!stay && o.status === 'out' && can('rental.handover')" variant="primary" icon="refresh" block @click="openBack">{{ $t('استلام القطع راجعة') }}</UiButton>
                 <UiButton v-if="(o.status === 'reserved' || o.status === 'request') && o.left > 0 && can('rental.book')" icon="cash" block @click="openDep">{{ $t('خد عربون') }}</UiButton>
                 <UiButton v-if="(o.status === 'reserved' || o.status === 'request') && can('rental.manage')" variant="ghost" icon="ban" block @click="openCancel">{{ $t('إلغاء الحجز') }}</UiButton>
               </div>
@@ -191,11 +192,14 @@ import { useRoute } from 'vue-router';
 import PageHeader from '../../shell/PageHeader.vue';
 import { UiAlert, UiBadge, UiButton, UiField, UiIcon, UiInput, UiModal, UiSelect, UiSkeleton, UiSwitch, fmtMoney, storeDay, toast } from '../../ui';
 import { api, errText, qs } from '../../api';
-import { can, me } from '../session';
+import { can, hasModule, me } from '../session';
 import { t } from '../../i18n';
 import { METHODS, RENTAL_STATUS, RENTAL_TONE, dayText, daysBetween, methodText, stampIn } from '../bookings';
 import '../nursery.css';
 import '../bookings.css';
+
+/** a furnished-stays business: guests go in and out from the units board, where their IDs are written down */
+const stay = hasModule('stays');
 
 /** One rental from request to return: the pieces, the rent, the security — and the step that is due now. */
 const route = useRoute(); const id = String(route.params.id);
