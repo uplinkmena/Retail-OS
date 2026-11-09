@@ -58,7 +58,12 @@
             <tr v-for="(o, i) in f.outputs" :key="o.variant_id">
               <td>{{ o.name }}</td><td class="n t-3">{{ o.expected ? fmtNum(o.expected, 1) : '—' }}</td>
               <td class="n"><UiInput v-model="o.weight" class="tr-input-num" inputmode="decimal" :aria-label="$t('وزن {0}', [o.name])" placeholder="0" /></td>
-              <td class="n">{{ o.price ? fmtNum(o.price, 2) : '—' }}</td>
+              <td class="n">
+                <template v-if="o.price">{{ fmtNum(o.price, 2) }}</template>
+                <!-- no price today: the butcher prices it here (it becomes today's price), or it carries no cost -->
+                <UiInput v-else-if="can('butcher.price')" v-model="o.newPrice" class="tr-input-num" inputmode="decimal" :aria-label="$t('سعر كيلو {0}', [o.name])" :placeholder="$t('سعر الكيلو')" />
+                <span v-else class="t-bad caption">{{ $t('مالوش سعر') }}</span>
+              </td>
               <td v-if="!fromStock" class="n">{{ live[i]?.cost_kg ? fmtNum(live[i].cost_kg, 2) : '—' }}</td>
             </tr>
           </tbody>
@@ -80,7 +85,7 @@
 import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
 import PageHeader from '../../shell/PageHeader.vue';
-import { UiAlert, UiBadge, UiButton, UiEmpty, UiField, UiInput, UiModal, UiSelect, UiSkeleton, UiSwitch, fmtDate, fmtMoney, fmtNum, prompt, toast } from '../../ui';
+import { UiAlert, UiBadge, UiButton, UiEmpty, UiField, UiInput, UiModal, UiSelect, UiSkeleton, UiSwitch, fmtDate, fmtMoney, fmtNum, prompt, confirm, toast } from '../../ui';
 import { api, errText } from '../../api';
 import { can, me } from '../session';
 import { t } from '../../i18n';
@@ -113,15 +118,17 @@ function applyPlan() {
   const p = (setup.value?.plans || []).find((x: any) => x.id === f.plan_id);
   if (!p) return;
   if (!f.source) f.source = p.name;
-  f.outputs = p.lines.map((l: any) => ({ variant_id: l.variant_id, name: l.name, pct: l.pct, price: priceOf(l.variant_id, l.price), weight: '', expected: 0 }));
+  f.outputs = p.lines.map((l: any) => ({ variant_id: l.variant_id, name: l.name, pct: l.pct, price: priceOf(l.variant_id, l.price), newPrice: '', weight: '', expected: 0 }));
   fillExpected();
 }
 const priceOf = (id: string, fallback = 0) => prices.value.find((p) => p.variant_id === id)?.price ?? fallback;
+/** today's price, or the one typed here for a cut that had none */
+const priceNow = (o: any) => o.price || n(o.newPrice) || 0;
 function fillExpected() { const w = n(f.weight); for (const o of f.outputs) o.expected = o.pct ? Math.round(w * o.pct) / 100 : 0; }
 function addCut(id: string | null) {
   if (!id) return;
   const p = prices.value.find((x) => x.variant_id === id);
-  if (p) f.outputs.push({ variant_id: p.variant_id, name: p.name, pct: 0, price: p.price, weight: '', expected: 0 });
+  if (p) f.outputs.push({ variant_id: p.variant_id, name: p.name, pct: 0, price: p.price, newPrice: '', weight: '', expected: 0 });
   addPick.value = null;
 }
 const weightN = computed(() => n(f.weight)); const costN = computed(() => n(f.cost));
@@ -130,16 +137,20 @@ const wasteW = computed(() => Math.round((weightN.value - cutW.value) * 1000) / 
 const yieldPct = computed(() => (weightN.value > 0 ? (cutW.value / weightN.value) * 100 : 0));
 /** the same sharing the server does (src/modules/butchery/core.ts allocate), to show the cost of a kilo while typing */
 const live = computed(() => {
-  const outs = f.outputs.map((o: any) => ({ w: n(o.weight), v: n(o.weight) * (o.price || 0) }));
+  const outs = f.outputs.map((o: any) => ({ w: n(o.weight), v: n(o.weight) * priceNow(o) }));
   const total = outs.reduce((s: number, o: any) => s + o.v, 0); const tw = outs.reduce((s: number, o: any) => s + o.w, 0);
   return outs.map((o: any) => { const share = total > 0 ? o.v / total : tw > 0 ? o.w / tw : 0; const c = costN.value * share; return { cost_kg: o.w > 0 ? c / o.w : 0 }; });
 });
 const ready = computed(() => f.source.trim().length >= 2 && weightN.value > 0 && cutW.value > 0 && wasteW.value >= 0 && (fromStock.value ? !!f.input_variant_id : costN.value >= 0 && String(f.cost).trim() !== ''));
 async function save() {
+  // a weighed cut with no price carries no cost, and the priced cuts carry it all: said plainly before it is saved
+  const unpriced = f.outputs.filter((o: any) => n(o.weight) > 0 && !priceNow(o));
+  if (unpriced.length && !(await confirm({ title: t('فيه قطعيات من غير سعر'), message: t('{0} مالهاش سعر النهارده، فتكلفتها هتبقى صفر والقطعيات التانية هتشيل تكلفة الذبيحة كلها. ده صح لو بتديها ببلاش زي العضم. لو بتبيعها، اكتب سعر الكيلو جنبها الأول.', [unpriced.map((o: any) => o.name).join('، ')]), confirmLabel: t('سجّل من غير سعر'), cancelLabel: t('اكتب السعر') }))) return;
   busy.value = true;
   try {
     const r = await api.post('/api/v1/butchery/breakdowns', { plan_id: f.plan_id || null, source: f.source.trim(), heads: Math.max(1, Math.round(n(f.heads)) || 1), weight: weightN.value,
-      cost: fromStock.value ? null : costN.value, input_variant_id: fromStock.value ? f.input_variant_id : null, outputs: f.outputs.filter((o: any) => n(o.weight) > 0).map((o: any) => ({ variant_id: o.variant_id, weight: n(o.weight) })) });
+      cost: fromStock.value ? null : costN.value, input_variant_id: fromStock.value ? f.input_variant_id : null,
+      outputs: f.outputs.filter((o: any) => n(o.weight) > 0).map((o: any) => ({ variant_id: o.variant_id, weight: n(o.weight), price: !o.price && n(o.newPrice) > 0 ? n(o.newPrice) : null })) });
     toast.success(t('التشفية {0} اتسجلت، والقطعيات نزلت المخزن', [r.code])); newOpen.value = false; openId.value = r.id; await load();
   } catch (e) { toast.error(errText(e)); } finally { busy.value = false; }
 }

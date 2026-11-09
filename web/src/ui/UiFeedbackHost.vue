@@ -4,7 +4,7 @@
       <div v-for="t in toasts" :key="t.id" class="ui-toast" :class="t.tone" role="status"><UiIcon :name="t.tone === 'success' ? 'check' : t.tone === 'error' ? 'alert' : 'info'" :size="16" /><span>{{ t.text }}</span></div>
     </TransitionGroup>
   </div>
-  <UiModal :open="confirmState.open" :title="confirmState.opts.title" size="sm" @close="settleConfirm(false)">
+  <UiModal :open="confirmState.open" :title="confirmState.opts.title" size="sm" above @close="settleConfirm(false)">
     <div class="stack" style="gap:10px">
       <p v-if="confirmState.opts.message" class="sm">{{ confirmState.opts.message }}</p>
       <div v-if="confirmState.opts.context" class="ui-confirm-ctx sm"><UiIcon name="info" :size="14" /><span>{{ confirmState.opts.context }}</span></div>

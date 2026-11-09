@@ -60,7 +60,7 @@
       <component
         :is="layoutComp" :cart="cart.state" :totals="cart.totals.value" :paid="cart.paid.value" :remaining="cart.remaining.value" :change="cart.change.value"
         :boot="boot" :currency="currency" :results="results" :searching="searching" :categories="categories" :busy="busy" :last-added="lastAdded"
-        @scan="onScan" @search="(q: string, c: string | null) => onSearch(q, c)" @add="addItem" @select="(i: number) => (cart.state.selected = i)"
+        @scan="onScan" @search="(q: string, c: string | null) => onSearch(q, c)" @add="(p: any, q: number) => addItem(p, q, true)" @select="(i: number) => (cart.state.selected = i)"
         @qty="(p: any) => cart.setQty(p.i, p.qty)" @remove="cart.remove" @pay="payWith" @amount="setAmount"
         @customer="customerOpen = true" @discount="openDiscount" @offer="openOffer" @park="park" @complete="complete" @clear="askClear"
         :quick="quickProp" @quick="onQuickKey" @quick-dept="moveDept"
@@ -216,6 +216,7 @@
 
     <!-- ===== serial picker ===== -->
     <ModifierPicker :open="!!choiceAsk" :title="choiceAsk?.item.name || ''" :groups="choiceAsk?.groups || []" :packs="choiceAsk?.packs || []" :base-unit="choiceAsk?.base_unit" :base-price="Number(choiceAsk?.item.price || 0)" :currency="currency" with-qty with-note
+                    :decimal-qty="!!choiceAsk?.weigh" :unit-label="choiceAsk?.item.unit_label" :max-qty="choiceAsk?.max ?? null" :note-placeholder="notePlaceholder"
                     @close="choiceAsk = null" @confirm="applyChoices" />
     <UiModal :open="!!serialAsk" :title="$t('اختار الرقم التسلسلي')" size="sm" @close="serialAsk = null">
       <div class="stack sm-gap">
@@ -535,7 +536,42 @@ async function onSearch(q: string, categoryId?: string | null) {
   try { results.value = (await api.get('/api/v1/pos/search' + qs({ q, category_id: categoryId || undefined, register_id: registerId.value, limit: 40 }))).items; }
   catch (e) { toast.error(errText(e)); } finally { searching.value = false; }
 }
-async function addItem(item: any, qty = 1) {
+/** The note on a line, in the shop's own words: a kitchen in a restaurant, the prep at a butcher's. */
+const notePlaceholder = computed(() => (hasModule('butchery') ? t('ملاحظة للتجهيز (اختياري)') : hasModule('kitchen') ? t('ملاحظة للمطبخ (اختياري)') : t('ملاحظة (اختياري)')));
+/** A till with no box to type a price in on the line: a price of nothing can only be a mistake there. */
+const canTypePrice = computed(() => layout.value === 'scan' && !quickProp.value && can('pos.price_override'));
+const priceOf = (item: any) => Number(item.price ?? item.unit_price ?? 0);
+function noPrice(item: any): boolean {
+  // a dish priced by its choices, or a tray with its own price, is checked once chosen (applyChoices); a cut sold by the kilo
+  // always needs its own kilo price (its prep choices only add to it)
+  if (item.match === 'quick' || priceOf(item) > 0 || ((item.has_choices || item.packs?.length) && !item.allows_decimal)) return false;
+  if (canTypePrice.value) { toast.info(t('«{0}» سعره صفر. اكتب سعره على السطر.', [item.name])); return false; }
+  toast.error(hasModule('butchery') ? t('«{0}» مالوش سعر النهارده. اكتب سعره من «أسعار النهارده» الأول.', [item.name]) : t('«{0}» مالوش سعر. اكتب سعره في الأصناف الأول.', [item.name]));
+  return true;
+}
+/** What is left of an item on the shelf after what is already in the basket (null: not counted, or allowed below zero). */
+function leftOf(item: any): number | null {
+  if (!item.track_inventory || item.available == null || offline.value || boot.value?.inv?.allow_negative) return null;
+  const inCart = cart.state.lines.filter((l: any) => l.variant_id === item.variant_id).reduce((s: number, l: any) => s + Number(l.qty || 0), 0);
+  return Math.round((Number(item.available) - inCart) * 1000) / 1000;
+}
+function noStock(item: any, qty: number): boolean {
+  const left = leftOf(item);
+  if (left === null || left + 0.0005 >= qty) return false;
+  if (left <= 0) toast.error(hasModule('butchery') ? t('مفيش «{0}» في المخزن. سجّل تشفية الأول من «التشفية» عشان القطعيات تنزل المخزن.', [item.name]) : t('مفيش «{0}» في المخزن.', [item.name]));
+  else toast.error(t('المتاح من «{0}» {1} بس.', [item.name, fmtNum(left, 3)]));
+  return true;
+}
+async function addItem(item: any, qty = 1, tapped = false) {
+  if (noPrice(item)) return;
+  // a tap on something sold by the kilo (or the metre) asks how much; a scale label or a scan already says
+  const weigh = tapped && !!item.allows_decimal && item.match !== 'quick';
+  if (noStock(item, weigh ? 0.001 : qty)) return;
+  if (weigh && (!item.serial_kind || item.serial_kind === 'none')) {
+    if ((item.has_choices || item.packs?.length) && !item.modifiers && !item.pack_id && !offline.value) return askChoices(item, qty, true);
+    choiceAsk.value = { item, qty: 1, groups: [], packs: [], base_unit: item.unit_label, weigh: true, max: leftOf(item) };
+    return;
+  }
   if (item.serial_kind && item.serial_kind !== 'none' && offline.value) {
     return toast.error(desk.value ? t('الأصناف اللي بسيريال محتاجة النظام يكون شغال. استنى ثواني وجرّب تاني.') : t('الأصناف اللي بسيريال محتاجة اتصال — الرقم نفسه بيتحجز على السيرفر'));
   }
@@ -554,8 +590,8 @@ async function askSerials(item: any, qty: number) {
   } catch (e) { toast.error(errText(e)); }
 }
 const choiceAsk = ref<any>(null);
-async function askChoices(item: any, qty: number) {
-  try { const r = await api.get(`/api/v1/products/${item.product_id}/sell-options`); choiceAsk.value = { item, qty, groups: r.groups, packs: r.packs, base_unit: r.base_unit }; }
+async function askChoices(item: any, qty: number, weigh = false) {
+  try { const r = await api.get(`/api/v1/products/${item.product_id}/sell-options`); choiceAsk.value = { item, qty: weigh ? 1 : qty, groups: r.groups, packs: r.packs, base_unit: r.base_unit, weigh, max: weigh ? leftOf(item) : null }; }
   catch (e) { toast.error(errText(e)); }
 }
 function applyChoices(v: { chosen: any[]; delta: number; qty: number; note: string | null; pack: any; unitPrice: number }) {
@@ -563,6 +599,8 @@ function applyChoices(v: { chosen: any[]; delta: number; qty: number; note: stri
   const base = `${item.name}${item.variant_name ? ` — ${item.variant_name}` : ''}${v.pack ? ` — ${v.pack.name}` : ''}`;
   const name = v.chosen.length ? `${base} (${v.chosen.map((m: any) => m.name).join('، ')})` : base;
   const price = Math.round(v.unitPrice * 100) / 100;
+  if (price <= 0 && !canTypePrice.value) return toast.error(t('«{0}» سعره صفر. اكتب سعره الأول.', [item.name]));
+  if (noStock(item, qty * v.qty * (v.pack ? Number(v.pack.factor) : 1))) return;
   const line = cart.add({ ...item, name, price, unit_price: price, modifiers: v.chosen, pack_id: v.pack?.id || null, note: v.note }, qty * v.qty * (v.pack ? Number(v.pack.factor) : 1));
   lastAdded.value = { name: line.name };
   choiceAsk.value = null;
@@ -891,11 +929,13 @@ watch(() => [cart.state.lines, cart.totals.value, cart.state.customer], () => {
 /* ---------- keyboard ---------- */
 /** Back from the receipt window (it closes by itself after printing): the keyboard goes straight to the amount box. */
 function onBack() {
-  const inModal = !!(authAsk.value || serialAsk.value || returnOpen.value || parkOpen.value || customerOpen.value || discountOpen.value || offerOpen.value);
+  // the choices/weight dialog counts too: Enter there adds the item, it must not also close the sale (Windows test 3)
+  const inModal = !!(authAsk.value || serialAsk.value || choiceAsk.value || returnOpen.value || parkOpen.value || customerOpen.value || discountOpen.value || offerOpen.value);
   if (quickMode.value && !inModal) focusScan();
 }
 function onKey(e: KeyboardEvent) {
-  const inModal = !!(authAsk.value || serialAsk.value || returnOpen.value || parkOpen.value || customerOpen.value || discountOpen.value || offerOpen.value);
+  // the choices/weight dialog counts too: Enter there adds the item, it must not also close the sale (Windows test 3)
+  const inModal = !!(authAsk.value || serialAsk.value || choiceAsk.value || returnOpen.value || parkOpen.value || customerOpen.value || discountOpen.value || offerOpen.value);
   if (e.key === 'Escape') {
     if (inModal) return;
     // a quick sale: amounts already put in are dropped at once, and a new invoice waits (no question: they are only typed amounts);
@@ -985,8 +1025,10 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey); window.remov
 .pay-change strong{font-size:26px}
 .grid-more{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 @media (max-width:860px){.pos-body{flex-direction:column}.pos-pay{width:auto;border-inline-start:0;border-top:1px solid var(--line)}}
-.pos{min-height:100vh;display:flex;flex-direction:column;background:var(--ground);color:var(--ink)}
-.pos-gate{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}
+/* the till is one screen: the goods scroll on their own and the basket with its total and «ادفع» never leaves the screen (1366×768 included) */
+.pos{height:100vh;height:100dvh;display:flex;flex-direction:column;background:var(--ground);color:var(--ink)}
+@media (max-width:860px){.pos{height:auto;min-height:100vh}}
+.pos-gate{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:24px;text-align:center}
 .pos-gate h1{font-size:24px}
 .pos-picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;width:min(720px,100%)}
 .pos-head{height:56px;flex:none;display:flex;align-items:center;gap:12px;padding:0 16px;background:var(--tile);border-bottom:1px solid var(--line);overflow:hidden}
@@ -1012,7 +1054,7 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey); window.remov
 .qty input{width:90px;text-align:center}
 @media (max-width:820px){.hide-sm{display:none}}
 .pos-setup-printer{display:inline-flex;align-items:center;justify-content:center;min-height:44px;text-align:center}
-.pos-printer-note{margin:0 0 10px}
+.pos-printer-note{margin:0 0 10px;flex:none}
 .pos-autoprint{display:inline-flex;align-items:center;gap:8px;min-height:44px;cursor:pointer}
 .pos-autoprint input{width:18px;height:18px;accent-color:var(--brand)}
 .pos-printer-link{display:inline-flex;align-items:center;min-height:44px;margin-inline-start:10px;font-weight:700;text-decoration:underline}

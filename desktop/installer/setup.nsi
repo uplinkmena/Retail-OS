@@ -17,6 +17,11 @@ ManifestDPIAware true
   !define VERSION "0.0.0"
 !endif
 Name "UPLINKO Retail OS"
+; the window's title and buttons in the shop's own words (NSIS's Arabic says «تنصيب» and «الرجاء الانتظار»)
+Caption "تسطيب UPLINKO Retail OS"
+InstallButtonText "سطّب"
+DetailsButtonText "التفاصيل"
+SpaceTexts "المساحة اللي محتاجها: " "المساحة الفاضية: "
 OutFile "${OUTFILE}"
 ; the place; .onInit puts the best one for this PC here
 InstallDir "C:\UPLINKO"
@@ -51,6 +56,7 @@ Var DataDir   ; <place>\Retail OS Data
 !define MUI_ICON "${STAGE}/payload/setup/uplinko.ico"
 !define MUI_UNICON "${STAGE}/payload/setup/uplinko.ico"
 !define MUI_ABORTWARNING
+!define MUI_ABORTWARNING_TEXT "متأكد إنك عايز توقّف التسطيب؟"
 ; the first and last pages in the shop's own words, with UPLINKO's mark beside them (NSIS's own Arabic there is formal)
 !define MUI_WELCOMEFINISHPAGE_BITMAP "${STAGE}/wizard.bmp"
 !define MUI_WELCOMEPAGE_TITLE "تسطيب UPLINKO Retail OS"
@@ -71,10 +77,19 @@ Var DataDir   ; <place>\Retail OS Data
 !insertmacro MUI_PAGE_DIRECTORY
 !define MUI_PAGE_HEADER_TEXT "اختيارات"
 !define MUI_PAGE_HEADER_SUBTEXT "البرنامج يفتح لوحده لما الجهاز يشتغل، ولا تفتحه إنت"
-!define MUI_COMPONENTSPAGE_TEXT_TOP "علّم على اللي عايزه، وبعدين دوس «تنصيب»."
+!define MUI_COMPONENTSPAGE_TEXT_TOP "علّم على اللي عايزه، وبعدين دوس «سطّب»."
+!define MUI_COMPONENTSPAGE_TEXT_COMPLIST "الاختيارات:"
+!define MUI_COMPONENTSPAGE_TEXT_DESCRIPTION_TITLE "الشرح"
+!define MUI_COMPONENTSPAGE_TEXT_DESCRIPTION_INFO "وقّف الماوس على أي اختيار تشوف شرحه"
 ; the list takes the page's width and the explanation goes under it: a long Arabic line was cut at the side
 !define MUI_COMPONENTSPAGE_SMALLDESC
 !insertmacro MUI_PAGE_COMPONENTS
+!define MUI_PAGE_HEADER_TEXT "بيتسطّب"
+!define MUI_PAGE_HEADER_SUBTEXT "استنى شوية لحد ما UPLINKO Retail OS يتسطّب."
+!define MUI_INSTFILESPAGE_FINISHHEADER_TEXT "خلص التسطيب"
+!define MUI_INSTFILESPAGE_FINISHHEADER_SUBTEXT "البرنامج اتسطّب، دوس «التالي»."
+!define MUI_INSTFILESPAGE_ABORTHEADER_TEXT "التسطيب اتوقف"
+!define MUI_INSTFILESPAGE_ABORTHEADER_SUBTEXT "البرنامج ماتسطّبش."
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM

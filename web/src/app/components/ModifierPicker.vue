@@ -24,7 +24,17 @@
           </button>
         </div>
       </section>
-      <div v-if="withQty" class="row between">
+      <!-- sold by the kilo (or the metre): the weight is typed, with the usual amounts one press away -->
+      <!-- Enter adds the item and stops here: the till must not read the same key as «اقفل الفاتورة» once the dialog has closed -->
+      <div v-if="withQty && decimalQty" class="mp-weight stack" @keydown.enter.stop.prevent="confirm()">
+        <UiField :label="unitLabel ? $t('الكمية ({0})', [unitLabel]) : $t('الكمية')" :error="weightErr">
+          <UiInput ref="weightBox" v-model="weightText" class="mp-weight-in num" inputmode="decimal" dir="ltr" autocomplete="off" :placeholder="$t('مثلاً 1.250')" />
+        </UiField>
+        <div class="mp-chips">
+          <button v-for="c in CHIPS" :key="c.v" type="button" class="mp-opt" :class="{ on: weight === c.v }" @click="weightText = String(c.v)">{{ c.label }}</button>
+        </div>
+      </div>
+      <div v-else-if="withQty" class="row between">
         <span class="sm">{{ $t('الكمية') }}</span>
         <span class="mp-qty">
           <button type="button" :aria-label="$t('إنقاص الكمية')" @click="qty = Math.max(1, qty - 1)">−</button>
@@ -32,7 +42,7 @@
           <button type="button" :aria-label="$t('زيادة الكمية')" @click="qty++">+</button>
         </span>
       </div>
-      <UiInput v-if="withNote" v-model="note" :placeholder="$t('ملاحظة للمطبخ (اختياري)')" />
+      <UiInput v-if="withNote" v-model="note" :placeholder="notePlaceholder || $t('ملاحظة للمطبخ (اختياري)')" />
     </div>
     <template #footer>
       <UiButton variant="primary" block :disabled="!valid" @click="confirm">{{ $t('ضيف · {0}', [fmtMoney(lineTotal, currency)]) }}</UiButton>
@@ -40,8 +50,8 @@
   </UiModal>
 </template>
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
-import { UiButton, UiInput, UiModal, fmtMoney, fmtNum } from '../../ui';
+import { computed, nextTick, ref, watch } from 'vue';
+import { UiButton, UiField, UiInput, UiModal, fmtMoney, fmtNum } from '../../ui';
 import { t } from '../../i18n';
 
 /**
@@ -52,10 +62,27 @@ import { t } from '../../i18n';
 type Opt = { id: string; name: string; price_delta: number; is_default?: boolean };
 type Group = { id: string; name: string; min_select: number; max_select: number; options: Opt[] };
 type Pack = { id: string; name: string; factor: number; price: number | null };
-const props = withDefaults(defineProps<{ open: boolean; title: string; groups: Group[]; basePrice: number; currency?: string; withQty?: boolean; withNote?: boolean; packs?: Pack[]; baseUnit?: string | null }>(), { currency: 'EGP' });
+const props = withDefaults(defineProps<{ open: boolean; title: string; groups: Group[]; basePrice: number; currency?: string; withQty?: boolean; withNote?: boolean; packs?: Pack[]; baseUnit?: string | null;
+  /** sold by a unit that takes fractions (كيلو، متر): a weight box instead of − 1 + */
+  decimalQty?: boolean; unitLabel?: string | null; notePlaceholder?: string; maxQty?: number | null }>(), { currency: 'EGP' });
 const emit = defineEmits<{ (e: 'close'): void; (e: 'confirm', v: { ids: string[]; chosen: { id: string; name: string; price: number }[]; delta: number; qty: number; note: string | null; pack: Pack | null; unitPrice: number }): void }>();
 
 const picked = ref(new Set<string>()); const qty = ref(1); const note = ref(''); const packId = ref('');
+const CHIPS = [{ v: 0.25, label: '¼' }, { v: 0.5, label: '½' }, { v: 0.75, label: '¾' }, { v: 1, label: '1' }, { v: 1.5, label: '1½' }, { v: 2, label: '2' }];
+const weightText = ref(''); const weightBox = ref<any>(null);
+/** what was typed, as a number: Arabic digits and a comma are fine; up to three decimals (grams) */
+const weight = computed(() => {
+  const s = String(weightText.value || '').trim().replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[٫,]/g, '.');
+  if (!/^\d*\.?\d*$/.test(s) || s === '' || s === '.') return 0;
+  return Math.round(Number(s) * 1000) / 1000;
+});
+const weightErr = computed(() => {
+  if (!props.decimalQty || weightText.value.trim() === '') return '';
+  if (weight.value <= 0) return t('اكتب الكمية بالأرقام، زي 1.250');
+  if (props.maxQty != null && weight.value > props.maxQty + 0.0005) return t('المتاح {0} بس', [fmtNum(props.maxQty, 3)]);
+  return '';
+});
+const qtyNow = computed(() => (props.decimalQty ? weight.value : qty.value));
 // a tray priced by the shop sells at that price; one without its own price is so many units at the unit price
 const packPrice = (p: Pack) => (p.price !== null && p.price !== undefined ? Number(p.price) : props.basePrice * Number(p.factor));
 const pack = computed(() => (props.packs || []).find((p) => p.id === packId.value) || null);
@@ -67,7 +94,9 @@ watch(() => [props.open, props.groups], () => {
     // a group that must have exactly one answer and offers only one is already answered
     if (g.min_select >= 1 && g.options.length === 1) s.add(g.options[0].id);
   }
-  picked.value = s; qty.value = 1; note.value = ''; packId.value = '';
+  picked.value = s; qty.value = 1; note.value = ''; packId.value = ''; weightText.value = '';
+  // after the dialog's own focus trap has put the focus on its first button
+  if (props.decimalQty) nextTick(() => setTimeout(() => { const el = weightBox.value?.$el; (el?.querySelector?.('input') || el)?.focus?.(); }, 80));
 }, { immediate: true });
 
 const count = (g: Group) => g.options.filter((o) => picked.value.has(o.id)).length;
@@ -83,18 +112,24 @@ function toggle(g: Group, o: Opt) {
   else {
     // a single choice replaces the one before it; a multiple one stops at its limit
     if (g.max_select === 1) for (const x of g.options) s.delete(x.id);
-    else if (count(g) >= g.max_select) return;
+    else {
+      // «زي ما هي» (the free default) means none of the others: choosing it clears them, choosing another drops it
+      const plain = g.options.find((x) => x.is_default && !Number(x.price_delta));
+      if (plain && o.id === plain.id) for (const x of g.options) s.delete(x.id);
+      else if (plain) s.delete(plain.id);
+      if (g.options.filter((x) => s.has(x.id)).length >= g.max_select) return;
+    }
     s.add(o.id);
   }
   picked.value = s;
 }
 const chosen = computed(() => props.groups.flatMap((g) => g.options.filter((o) => picked.value.has(o.id)).map((o) => ({ id: o.id, name: o.name, price: Number(o.price_delta) || 0 }))));
 const delta = computed(() => Math.round(chosen.value.reduce((n, m) => n + m.price, 0) * 100) / 100);
-const valid = computed(() => props.groups.every((g) => !missing(g)));
+const valid = computed(() => props.groups.every((g) => !missing(g)) && (!props.decimalQty || (weight.value > 0 && !weightErr.value)));
 /** What one base unit costs on this line (a tray's price spread over what it holds), choices included. */
 const unitPrice = computed(() => (pack.value ? packPrice(pack.value) / Number(pack.value.factor) : props.basePrice) + delta.value);
-const lineTotal = computed(() => Math.round(unitPrice.value * (pack.value ? Number(pack.value.factor) : 1) * qty.value * 100) / 100);
-function confirm() { emit('confirm', { ids: chosen.value.map((m) => m.id), chosen: chosen.value, delta: delta.value, qty: qty.value, note: note.value.trim() || null, pack: pack.value, unitPrice: unitPrice.value }); }
+const lineTotal = computed(() => Math.round(unitPrice.value * (pack.value ? Number(pack.value.factor) : 1) * (qtyNow.value || (props.decimalQty ? 0 : 1)) * 100) / 100);
+function confirm() { if (!valid.value) return; emit('confirm', { ids: chosen.value.map((m) => m.id), chosen: chosen.value, delta: delta.value, qty: qtyNow.value, note: note.value.trim() || null, pack: pack.value, unitPrice: unitPrice.value }); }
 </script>
 <style>
 .mp-group{display:flex;flex-direction:column;gap:8px;padding-bottom:12px;border-bottom:1px solid var(--line)}
@@ -103,5 +138,9 @@ function confirm() { emit('confirm', { ids: chosen.value.map((m) => m.id), chose
 .mp-opt{display:flex;align-items:center;gap:8px;min-height:40px;padding:0 14px;border-radius:var(--r-pill);border:1px solid var(--line-strong, var(--line));background:var(--tile);color:var(--ink);font-size:var(--fs-sm);cursor:pointer}
 .mp-opt.on{background:var(--brand);border-color:var(--brand);color:var(--brand-ink)}
 .mp-qty{display:flex;align-items:center;gap:12px}
+.mp-weight{gap:10px}
+.mp-weight-in input,.mp-weight-in{font-size:24px;font-weight:700;text-align:center}
+.mp-chips{display:flex;flex-wrap:wrap;gap:8px}
+.mp-chips .mp-opt{min-width:56px;justify-content:center;font-weight:700}
 .mp-qty button{width:36px;height:36px;border-radius:var(--r-2);border:1px solid var(--line);background:var(--tile-2);color:var(--ink);font-size:18px}
 </style>

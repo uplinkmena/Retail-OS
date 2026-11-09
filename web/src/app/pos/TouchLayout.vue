@@ -42,12 +42,15 @@
         <div v-for="(b, i) in totals.lines" :key="b.line.variant_id + i" class="touch-line">
           <span class="grow stack" style="gap:2px;min-width:0">
             <strong class="truncate">{{ b.line.name }}</strong>
-            <span class="caption t-3"><span class="num">{{ fmtDec(b.line.unit_price) }}</span> {{ $t('للواحدة') }}</span>
+            <span class="caption t-3"><span class="num">{{ fmtDec(b.line.unit_price) }}</span> {{ perUnit(b.line) }}</span>
           </span>
           <span class="touch-steps">
-            <button type="button" :aria-label="$t('إنقاص الكمية')" @click="$emit('qty', { i, qty: b.line.qty - 1 })">−</button>
-            <span class="num touch-qty">{{ fmtNum(b.line.qty, 3) }}</span>
-            <button type="button" :aria-label="$t('زيادة الكمية')" @click="$emit('qty', { i, qty: b.line.qty + 1 })">+</button>
+            <button type="button" :aria-label="$t('إنقاص الكمية')" @click="$emit('qty', { i, qty: step(b.line, -1) })">−</button>
+            <!-- a weight can be typed over (1.250 → 1.400); a count is just counted -->
+            <input v-if="b.line.allows_decimal" class="num touch-qty touch-qty-in" inputmode="decimal" dir="ltr" :value="fmtNum(b.line.qty, 3)" :aria-label="$t('كمية {0}', [b.line.name])"
+                   @focus="($event.target as HTMLInputElement).select()" @change="typed(i, ($event.target as HTMLInputElement))" @keydown.enter.stop.prevent="($event.target as HTMLInputElement).blur()" />
+            <span v-else class="num touch-qty">{{ fmtNum(b.line.qty, 3) }}</span>
+            <button type="button" :aria-label="$t('زيادة الكمية')" @click="$emit('qty', { i, qty: step(b.line, 1) })">+</button>
           </span>
           <span class="num touch-line-total">{{ fmtDec(b.total) }}</span>
         </div>
@@ -110,6 +113,19 @@ const methods = [
 const active = computed(() => props.cart.payments[0]?.method);
 const methodLabel = (m: string) => methods.find((x) => x.method === m)?.label || m;
 function fire() { emit('scan', q.value); q.value = ''; }
+/** «لكل كجم» for what is weighed or measured, «للواحدة» for what is counted */
+const perUnit = (l: any) => (l.allows_decimal && l.unit_label ? t('لكل {0}', [l.unit_label]) : t('للواحدة'));
+/** − and + move a weight by a quarter (never to nothing), a count by one */
+function step(l: any, dir: 1 | -1) {
+  if (!l.allows_decimal) return Number(l.qty) + dir;
+  return Math.max(0.25, Math.round((Number(l.qty) + dir * 0.25) * 1000) / 1000);
+}
+function typed(i: number, el: HTMLInputElement) {
+  const s = el.value.trim().replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[٫,]/g, '.');
+  const v = Math.round(Number(s) * 1000) / 1000;
+  if (Number.isFinite(v) && v > 0) emit('qty', { i, qty: v });
+  else el.value = fmtNum(props.cart.lines[i]?.qty ?? 0, 3);
+}
 function pick(id: string | null) { cat.value = id; emit('search', '', id); }
 watch(() => props.categories, (v) => { if (v.length && !props.results.length) emit('search', '', null); }, { immediate: true });
 </script>
@@ -120,7 +136,9 @@ watch(() => props.categories, (v) => { if (v.length && !props.results.length) em
 .touch-pills{display:flex;gap:10px;flex-wrap:wrap}
 .touch-pill{height:50px;padding:0 22px;border:1.5px solid var(--line);border-radius:var(--r-3);background:var(--tile);color:var(--ink);font-size:16px;font-weight:700}
 .touch-pill.on{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
-.touch-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:16px}
+.touch-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(168px,1fr));gap:12px}
+/* a shorter picture: four or five cuts in a row on a 1366 screen instead of three */
+.touch-card .pthumb.lg{aspect-ratio:4/3;font-size:40px}
 .touch-card{position:relative;display:flex;flex-direction:column;background:var(--tile);border:1px solid var(--line);border-radius:22px;overflow:hidden;text-align:start;color:var(--ink)}
 .touch-card .pthumb.lg{border-radius:0}
 .touch-price{position:absolute;top:12px;inset-inline-start:12px;background:var(--brand);color:var(--brand-ink);border-radius:12px;padding:5px 12px;font-size:20px;font-weight:800;transform:rotate(-3deg)}
@@ -135,6 +153,8 @@ watch(() => props.categories, (v) => { if (v.length && !props.results.length) em
 .touch-steps{display:flex;align-items:center;gap:6px}
 .touch-steps button{width:44px;height:44px;border-radius:50%;border:1.5px solid var(--line-strong);background:var(--tile);color:var(--ink);font-size:20px}
 .touch-qty{min-width:44px;text-align:center;font-size:16px;font-weight:800}
+.touch-qty-in{width:72px;height:44px;border:1.5px solid var(--line-strong);border-radius:var(--r-2);background:var(--tile);color:var(--ink);font-family:inherit}
+.touch-qty-in:focus{outline:2px solid var(--brand);outline-offset:1px}
 .touch-line-total{width:70px;text-align:start;font-size:16px;font-weight:800}
 .touch-total{border-radius:20px;background:var(--brand);color:var(--brand-ink);padding:16px 20px;display:flex;flex-direction:column;gap:4px;font-size:16px;font-weight:700}
 .touch-total-num{display:flex;align-items:baseline;gap:6px;font-size:40px;font-family:var(--display);line-height:1}

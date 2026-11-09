@@ -90,10 +90,16 @@ export async function butcheryRoutes(app: FastifyInstance) {
     const b = z.object({
       branch_id: uuid.nullish(), plan_id: uuid.nullish(), source: z.string().trim().min(2).max(120), supplier_id: uuid.nullish(), input_variant_id: uuid.nullish(),
       heads: z.coerce.number().int().min(1).max(10000).default(1), weight: z.coerce.number().positive().max(100000), cost: z.coerce.number().min(0).max(1e9).nullish(),
-      outputs: z.array(z.object({ variant_id: uuid, weight: z.coerce.number().min(0).max(100000) })).min(1).max(60), notes: optText(300),
+      // a cut with no price today can be priced right here (it becomes today's price, like «أسعار النهارده»)
+      outputs: z.array(z.object({ variant_id: uuid, weight: z.coerce.number().min(0).max(100000), price: z.coerce.number().positive().max(1e6).nullish() })).min(1).max(60), notes: optText(300),
     }).parse(req.body);
+    const priced = b.outputs.filter((o) => o.price && o.weight > 0).map((o) => ({ variant_id: o.variant_id, price: o.price! }));
+    if (priced.length && !can(req, 'butcher.price')) throw errors.denied('Pricing needs butcher.price', 'كتابة الأسعار محتاجة صلاحية الأسعار. سيب السعر فاضي أو اطلب من المالك');
     reply.code(201);
-    return withTenant(t.id, (c) => createBreakdown(c, bctx(req), { ...b, branch_id: branchOf(req, b.branch_id) }));
+    return withTenant(t.id, async (c) => {
+      if (priced.length) await setPrices(c, bctx(req), priced);
+      return createBreakdown(c, bctx(req), { ...b, outputs: b.outputs.map((o) => ({ variant_id: o.variant_id, weight: o.weight })), branch_id: branchOf(req, b.branch_id) });
+    });
   });
   app.post('/butchery/breakdowns/:id/void', { preHandler: need('butcher.manage') }, async (req) => {
     const t = tenant(req); const { id } = idParam.parse(req.params);

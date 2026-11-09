@@ -119,6 +119,28 @@ test('a breakdown puts each cut on the shelf at its own cost and says what was l
   await assert.rejects(() => ws((c) => bt.createBreakdown(c, bctx(), { branch_id: S.branch, source: 'خروف', weight: 20, outputs: [{ variant_id: kd, weight: 10 }] })), /Say what it cost/);
 });
 
+test('a cut with no price can be priced in the breakdown itself: it becomes today\'s price and takes its share', { skip }, async () => {
+  // what POST /butchery/breakdowns does when the butcher types a kilo price next to a cut that had none (Windows test 3: كندوز had
+  // no price, so the whole carcass cost fell on بفتيك at 3,666 a kilo)
+  const kd = await cut('كندوز'), bf = await cut('بفتيك');
+  const before = await db!.tq(S.T, `SELECT id, price FROM product_variants WHERE tenant_id=$1 AND id = ANY($2)`, [S.T, [kd, bf]]);
+  await ws((c) => bt.setPrices(c, bctx(), [{ variant_id: kd, price: 0 }, { variant_id: bf, price: 480 }]));
+  await ws((c) => bt.setPrices(c, bctx(), [{ variant_id: kd, price: 520 }]));
+  const b = await ws((c) => bt.createBreakdown(c, bctx(), { branch_id: S.branch, source: 'عجل — اختبار السعر', weight: 100, cost: 26000,
+    outputs: [{ variant_id: kd, weight: 40 }, { variant_id: bf, weight: 18 }] }));
+  const k = b.outputs.find((o: any) => o.variant_id === kd), f = b.outputs.find((o: any) => o.variant_id === bf);
+  assert.equal(k.price, 520);
+  assert.ok(k.cost > 0 && f.cost > 0, 'both cuts carry part of the cost');
+  assert.equal(Math.round((k.cost + f.cost) * 100) / 100, 26000);
+  // shared by what each sells for: 40×520 against 18×480
+  assert.equal(Math.round(k.cost / 26000 * 1000), Math.round((40 * 520) / (40 * 520 + 18 * 480) * 1000));
+  const last = await db!.tq(S.T, `SELECT new_price FROM bt_prices WHERE tenant_id=$1 AND variant_id=$2 ORDER BY at DESC, id DESC LIMIT 1`, [S.T, kd]);
+  assert.equal(Number(last[0].new_price), 520, 'kept in the price history like «أسعار النهارده»');
+  await ws((c) => bt.voidBreakdown(c, bctx(), b.id, 'اختبار'));
+  // the prices the next tests sell at
+  await ws((c) => bt.setPrices(c, bctx(), before.map((x: any) => ({ variant_id: x.id, price: Number(x.price) }))));
+});
+
 test('a carcass bought into stock leaves the shelf at its cost', { skip }, async () => {
   const kd = await cut('كندوز'), mf = await cut('لحمة مفرومة');
   const carcass = await ws(async (c) => {

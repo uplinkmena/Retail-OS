@@ -375,6 +375,9 @@ export async function updateTick(): Promise<void> {
 /* ------------------------------------------------------------------ what the owner's screen sees */
 
 export async function updatesView() {
+  // the updater's result file is read here too (not only by the minute's tick): the owner who just updated sees «اتحدّث» at once,
+  // not «التحديث شغال» for up to a minute after the program came back
+  await ingestResult().catch(() => undefined);
   const s = await load();
   const P = updatePaths();
   let history: any[] = [];
@@ -402,6 +405,7 @@ export async function updatesView() {
 
 /** What /me carries for the owner: just enough for a chip at the top. */
 export async function updateBadge(): Promise<{ ready: string | null; installing: string | null }> {
+  await ingestResult().catch(() => undefined);
   const s = await load();
   return { ready: s.staged && cmpVersion(s.staged.version, VERSION) > 0 ? s.staged.version : null, installing: s.installing?.version ?? null };
 }

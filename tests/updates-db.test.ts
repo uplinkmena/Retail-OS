@@ -121,9 +121,9 @@ test('«حدّث دلوقتي» rewrites the order and starts the task; the upda
   // what the updater leaves when the new version would not start
   fs.writeFileSync(nodePath.join(updDir, 'result.json'), JSON.stringify({ id: 'r-1', from: cfg.VERSION, to: NEXT, ok: false, rolled_back: true, db_restored: true, stage: 'start', reason: 'x', reason_ar: 'رجّعنا', started_at: new Date().toISOString(), finished_at: new Date().toISOString(), took_s: 70 }));
   fs.rmSync(nodePath.join(updDir, 'pending.json'), { force: true });
-  await up!.ingestResult();
-  await up!.ingestResult();
+  // the page asking is enough: no minute's tick needed before «التحديث شغال» goes away (Windows test 3)
   const v = await up!.updatesView();
+  await up!.ingestResult();
   assert.equal(v.installing, null);
   assert.equal(v.last_result?.ok, false);
   assert.equal(v.staged?.failed_before, true);

@@ -57,8 +57,8 @@
           <div class="row between">
             <span class="caption t-3"><span class="num">{{ fmtNum(b.line.qty, 3) }}</span> {{ b.line.unit_label }} × <span class="num">{{ fmtDec(b.line.unit_price) }}</span></span>
             <span class="grid-steps">
-              <button type="button" :aria-label="$t('إنقاص الكمية')" @click.stop="$emit('qty', { i, qty: b.line.qty - 1 })">−</button>
-              <button type="button" :aria-label="$t('زيادة الكمية')" @click.stop="$emit('qty', { i, qty: b.line.qty + 1 })">+</button>
+              <button type="button" :aria-label="$t('إنقاص الكمية')" @click.stop="$emit('qty', { i, qty: b.line.allows_decimal ? Math.max(0.25, Math.round((b.line.qty - 0.25) * 1000) / 1000) : b.line.qty - 1 })">−</button>
+              <button type="button" :aria-label="$t('زيادة الكمية')" @click.stop="$emit('qty', { i, qty: b.line.allows_decimal ? Math.round((b.line.qty + 0.25) * 1000) / 1000 : b.line.qty + 1 })">+</button>
               <button type="button" :aria-label="$t('حذف السطر')" @click.stop="$emit('remove', i)"><UiIcon name="trash" :size="14" /></button>
             </span>
           </div>
