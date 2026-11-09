@@ -7,7 +7,7 @@
  * what the updater leaves behind is read once, and a version that failed here is never queued again by itself; a version Control
  * took back is dropped even after it came down; a file opened by the owner is held to the same checks; nothing older is accepted.
  */
-import { test, before, after } from 'node:test';
+import { test, before, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import http from 'node:http';
@@ -181,9 +181,12 @@ test('a line that does not answer is said plainly, and asked again later by itse
 });
 
 test('the night install waits for a shop where nobody has done anything for a while', { skip }, () => {
-  up!.noteActivity();
+  // the clock is pinned to 2:55 so the check does not depend on when the suite runs
   const at3 = new Date(); at3.setHours(3, 0, 0, 0);
+  mock.timers.enable({ apis: ['Date'], now: at3.getTime() - 5 * 60000 });
+  try { up!.noteActivity(); } finally { mock.timers.reset(); }
   assert.equal(up!.quietNight(new Date(at3.getTime())), false, 'somebody just did something');
+  assert.equal(up!.quietNight(new Date(at3.getTime() + 3600000)), true, 'an hour later the shop is quiet');
   const noon = new Date(); noon.setHours(12, 0, 0, 0);
   assert.equal(up!.quietNight(new Date(noon.getTime() + 86400000)), false, 'never at noon');
 });
