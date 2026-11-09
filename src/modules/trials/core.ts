@@ -22,6 +22,8 @@ export const TRIAL_TYPES: { slug: string; template: string }[] = [
   ['mobile-repair', 'MOBILE_REPAIR'], ['computer-service', 'COMPUTER_SERVICE'], ['salon', 'SALON'], ['barber', 'BARBER'], ['restaurant', 'RESTAURANT'],
   ['sweets', 'SWEETS'], ['bakery', 'BAKERY'], ['sports-club', 'SPORTS_CLUB'], ['nursery', 'NURSERY'], ['events-hall', 'EVENTS_HALL'], ['rental', 'RENTAL'],
   ['laundry', 'LAUNDRY'], ['perfumes', 'PERFUMES'], ['vet-pets', 'VET_PETS'], ['bookshop', 'BOOKSHOP'], ['general-retail', 'GENERAL_RETAIL'],
+  // 2026-11-08: the eight new trades
+  ['butcher', 'BUTCHER'], ['building-materials', 'BUILDING_MATERIALS'], ['timber', 'TIMBER'], ['optics', 'OPTICS'], ['florist', 'FLORIST'], ['tutoring', 'TUTORING'], ['gaming', 'GAMING'], ['stays', 'STAYS'],
 ].map(([slug, template]) => ({ slug, template }));
 export const trialTypes = () => TRIAL_TYPES.map((x) => ({ slug: x.slug, template: x.template, ar: templateByCode(x.template)?.ar ?? x.template, en: templateByCode(x.template)?.en ?? x.template }));
 /** A slug, or the template code itself (SUPERMARKET). Anything else is not a trial type. */

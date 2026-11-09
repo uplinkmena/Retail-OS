@@ -10,7 +10,8 @@ function eye(e: any, k: 'od' | 'os') {
 export function rxText(e: any): string {
   if (!e) return t('مفيش مقاس');
   const r = eye(e, 'od'), l = eye(e, 'os');
-  return [r ? `${t('يمين')} ‎${r}` : '', l ? `${t('شمال')} ‎${l}` : '', e.pd ? `PD ${e.pd}` : ''].filter(Boolean).join('، ');
+  // each eye's numbers isolated left to right (SPH / CYL × AXIS), whatever the sentence around them
+  return [r ? `${t('يمين')} \u2066${r}\u2069` : '', l ? `${t('شمال')} \u2066${l}\u2069` : '', e.pd ? `PD \u2066${e.pd}\u2069` : ''].filter(Boolean).join('، ');
 }
 /** «اليمين زاد ربع درجة» — the change since the test before, in plain words. */
 export function diffText(d: Record<string, number> | null | undefined): string {

@@ -7,7 +7,7 @@
           <input ref="box" v-model="code" class="ta-input" dir="ltr" :placeholder="$t('ST-00042')" :aria-label="$t('كود الطالب')" autocomplete="off" @keydown.enter.prevent="doScan" />
           <UiButton variant="primary" icon="check" :loading="busy" @click="doScan">{{ $t('سجّل') }}</UiButton>
         </div>
-        <UiField :label="$t('المجموعة')" :hint="$t('سيبها «تلقائي» والبرنامج يختار المجموعة اللي معادها دلوقتي')"><UiSelect v-model="groupId" :options="[{ value: null, label: $t('تلقائي') }, ...groups.map((g: any) => ({ value: g.id, label: `${g.starts_at} — ${g.name}` }))]" @update:model-value="loadRoll" /></UiField>
+        <UiField :label="$t('المجموعة')" :hint="$t('سيبها «تلقائي» والبرنامج يختار المجموعة اللي معادها دلوقتي')"><UiSelect v-model="groupId" :options="[{ value: '', label: $t('تلقائي') }, ...groups.map((g: any) => ({ value: g.id, label: `${g.starts_at} — ${g.name}` }))]" @update:model-value="loadRoll" /></UiField>
         <div v-if="last" class="ta-result" :class="last.paid ? 'ok' : 'warn'" role="status" aria-live="polite">
           <strong class="ta-name">{{ last.student.name }}</strong>
           <span>{{ last.group.name }}</span>
@@ -46,12 +46,12 @@ import '../trades.css';
 /** The door: a card scanned (or a code typed) marks the student present in the group meeting now; the group's list to fix by hand; absences to the parents. */
 const route = useRoute();
 const box = ref<HTMLInputElement | null>(null); const code = ref(''); const busy = ref(false); const last = ref<any>(null); const err = ref('');
-const groups = ref<any[]>([]); const groupId = ref<string | null>(null); const today = ref(''); const roll = ref<any[]>([]); const rollId = ref<string | null>(null);
+const groups = ref<any[]>([]); const groupId = ref<string>(''); const today = ref(''); const roll = ref<any[]>([]); const rollId = ref<string | null>(null);
 const rollGroup = computed(() => groups.value.find((g) => g.id === rollId.value) || null);
 async function doScan() {
   const c = code.value.trim(); if (!c) return;
   busy.value = true; err.value = '';
-  try { last.value = await api.post('/api/v1/tutoring/scan', { code: c, group_id: groupId.value }); rollId.value = last.value.group.id; await loadRoll(); }
+  try { last.value = await api.post('/api/v1/tutoring/scan', { code: c, group_id: groupId.value || null }); rollId.value = last.value.group.id; await loadRoll(); }
   catch (e) { err.value = errText(e); last.value = null; }
   finally { busy.value = false; code.value = ''; await nextTick(); box.value?.focus(); }
 }
