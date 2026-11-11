@@ -8,6 +8,8 @@
   <ButcherHome v-else-if="hasModule('butchery') && can('butcher.view')" />
   <ContractorsHome v-else-if="hasModule('contractors') && can('contractor.view')" />
   <FloristHome v-else-if="hasModule('florist') && can('florist.view')" />
+  <PharmacyHome v-else-if="hasModule('pharmacy') && can('pharmacy.view')" />
+  <WalletsDesk v-else-if="me?.tenant.template === 'MOBILE_WALLETS' && hasModule('wallets') && can('wallet.view')" />
   <TutorHome v-else-if="hasModule('tutoring') && can('tutor.view')" />
   <GamingBoard v-else-if="hasModule('gaming') && can('gaming.view')" />
   <BookHome v-else-if="hasModule('bookshop') && can('book.view')" />
@@ -33,6 +35,8 @@ const BakeryHome = defineAsyncComponent(() => import('./BakeryHome.vue'));
 const ButcherHome = defineAsyncComponent(() => import('./ButcherHome.vue'));
 const ContractorsHome = defineAsyncComponent(() => import('./ContractorsHome.vue'));
 const FloristHome = defineAsyncComponent(() => import('./FloristHome.vue'));
+const PharmacyHome = defineAsyncComponent(() => import('./PharmacyHome.vue'));
+const WalletsDesk = defineAsyncComponent(() => import('./WalletsDesk.vue'));
 const TutorHome = defineAsyncComponent(() => import('./TutorHome.vue'));
 const GamingBoard = defineAsyncComponent(() => import('./GamingBoard.vue'));
 const BookHome = defineAsyncComponent(() => import('./BookHome.vue'));

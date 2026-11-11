@@ -102,6 +102,22 @@ const routes = [
   { path: '/trips', component: () => import('./views/Trips.vue') },
   { path: '/timber', component: () => import('./views/TimberCut.vue') },
   { path: '/timber/:id/print', component: () => import('./views/TimberPrint.vue'), meta: { bare: true } },
+  // the pharmacy: the day and the lookup, prescriptions, shortages, drug data, the controlled register
+  { path: '/pharmacy/today', component: () => import('./views/PharmacyHome.vue') },
+  { path: '/pharmacy/rx', component: () => import('./views/PharmacyRx.vue') },
+  { path: '/pharmacy/rx/new', component: () => import('./views/PharmacyRxEdit.vue') },
+  { path: '/pharmacy/rx/:id/edit', component: () => import('./views/PharmacyRxEdit.vue') },
+  { path: '/pharmacy/rx/:id', component: () => import('./views/PharmacyRxView.vue') },
+  { path: '/pharmacy/shortages', component: () => import('./views/PharmacyShortages.vue') },
+  { path: '/pharmacy/drugs', component: () => import('./views/PharmacyDrugs.vue') },
+  { path: '/pharmacy/controlled', component: () => import('./views/PharmacyControlled.vue') },
+  // the price screen and the posters
+  { path: '/signage', component: () => import('./views/Signage.vue') },
+  { path: '/signage/print', component: () => import('./views/PosterPrint.vue'), meta: { bare: true } },
+  // wallets and top-up: the desk, the closing, the setup
+  { path: '/wallets', component: () => import('./views/WalletsDesk.vue') },
+  { path: '/wallets/close', component: () => import('./views/WalletsClose.vue') },
+  { path: '/wallets/setup', component: () => import('./views/WalletsSetup.vue') },
   // the florist: the day's deliveries, a new order, the card, customers' occasions
   { path: '/florist/today', component: () => import('./views/FloristHome.vue') },
   { path: '/florist/new', component: () => import('./views/FloristOrderNew.vue') },
@@ -249,6 +265,8 @@ const routes = [
   { path: '/driver', component: () => import('./views/Driver.vue') },
   // the supplier's door: one link, one purchase order, no account
   { path: '/po/:token', component: () => import('./views/SupplierPortal.vue'), meta: { public: true, bare: true } },
+  // a TV on the shop's wall: today's prices by the screen's own key, no sign-in
+  { path: '/board/:token', component: () => import('./views/PriceBoard.vue'), meta: { public: true, bare: true } },
   { path: '/kiosk', component: () => import('./views/Kiosk.vue'), meta: { public: true, bare: true } },
   // the member's card on their own phone, by its link
   { path: '/card/:token', component: () => import('./views/MemberCard.vue'), meta: { public: true, bare: true } },

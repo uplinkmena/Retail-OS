@@ -22,6 +22,7 @@
           <span class="touch-price num">{{ fmtDec(p.price) }}</span>
           <span class="touch-card-body">
             <strong class="truncate">{{ p.name }}</strong>
+            <span v-if="p.drug?.ingredient" class="pos-drug truncate">{{ p.drug.ingredient }}<template v-if="p.drug.strength"> {{ p.drug.strength }}</template></span><span v-if="p.drug?.rx || p.drug?.controlled" class="pos-rx">{{ p.drug.controlled ? $t('مراقب') : $t('روشتة') }}</span>
             <span class="caption t-3">{{ p.track_inventory ? $t('متاح {0}', [fmtNum(p.available, 3)]) : p.unit_label }}</span>
           </span>
           <span class="touch-add" aria-hidden="true"><UiIcon name="plus" :size="22" /></span>

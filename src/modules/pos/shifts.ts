@@ -20,6 +20,8 @@ export type ShiftTotals = {
   returns_total: number; returns_count: number;
   change_given: number;
   cash_in: number; cash_out: number;
+  /** what the wallets and top-up desk put into the drawer (+) or paid out of it (−) on this shift */
+  wallet_cash: number;
   expected_cash: number;
   credit_total: number;
 };
@@ -47,9 +49,11 @@ export async function shiftTotals(c: PoolClient, tenantId: string, shiftId: stri
            coalesce(sum(amount) FILTER (WHERE kind IN ('out','expense','drop')), 0) AS cash_out
       FROM cash_movements WHERE tenant_id=$1 AND shift_id=$2`, [tenantId, shiftId]);
 
+  // the wallets desk's money goes through the same drawer: sending for a customer brings cash in, paying a cash-out takes it
+  const wl = await row<any>(c, `SELECT coalesce(sum(cash_effect), 0) AS net FROM wl_ops WHERE tenant_id=$1 AND shift_id=$2 AND status='done'`, [tenantId, shiftId]);
   const cash = methods.find((m) => m.method === 'cash');
   const cashSales = num(cash?.sales), cashRefunds = num(cash?.refunds);
-  const expected = m2(num(sh.opening_float) + cashSales - num(docs!.change_given) - cashRefunds + num(mv!.cash_in) - num(mv!.cash_out));
+  const expected = m2(num(sh.opening_float) + cashSales - num(docs!.change_given) - cashRefunds + num(mv!.cash_in) - num(mv!.cash_out) + num(wl?.net));
   return {
     opening_float: num(sh.opening_float),
     by_method: methods.map((m) => ({ method: m.method, sales: num(m.sales), refunds: num(m.refunds), net: m2(num(m.sales) - num(m.refunds)) })),
@@ -57,6 +61,7 @@ export async function shiftTotals(c: PoolClient, tenantId: string, shiftId: stri
     returns_total: num(docs!.returns_total), returns_count: Number(docs!.returns_count),
     change_given: num(docs!.change_given),
     cash_in: num(mv!.cash_in), cash_out: num(mv!.cash_out),
+    wallet_cash: m2(num(wl?.net)),
     expected_cash: expected,
     credit_total: num(docs!.credit_total),
   };

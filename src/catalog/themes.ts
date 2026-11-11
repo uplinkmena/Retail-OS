@@ -31,7 +31,7 @@ export const lookByKey = (k: string) => LOOKS.find((l) => l.key === k) || LOOKS[
  */
 export type DecorKey = 'boutique' | 'gym' | 'market' | 'roastery' | 'tech' | 'beauty' | 'barber' | 'diner' | 'sweets' | 'kids' | 'wedding'
   | 'laundry' | 'bakery' | 'oud' | 'garage' | 'library' | 'pets' | 'blueprint' | 'atelier' | 'press' | 'shop' | 'mall'
-  | 'butcher' | 'materials' | 'timber' | 'optics' | 'florist' | 'tutor' | 'arcade' | 'stays';
+  | 'butcher' | 'materials' | 'timber' | 'optics' | 'florist' | 'tutor' | 'arcade' | 'stays' | 'pharmacy' | 'charge';
 /** each decor's own store colour and side (light or dark): where a store of that trade starts (the page's decors.ts, the same values) */
 export const DECORS: { key: DecorKey; ar: string; en: string; templates: string[]; brand: string; mode: 'light' | 'dark' }[] = [
   { key: 'boutique', ar: 'بوتيك', en: 'Boutique', templates: ['FASHION', 'RENTAL'], brand: '#B0174F', mode: 'light' },
@@ -62,6 +62,8 @@ export const DECORS: { key: DecorKey; ar: string; en: string; templates: string[
   { key: 'tutor', ar: 'سنتر دروس', en: 'Tutoring', templates: ['TUTORING'], brand: '#F4C430', mode: 'dark' },
   { key: 'arcade', ar: 'بلايستيشن', en: 'Gaming', templates: ['GAMING'], brand: '#7C3AED', mode: 'dark' },
   { key: 'stays', ar: 'شقق وفندق', en: 'Stays', templates: ['STAYS'], brand: '#A16207', mode: 'light' },
+  { key: 'pharmacy', ar: 'صيدلية', en: 'Pharmacy', templates: ['PHARMACY'], brand: '#047857', mode: 'light' },
+  { key: 'charge', ar: 'شحن ومحافظ', en: 'Top-up & wallets', templates: ['MOBILE_WALLETS'], brand: '#84CC16', mode: 'dark' },
   { key: 'shop', ar: 'محل', en: 'Shop', templates: ['GENERAL_RETAIL', 'CUSTOM'], brand: '#4F46E5', mode: 'light' },
   { key: 'mall', ar: 'مول وسلسلة', en: 'Mall', templates: ['ENTERPRISE_RETAIL'], brand: '#1F4E8C', mode: 'light' },
 ];

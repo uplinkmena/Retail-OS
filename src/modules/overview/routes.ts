@@ -1,4 +1,8 @@
 import { FastifyInstance } from 'fastify';
+import QRCode from 'qrcode';
+import { z } from 'zod';
+import { config } from '../../config';
+import { lanAddresses, lanOn, lanUrl } from '../../platform/network';
 import { row, rows, withTenant } from '../../platform/db';
 import { can, staff, tenant } from '../../platform/auth';
 import { MODULES, BUILT_MILESTONE } from '../../catalog/modules';
@@ -12,6 +16,18 @@ const addDays = (d: string, n: number) => new Date(Date.UTC(Number(d.slice(0, 4)
 
 /** Store home: a real setup checklist (computed from data), counts, and what the store's modules are waiting for. */
 export async function overviewRoutes(app: FastifyInstance) {
+  /** A QR code as a picture, for anything a screen shows to be scanned: a payment address, a phone's setup link, a page on the shop's network. */
+  app.get('/qr', async (req, reply) => {
+    staff(req);
+    const q = z.object({ text: z.string().min(1).max(1200) }).parse(req.query || {});
+    reply.header('Content-Type', 'image/svg+xml').header('Cache-Control', 'private, max-age=600').header('X-Content-Type-Options', 'nosniff');
+    return QRCode.toString(q.text, { type: 'svg', margin: 1, errorCorrectionLevel: 'M' });
+  });
+  /** Where other devices in the shop reach this program: the Windows program's address on the shop's network, when it is open. */
+  app.get('/network', async (req) => {
+    staff(req);
+    return { edition: config.edition, lan: lanOn(), lan_url: lanUrl(), addresses: config.edition === 'desktop' ? lanAddresses() : [], port: config.port };
+  });
   app.get('/overview', async (req) => {
     const t = tenant(req), s = staff(req);
     return withTenant(t.id, async (c) => {

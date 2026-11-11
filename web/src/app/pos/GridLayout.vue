@@ -23,6 +23,7 @@
           <ProductThumb :src="p.image_url" :name="p.name" size="lg" />
           <span class="grid-card-body">
             <span class="sm truncate-2">{{ p.name }}<span v-if="p.variant_name" class="t-2"> — {{ p.variant_name }}</span></span>
+            <span v-if="p.drug?.ingredient" class="pos-drug truncate">{{ p.drug.ingredient }}<template v-if="p.drug.strength"> {{ p.drug.strength }}</template></span><span v-if="p.drug?.rx || p.drug?.controlled" class="pos-rx">{{ p.drug.controlled ? $t('مراقب') : $t('روشتة') }}</span>
             <span class="row between">
               <span class="caption t-3">{{ p.track_inventory ? $t('متاح {0}', [fmtNum(p.available, 3)]) : p.unit_label }}</span>
               <strong class="num">{{ fmtDec(p.price) }}</strong>

@@ -55,6 +55,7 @@ import { registerWebApp, readBuild } from './platform/web-app';
 import { downloadRoutes } from './platform/downloads';
 import { licenseRoutes } from './modules/platform/license-routes';
 import { licenseCheckTick } from './platform/online-activation';
+import { salesPulseTick } from './platform/sales-pulse';
 import { windowsCare } from './platform/windows-care';
 import { startup, setStage, isReady, waitForDatabase, watchDatabase } from './platform/startup';
 import { adminGuard, adminLockRoutes } from './modules/auth/admin-lock';
@@ -106,6 +107,11 @@ import { autopartsRoutes } from './modules/autoparts/routes';
 import { butcheryRoutes } from './modules/butchery/routes';
 import { contractorsRoutes, timberRoutes } from './modules/contractors/routes';
 import { floristRoutes } from './modules/florist/routes';
+import { pharmacyRoutes } from './modules/pharmacy/routes';
+import { walletHookRoutes, walletRoutes } from './modules/wallets/routes';
+import { listenHost } from './platform/network';
+import { boardPublicRoutes, signageRoutes } from './modules/signage/routes';
+import { scaleRoutes } from './modules/pos/scale-routes';
 import { tutoringRoutes } from './modules/tutoring/routes';
 import { gamingRoutes } from './modules/gaming/routes';
 import { staysRoutes } from './modules/stays/routes';
@@ -218,6 +224,8 @@ async function main() {
     await v1.register(waWebhookRoutes, { prefix: '/wa' });
     await v1.register(shopRoutes, { prefix: '/shop' });
     await v1.register(purchasePortalRoutes, { prefix: '/po' });
+    // a TV on the shop's wall: a key in the link, today's prices behind it
+    await v1.register(boardPublicRoutes, { prefix: '/board' });
     // the member's card on their phone: one member, read-only, by its link
     await v1.register(memberCardRoutes, { prefix: '/card' });
     await v1.register(nurseryPassRoutes, { prefix: '/pass' });
@@ -306,6 +314,10 @@ async function main() {
       await store.register(contractorsRoutes);
       await store.register(timberRoutes);
       await store.register(floristRoutes);
+      await store.register(pharmacyRoutes);
+      await store.register(walletRoutes);
+      await store.register(signageRoutes);
+      await store.register(scaleRoutes);
       await store.register(tutoringRoutes);
       await store.register(gamingRoutes);
       await store.register(staysRoutes);
@@ -321,6 +333,8 @@ async function main() {
   await app.register(mallPublicRoutes, { prefix: '/api/mall/v1' });
   // the machine door: its own version in the path, its own guard, and no cookie is read on it at all
   await app.register(publicApiRoutes, { prefix: '/api/public/v1' });
+  // the shop's own phone forwarding the wallets' messages: a device token in the path, nothing else
+  await app.register(walletHookRoutes, { prefix: '/api/wallet-hook/v1' });
   app.all('/api/*', async (_req, reply) => reply.code(404).send({ error: 'not_found', message: 'Unknown API route' }));
 
   // the Windows program for customers: one page and the installer beside it (the program on a shop's PC has no need of it)
@@ -337,7 +351,8 @@ async function main() {
   fs.mkdirSync(config.mediaDir, { recursive: true });
 
   // answer first: the window, a monitor and the API's door hear how far the server has got while it waits for its database
-  await app.listen({ port: config.port, host: process.env.HOST || '0.0.0.0' });
+  // the Windows program answers this PC only, unless the owner opened it to the shop's network (Settings › الشبكة)
+  await app.listen({ port: config.port, host: listenHost() });
   // the Windows program: Windows' own settings that keep the database standing (once per PC, in the background)
   void windowsCare(app.log).catch(() => undefined);
   const stop = async () => { app.log.info('shutting down'); stopDispatcher(); await app.close(); await pool.end(); redis.disconnect(); process.exit(0); };
@@ -372,7 +387,7 @@ async function prepare(log: FastifyBaseLogger): Promise<void> {
       // the only sender in the system, plus the jobs that run on a clock (receipts, the daily report, stock sweeps)
       startDispatcher(log, [pollReceiptsTick, dailyReportTick, stockSweepTick, backInStockTick,
         appointmentReminderTick, warrantyTick, membershipTick, installmentTick, recurringBasketTick, backupTick,
-        smartAlertTick, automationTick, autoPurchaseTick, licenseTick, licenseCheckTick, supportTick, heartbeatTick, apiSweepTick, webhookTick, etaTick, chatTick, customReminderTick, sportsTick, nurseryTick, eventsTick, rentalTick, laundryTick, vetTick, bookshopTick, trialsTick, updateTick].map((f) => async () => { await f(); }));
+        smartAlertTick, automationTick, autoPurchaseTick, licenseTick, licenseCheckTick, salesPulseTick, supportTick, heartbeatTick, apiSweepTick, webhookTick, etaTick, chatTick, customReminderTick, sportsTick, nurseryTick, eventsTick, rentalTick, laundryTick, vetTick, bookshopTick, trialsTick, updateTick].map((f) => async () => { await f(); }));
       setStage('ready');
       log.info({ seconds: Math.round(process.uptime()) }, 'ready');
       // the Windows program: from now on the database is watched, and started again by the server if it stops (the till keeps

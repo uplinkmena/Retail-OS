@@ -27,7 +27,7 @@
 
       <div v-if="results.length" class="scan-hits">
         <button v-for="r in results.slice(0, 6)" :key="r.variant_id" type="button" class="scan-hit" @click="$emit('add', r, 1)">
-          <span class="grow">{{ r.name }}<span v-if="r.variant_name" class="t-2"> — {{ r.variant_name }}</span></span>
+          <span class="grow">{{ r.name }}<span v-if="r.variant_name" class="t-2"> — {{ r.variant_name }}</span><span v-if="r.drug?.ingredient" class="pos-drug">{{ r.drug.ingredient }}<template v-if="r.drug.strength"> {{ r.drug.strength }}</template></span><span v-if="r.drug?.rx || r.drug?.controlled" class="pos-rx">{{ r.drug.controlled ? $t('مراقب') : $t('روشتة') }}</span></span>
           <span class="caption t-3">{{ $t('متاح {0}', [fmtNum(r.available, 3)]) }}</span>
           <span class="num">{{ fmtMoney(r.price, currency) }}</span>
         </button>

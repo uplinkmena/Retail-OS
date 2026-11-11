@@ -8,8 +8,13 @@ import { errors } from '../../platform/errors';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, mediaUrl, storeImage, heroUrls } from '../../platform/media';
 import { DECOR_KEYS, DECORS, LOOK_KEYS, LOOKS } from '../../catalog/themes';
 import { templateByCode } from '../../catalog/templates';
+import { MENU_LOCKED } from '../../catalog/menu';
+import { payQr } from '../../catalog/pay-qr';
 import { receiptIn, receiptSettings, qrRows } from '../pos/receipt';
 import { publicUrl } from '../../platform/public-url';
+import { config } from '../../config';
+import { lanAddresses, lanOn, setLan } from '../../platform/network';
+import { pulseNow, pulseState, setPulse } from '../../platform/sales-pulse';
 
 const PROFILE_COLS = 'name, legal_name, tax_number, commercial_register, phone, email, website, city, address, currency, timezone, locale, country';
 
@@ -78,6 +83,55 @@ export async function settingsRoutes(app: FastifyInstance) {
     const b = z.object({ enabled: z.boolean(), rate: z.number().min(0).max(100), inclusive: z.boolean() }).parse(req.body);
     await patchStore(req, 'store.tax_updated', (cur) => ({ sql: 'settings=$2', params: [JSON.stringify({ ...cur.settings, tax: b })] }), (x) => x.settings?.tax ?? null);
     return view(await load(tenant(req).id));
+  });
+
+  /**
+   * Settings › «القايمة الجانبية»: the pages the owner hides from everyone's side menu (a roastery that never uses «الطلبات»).
+   * Only the menu: a hidden page still opens by its address and from the search (Ctrl K). The first screen and Settings never hide.
+   */
+  app.put('/settings/menu', { preHandler: need('settings.manage') }, async (req) => {
+    const b = z.object({ hidden: z.array(z.string().trim().regex(/^\/[a-z0-9/_-]{0,80}$/)).max(200) }).parse(req.body);
+    const hidden = [...new Set(b.hidden)].filter((p) => !MENU_LOCKED.includes(p)).sort();
+    await patchStore(req, 'store.menu_updated', (cur) => ({ sql: 'settings=$2', params: [JSON.stringify({ ...cur.settings, menu_hidden: hidden })] }), (x) => x.settings?.menu_hidden ?? []);
+    return { hidden };
+  });
+
+  /**
+   * «الشبكة» on the Windows program: open it to the shop's network (a second till, a tablet, the TV, the wallets phone) or close it.
+   * The server restarts itself a moment after answering, to listen where it should; the window reconnects by itself.
+   */
+  app.put('/settings/network', { preHandler: need('settings.manage') }, async (req) => {
+    if (config.edition !== 'desktop') throw errors.state('Desktop only', 'ده لبرنامج الويندوز بس');
+    if (!staff(req).isOwner) throw errors.denied('Owner only', 'صاحب المحل بس اللي يفتح البرنامج على الشبكة');
+    const b = z.object({ lan: z.boolean() }).parse(req.body);
+    const was = lanOn();
+    const r = await setLan(b.lan);
+    await withTenant(tenant(req).id, (c) => auditIn(c, { tenantId: tenant(req).id, actor: actorOf(req), action: b.lan ? 'store.network_opened' : 'store.network_closed', before: { lan: was }, after: { lan: b.lan, firewall: r.firewall } }));
+    if (was !== b.lan) setTimeout(() => process.exit(3), 1200).unref();
+    return { lan: b.lan, firewall: r.firewall, restarting: was !== b.lan, addresses: lanAddresses(), port: config.port };
+  });
+
+  /** «المبيعات على موبايلك» (the Windows program): today's summary to the owner's UPLINKO account every ten minutes, when switched on. */
+  app.get('/settings/sales-pulse', { preHandler: need('settings.manage') }, async () => ({ edition: config.edition, ...(await pulseState()) }));
+  app.put('/settings/sales-pulse', { preHandler: need('settings.manage') }, async (req) => {
+    if (config.edition !== 'desktop') throw errors.state('Desktop only', 'ده لبرنامج الويندوز بس');
+    if (!staff(req).isOwner) throw errors.denied('Owner only', 'صاحب المحل بس اللي يشغّلها');
+    const b = z.object({ on: z.boolean() }).parse(req.body);
+    await setPulse(b.on);
+    await withTenant(tenant(req).id, (c) => auditIn(c, { tenantId: tenant(req).id, actor: actorOf(req), action: b.on ? 'store.sales_pulse_on' : 'store.sales_pulse_off' }));
+    const sent = b.on ? await pulseNow() : null;
+    if (sent) { const s = await pulseState(); await (await import('../../platform/db')).pq(`UPDATE platform_settings SET value=$1 WHERE key='sales_pulse'`, [JSON.stringify({ ...s, at: new Date().toISOString(), ok: sent.ok, reason: sent.reason ?? null })]); }
+    return { ...(await pulseState()), sent };
+  });
+
+  /** «كود الدفع»: the InstaPay address or link the till shows as a QR code, and the wallet numbers written beside it. */
+  app.put('/settings/pay-qr', { preHandler: need('settings.manage') }, async (req) => {
+    const b = z.object({
+      instapay: z.object({ address: z.string().trim().max(120).nullish(), link: z.string().trim().max(300).regex(/^(https:\/\/\S+)?$/i).nullish() }).nullish(),
+      wallets: z.array(z.object({ label: z.string().trim().min(2).max(40), number: z.string().trim().min(5).max(30) })).max(4).default([]),
+    }).parse(req.body);
+    await patchStore(req, 'store.pay_qr_updated', (cur) => ({ sql: 'settings=$2', params: [JSON.stringify({ ...cur.settings, pay_qr: b })] }), (x) => x.settings?.pay_qr ?? null);
+    return { pay_qr: payQr({ pay_qr: b }) };
   });
 
   /** «قفل الإدارة» on or off. Turning it off is a change in this section, so it too needs the owner's password while it is on. */

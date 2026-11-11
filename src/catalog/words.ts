@@ -22,6 +22,8 @@ const BY_TEMPLATE: Record<string, { ar: Partial<Words>; en: Partial<Words> }[]> 
   TUTORING: [place(['السنتر', 'سنتر', 'السنتر بتاعك', 'للسنتر'], ['the centre', 'a centre', 'your centre', 'to the centre']), people(['الطالب', 'الطلاب', 'للطالب'], ['the student', 'students', 'to the student'])],
   GAMING: [place(['الصالة', 'صالة', 'صالتك', 'للصالة'], ['the lounge', 'a lounge', 'your lounge', 'to the lounge'])],
   STAYS: [place(['المكان', 'مكان', 'مكانك', 'للمكان'], ['the place', 'a place', 'your place', 'to the place']), people(['النزيل', 'النزلاء', 'للنزيل'], ['the guest', 'guests', 'to the guest'])],
+  PHARMACY: [place(['الصيدلية', 'صيدلية', 'صيدليتك', 'للصيدلية'], ['the pharmacy', 'a pharmacy', 'your pharmacy', 'to the pharmacy'])],
+  MOBILE_WALLETS: [place(['المحل', 'محل', 'محلك', 'للمحل'], ['the shop', 'a shop', 'your shop', 'to the shop'])],
   NURSERY: [place(['الحضانة', 'حضانة', 'حضانتك', 'للحضانة'], ['the nursery', 'a nursery', 'your nursery', 'to the nursery']), people(['ولي الأمر', 'أولياء الأمور', 'لولي الأمر'], ['the parent', 'parents', 'to the parent'])],
   AUTO_PARTS: [place(['المحل', 'محل', 'محلك', 'للمحل'], ['the shop', 'a shop', 'your shop', 'to the shop'])],
   BOOKSHOP: [place(['المكتبة', 'مكتبة', 'مكتبتك', 'للمكتبة'], ['the bookshop', 'a bookshop', 'your bookshop', 'to the bookshop'])],

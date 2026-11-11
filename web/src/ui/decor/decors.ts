@@ -9,14 +9,14 @@
  */
 export type DecorKey = 'boutique' | 'gym' | 'market' | 'roastery' | 'tech' | 'beauty' | 'barber' | 'diner' | 'sweets' | 'kids' | 'wedding'
   | 'laundry' | 'bakery' | 'oud' | 'garage' | 'library' | 'pets' | 'blueprint' | 'atelier' | 'press' | 'shop' | 'mall'
-  | 'butcher' | 'materials' | 'timber' | 'optics' | 'florist' | 'tutor' | 'arcade' | 'stays';
+  | 'butcher' | 'materials' | 'timber' | 'optics' | 'florist' | 'tutor' | 'arcade' | 'stays' | 'pharmacy' | 'charge';
 export type FontKey = 'plex' | 'almarai' | 'kufi' | 'lalezar' | 'messiri' | 'changa' | 'baloo' | 'markazi' | 'reem' | 'rakkas' | 'jbmono' | 'plexmono';
 /** how the cards, headings and buttons are finished (web/src/ui/decor/decor.css) */
 export type Finish = 'elegant' | 'bold' | 'soft' | 'fresh' | 'tech' | 'paper' | 'classic';
 /** what lies under the drawings: a blueprint grid, ruled paper, diagonal stripes; confetti and bubbles join the drawings */
 export type Layer = 'grid' | 'blueprint' | 'lines' | 'stripes' | 'confetti' | 'bubbles' | 'tiles' | 'grain' | 'chalk' | 'scan' | 'petals';
 /** the signature band along the top of the sidebar, the till and the first screen's picture */
-export type Band = 'pole' | 'hazard' | 'cmyk' | 'tape' | 'stripes' | 'gold' | 'awning' | 'brick' | 'wood' | 'chalk' | 'neon' | 'bloom';
+export type Band = 'pole' | 'hazard' | 'cmyk' | 'tape' | 'stripes' | 'gold' | 'awning' | 'brick' | 'wood' | 'chalk' | 'neon' | 'bloom' | 'cross' | 'signal';
 export type Palette = {
   ground: string; tile: string; ink: string;
   side: string; sideInk: string;
@@ -186,6 +186,18 @@ export const DECOR_LIST: Decor[] = [
     motifs: ['bed', 'key', 'bell-ringing', 'luggage', 'sofa', 'bath', 'wifi', 'home', 'coffee', 'calendar'], hero: ['bed', 'key', 'luggage'],
     light: { ground: '#F5F2EC', tile: '#FFFDF9', ink: '#16202E', side: '#13294B', sideInk: '#F2EEE6', motif: '#13294B', alpha: 0.07, wash: ['#EFE1C2', '#DCE4EF', '#F3E8DC'], brandText: 60 },
     dark: { ground: '#0B111C', tile: '#121A28', ink: '#EEF1F6', side: '#070C14', sideInk: '#E6EAF1', motif: '#D6A64A', alpha: 0.07, wash: ['#3A2C0E', '#13254A', '#241A12'] } },
+  // 2026-11-09: a pharmacy, clean and clinical in deep green with a band of medical tape; a top-up and wallets shop at night in
+  // charge-lime, on a fine grid, with signal bars along the top.
+  { key: 'pharmacy', ar: 'صيدلية', en: 'Pharmacy', templates: ['PHARMACY'], mode: 'light', brand: '#047857',
+    font: 'plex', display: 'almarai', radius: [8, 12, 18], finish: 'fresh', band: 'cross',
+    motifs: ['pill', 'vaccine', 'first-aid-kit', 'stethoscope', 'thermometer', 'medicine-syrup', 'heartbeat', 'droplet', 'bandage', 'baby-bottle'], hero: ['first-aid-kit', 'pill', 'stethoscope'],
+    light: { ground: '#F1F7F5', tile: '#FFFFFF', ink: '#0E1F1A', side: '#063B2E', sideInk: '#E6F4EF', motif: '#047857', alpha: 0.065, wash: ['#CFEDE2', '#E3EEF8', '#FDF0D5'] },
+    dark: { ground: '#08120F', tile: '#0F1C18', ink: '#E6F3EE', side: '#050C0A', sideInk: '#DDEDE7', motif: '#34D399', alpha: 0.06, wash: ['#0B3A2C', '#10233A', '#33270B'] } },
+  { key: 'charge', ar: 'شحن ومحافظ', en: 'Top-up & wallets', templates: ['MOBILE_WALLETS'], mode: 'dark', brand: '#84CC16',
+    font: 'plex', display: 'changa', mono: 'jbmono', radius: [6, 10, 14], finish: 'tech', layer: 'grid', band: 'signal',
+    motifs: ['device-mobile', 'wallet', 'cash', 'credit-card', 'antenna-bars-5', 'battery-charging', 'arrows-exchange', 'receipt', 'qrcode', 'coins'], hero: ['device-mobile-dollar', 'wallet', 'coins'],
+    light: { ground: '#F2F5EE', tile: '#FFFFFF', ink: '#121A0E', side: '#141C12', sideInk: '#EEF4E8', motif: '#3F6212', alpha: 0.065, wash: ['#E4F5C8', '#D6F1F5', '#FFF1C2'], brandText: 40 },
+    dark: { ground: '#0C110D', tile: '#141B15', ink: '#EEF5EA', side: '#080C09', sideInk: '#E5EEE1', motif: '#A3E635', alpha: 0.065, wash: ['#24390D', '#0B2E33', '#3A300B'] } },
   { key: 'shop', ar: 'محل', en: 'Shop', templates: ['GENERAL_RETAIL', 'CUSTOM'], mode: 'light', brand: '#4F46E5',
     font: 'almarai', display: 'almarai', radius: [8, 12, 18], finish: 'fresh',
     motifs: ['shopping-bag', 'tag', 'gift', 'package', 'basket', 'receipt', 'cash', 'building-store', 'star', 'discount'], hero: ['building-store', 'shopping-bag', 'tag'],

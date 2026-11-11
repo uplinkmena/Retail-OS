@@ -222,13 +222,16 @@ export async function posRoutes(app: FastifyInstance) {
         if (reg) warehouseId = await registerWarehouse(c, t.id, reg);
       }
       const params: any[] = [t.id, warehouseId];
+      const pharmacy = t.modules.has('pharmacy');
       // the hidden items (quick-sale departments, the delivery fee, labour…) are added by their own buttons, never found here
       const where = [`v.tenant_id=$1`, `v.status='active'`, `p.status='active'`, `coalesce(left(p.sku, 2), '') <> '__'`];
       if (f.category_id) { params.push(f.category_id); where.push(`(p.category_id=$${params.length} OR p.category_id IN (SELECT id FROM categories WHERE parent_id=$${params.length} AND tenant_id=p.tenant_id))`); }
       if (f.q) {
         params.push(like(f.q), codeVariants(normalizeCode(f.q)));
         const n = params.length;
-        where.push(`(p.name ILIKE $${n - 1} OR p.name_en ILIKE $${n - 1} OR p.sku ILIKE $${n - 1} OR v.name ILIKE $${n - 1} OR EXISTS (SELECT 1 FROM barcodes bc WHERE bc.variant_id=v.id AND bc.tenant_id=v.tenant_id AND bc.code = ANY($${n}::text[])))`);
+        // a pharmacy asks for the active ingredient as often as for the name on the box
+        const ingredient = pharmacy ? ` OR EXISTS (SELECT 1 FROM ph_drugs d WHERE d.tenant_id=p.tenant_id AND d.product_id=p.id AND d.ingredient ILIKE $${n - 1})` : '';
+        where.push(`(p.name ILIKE $${n - 1} OR p.name_en ILIKE $${n - 1} OR p.sku ILIKE $${n - 1} OR v.name ILIKE $${n - 1}${ingredient} OR EXISTS (SELECT 1 FROM barcodes bc WHERE bc.variant_id=v.id AND bc.tenant_id=v.tenant_id AND bc.code = ANY($${n}::text[])))`);
       }
       params.push(f.limit);
       const items = await rows<any>(c, `
@@ -239,6 +242,7 @@ export async function posRoutes(app: FastifyInstance) {
                (SELECT json_agg(json_build_object('id', pu.id, 'name', un.name, 'factor', pu.factor, 'price', pu.price) ORDER BY pu.factor)
                   FROM product_units pu JOIN units un ON un.id=pu.unit_id AND un.tenant_id=pu.tenant_id
                  WHERE pu.tenant_id=p.tenant_id AND pu.product_id=p.id AND pu.for_sale) AS packs
+               ${pharmacy ? `, (SELECT json_build_object('ingredient', d.ingredient, 'strength', d.strength, 'form', d.form, 'rx', d.rx, 'controlled', d.controlled, 'shelf', d.shelf) FROM ph_drugs d WHERE d.tenant_id=p.tenant_id AND d.product_id=p.id) AS drug` : ''}
           FROM product_variants v
           JOIN products p ON p.id=v.product_id AND p.tenant_id=v.tenant_id
           JOIN units u ON u.id=p.base_unit_id AND u.tenant_id=p.tenant_id

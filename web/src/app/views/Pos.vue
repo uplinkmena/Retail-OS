@@ -218,6 +218,8 @@
     <ModifierPicker :open="!!choiceAsk" :title="choiceAsk?.item.name || ''" :groups="choiceAsk?.groups || []" :packs="choiceAsk?.packs || []" :base-unit="choiceAsk?.base_unit" :base-price="Number(choiceAsk?.item.price || 0)" :currency="currency" with-qty with-note
                     :decimal-qty="!!choiceAsk?.weigh" :unit-label="choiceAsk?.item.unit_label" :max-qty="choiceAsk?.max ?? null" :note-placeholder="notePlaceholder"
                     @close="choiceAsk = null" @confirm="applyChoices" />
+    <PayQr :open="qrOpen" :amount="qrAmount" @close="qrOpen = false" @paid="qrPaid" />
+    <DrugAlternatives :product-id="altFor" pickable @close="altFor = null" @pick="pickAlternative" @shortage="logShortage" />
     <UiModal :open="!!serialAsk" :title="$t('اختار الرقم التسلسلي')" size="sm" @close="serialAsk = null">
       <div class="stack sm-gap">
         <p class="caption t-3">{{ $t('محتاج {0} رقم', [serialAsk?.need]) }}</p>
@@ -294,6 +296,8 @@ import { looksLikeCode, parseAmount } from '../pos/quick';
 import GridLayout from '../pos/GridLayout.vue';
 import TouchLayout from '../pos/TouchLayout.vue';
 import ModifierPicker from '../components/ModifierPicker.vue';
+import DrugAlternatives from '../components/DrugAlternatives.vue';
+import PayQr from '../components/PayQr.vue';
 
 const router = useRouter();
 const boot = ref<any>(null);
@@ -525,7 +529,10 @@ async function onScan(raw: string) {
   } finally { busy.value = false; }
 }
 let scans: ReturnType<typeof watchScans> | null = null;
+/** the last search on the screen, so the cards can be read again after a sale (what is left on the shelf) */
+let lastSearch: { q: string; c: string | null } | null = null;
 async function onSearch(q: string, categoryId?: string | null) {
+  lastSearch = { q, c: categoryId ?? null };
   searching.value = true;
   if (offline.value) {
     // the local copy has no categories, only names and codes — which is all a scan-and-type till needs
@@ -558,9 +565,35 @@ function leftOf(item: any): number | null {
 function noStock(item: any, qty: number): boolean {
   const left = leftOf(item);
   if (left === null || left + 0.0005 >= qty) return false;
+  // a pharmacy: what ran out is offered its alternatives (the same active ingredient) instead of a dead end
+  if (left <= 0 && hasModule('pharmacy') && item.drug?.ingredient && !offline.value) { altFor.value = item.product_id; return true; }
   if (left <= 0) toast.error(hasModule('butchery') ? t('مفيش «{0}» في المخزن. سجّل تشفية الأول من «التشفية» عشان القطعيات تنزل المخزن.', [item.name]) : t('مفيش «{0}» في المخزن.', [item.name]));
   else toast.error(t('المتاح من «{0}» {1} بس.', [item.name, fmtNum(left, 3)]));
   return true;
+}
+const altFor = ref<string | null>(null);
+async function pickAlternative(a: any) {
+  altFor.value = null;
+  try {
+    const r = await api.get('/api/v1/pos/search' + qs({ q: a.name, register_id: registerId.value || undefined, limit: 12 }));
+    const hit = (r.items || []).find((x: any) => x.variant_id === a.variant_id);
+    if (!hit) return toast.error(t('مش لاقي «{0}» في الكاشير.', [a.name]));
+    await addItem(hit, 1, true);
+  } catch (e) { toast.error(errText(e)); }
+}
+async function logShortage(item: any) {
+  altFor.value = null;
+  const who = await prompt({ title: t('سجّل «{0}» في النواقص', [item.name]), label: t('اسم العميل وموبايله (اختياري)'), placeholder: t('أم يوسف 01012345678'), confirmLabel: t('سجّل') });
+  if (who === null) return;
+  const phone = (who.match(/0\d{10}/) || [])[0] || null;
+  try { await api.post('/api/v1/pharmacy/shortages', { name: item.name, product_id: item.product_id, customer_name: who.replace(/0\d{10}/, '').trim() || null, phone }); toast.success(t('اتسجل في النواقص، وهيظهر «وصل» أول ما ييجي.')); }
+  catch (e) { toast.error(errText(e)); }
+}
+/** A medicine sold on a prescription, or a controlled one, says so once as it reaches the basket. */
+function drugNote(item: any) {
+  if (!hasModule('pharmacy') || !item.drug) return;
+  if (item.drug.controlled) toast.info(t('«{0}» من الأدوية المراقبة: بعد البيع سجّله في الدفتر.', [item.name]));
+  else if (item.drug.rx) toast.info(t('«{0}» بيتصرف بروشتة.', [item.name]));
 }
 async function addItem(item: any, qty = 1, tapped = false) {
   if (noPrice(item)) return;
@@ -581,6 +614,7 @@ async function addItem(item: any, qty = 1, tapped = false) {
   if ((item.has_choices || item.packs?.length) && !item.modifiers && !item.pack_id && !offline.value) return askChoices(item, qty);
   const line = cart.add(item, qty);
   lastAdded.value = { name: line.name, code: item.code };
+  if (Number(line.qty) <= qty + 0.0005) drugNote(item);
 }
 async function askSerials(item: any, qty: number) {
   try {
@@ -604,6 +638,7 @@ function applyChoices(v: { chosen: any[]; delta: number; qty: number; note: stri
   const line = cart.add({ ...item, name, price, unit_price: price, modifiers: v.chosen, pack_id: v.pack?.id || null, note: v.note }, qty * v.qty * (v.pack ? Number(v.pack.factor) : 1));
   lastAdded.value = { name: line.name };
   choiceAsk.value = null;
+  drugNote(item);
 }
 const serialAsk = ref<any>(null); const serialPick = ref<string[]>([]);
 function applySerials() {
@@ -618,7 +653,11 @@ function applySerials() {
 function payWith(method: any) {
   if (method === 'credit' && !cart.state.customer) { customerOpen.value = true; return toast.error(t('البيع الآجل لازم يكون على عميل')); }
   cart.payAll(method);
+  // a customer paying by InstaPay or a wallet sees the shop's code and the amount; «وصل» shows by itself when the phone hears it
+  if ((method === 'wallet' || method === 'transfer') && me.value?.tenant.pay_qr && cart.state.lines.length && !offline.value) { qrAmount.value = cart.totals.value.total; qrOpen.value = true; }
 }
+const qrOpen = ref(false); const qrAmount = ref(0); let qrClaim: string | null = null;
+function qrPaid(opId: string | null) { qrOpen.value = false; qrClaim = opId; complete(); }
 function setAmount(p: { i: number; amount: number }) { if (cart.state.payments[p.i]) cart.state.payments[p.i].amount = p.amount; }
 
 async function complete() {
@@ -636,10 +675,14 @@ async function complete() {
     const paidCash = cart.state.payments.some((p: any) => p.method === 'cash');
     const quickSale = !!quickProp.value;
     const r = await api.post('/api/v1/pos/sales', cart.payload(registerId.value));
+    // the wallet money the phone heard was for this sale: it is a payment, not a cash-out the drawer paid
+    if (qrClaim) { const id = qrClaim; qrClaim = null; api.post(`/api/v1/wallets/ops/${id}/claim`, { note: r.code }).catch(() => undefined); }
     // a quick sale prints whatever the «اطبع لوحده» box says, and goes straight back to the amount box
     // (the till's figures are refreshed behind it: the next customer does not wait for them)
     if (quickSale) { done.value = null; cart.clear(); afterSale(r.id, paidCash, true); quickDone(Number(r.total), Number(r.change_given || 0)); void load(); return; }
     done.value = r;
+    // «متاح» on the cards is what is left now, not what was there before this sale (Windows test 3: «متاح 17» after selling)
+    if (lastSearch && results.value.length) void onSearch(lastSearch.q, lastSearch.c);
     cart.clear();
     await load();
     afterSale(r.id, paidCash, autoPrint.value);
@@ -930,12 +973,12 @@ watch(() => [cart.state.lines, cart.totals.value, cart.state.customer], () => {
 /** Back from the receipt window (it closes by itself after printing): the keyboard goes straight to the amount box. */
 function onBack() {
   // the choices/weight dialog counts too: Enter there adds the item, it must not also close the sale (Windows test 3)
-  const inModal = !!(authAsk.value || serialAsk.value || choiceAsk.value || returnOpen.value || parkOpen.value || customerOpen.value || discountOpen.value || offerOpen.value);
+  const inModal = !!(authAsk.value || serialAsk.value || choiceAsk.value || altFor.value || returnOpen.value || parkOpen.value || customerOpen.value || discountOpen.value || offerOpen.value);
   if (quickMode.value && !inModal) focusScan();
 }
 function onKey(e: KeyboardEvent) {
   // the choices/weight dialog counts too: Enter there adds the item, it must not also close the sale (Windows test 3)
-  const inModal = !!(authAsk.value || serialAsk.value || choiceAsk.value || returnOpen.value || parkOpen.value || customerOpen.value || discountOpen.value || offerOpen.value);
+  const inModal = !!(authAsk.value || serialAsk.value || choiceAsk.value || altFor.value || returnOpen.value || parkOpen.value || customerOpen.value || discountOpen.value || offerOpen.value);
   if (e.key === 'Escape') {
     if (inModal) return;
     // a quick sale: amounts already put in are dropped at once, and a new invoice waits (no question: they are only typed amounts);
@@ -1035,6 +1078,9 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey); window.remov
 /* the store's name is the only thing here that may be cut; a chip that shrinks is a chip nobody can read */
 .pos-head .pos-store{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pos-head .pos-chip{flex:none}
+/* a pharmacy: the active ingredient under the name, and «روشتة» / «مراقب» on what needs one */
+.pos-drug{display:block;font-size:var(--fs-xs, 12px);color:var(--ink-2);line-height:1.35}
+.pos-rx{display:inline-block;margin-top:2px;font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;color:var(--brand-text, var(--ink));background:color-mix(in srgb,var(--brand) 12%,transparent);border:1px solid color-mix(in srgb,var(--brand) 35%,transparent);width:max-content}
 @media (max-width:520px){.pos-head{gap:8px;padding:0 10px}.pos-chip{padding:0 9px;gap:6px}}
 .pos-store{font-size:15px}
 .pos-exit{flex:none;width:36px;height:36px;border-radius:var(--r-2);display:grid;place-items:center;color:var(--ink-2)}

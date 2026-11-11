@@ -15,6 +15,9 @@ import { actorOf, passwordSchema } from '../../platform/http';
 import { issueStaffSession, staff, tenant } from '../../platform/auth';
 import { mediaUrl, heroUrls } from '../../platform/media';
 import { templateByCode } from '../../catalog/templates';
+import { menuHidden } from '../../catalog/menu';
+import { payQr } from '../../catalog/pay-qr';
+import { scaleCfg } from '../../platform/scale';
 import { adminLockState, clearAdminCookie } from './admin-lock';
 import { updateBadge } from '../../platform/updates';
 
@@ -79,7 +82,13 @@ export async function meRoutes(app: FastifyInstance) {
       license: config.edition === 'desktop' ? await licenseBanner().catch(() => null) : null,
       user: { id: s.id, username: s.username, name: s.name, is_owner: s.isOwner, all_branches: s.allBranches, branch_ids: s.branchIds, roles: s.roles, must_change_password: s.mustChangePassword, preferences: s.preferences },
       permissions: Array.from(s.permissions).sort(),
-      tenant: { id: t.id, code: t.code, slug: t.slug, name: t.name, template: t.template, template_name: tpl?.ar ?? t.template, words: wordsFor(t.template), currency: t.currency, timezone: t.timezone, locale: t.locale, branding: { ...t.branding, logo_url: mediaUrl(t.branding?.logo_media_id, 'md'), hero_urls: heroUrls(t.branding) } },
+      tenant: { id: t.id, code: t.code, slug: t.slug, name: t.name, template: t.template, template_name: tpl?.ar ?? t.template, words: wordsFor(t.template), currency: t.currency, timezone: t.timezone, locale: t.locale, branding: { ...t.branding, logo_url: mediaUrl(t.branding?.logo_media_id, 'md'), hero_urls: heroUrls(t.branding) },
+        // the side-menu pages the owner hid for everyone (Settings › «القايمة الجانبية»)
+        menu_hidden: menuHidden(t.settings),
+        // the InstaPay address and wallet numbers the till shows a customer (Settings › «كود الدفع»)
+        pay_qr: payQr(t.settings),
+        // a scale on this PC's cable (the Windows program): the till shows «اقرا الميزان» when it is set up
+        pc_scale: config.edition === 'desktop' ? await scaleCfg().then((c) => ({ on: c.on, auto: c.auto })).catch(() => null) : null },
       modules: Array.from(t.modules).sort(),
       branches: branches.filter((b) => s.allBranches || s.branchIds.includes(b.id)),
       // a free trial says so, and how long is left; a closed one gets its subscription screen instead of the app

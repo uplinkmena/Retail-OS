@@ -28,11 +28,13 @@
             <UiInput ref="scanBox" v-model="scan" icon="barcode" class="grow" :placeholder="$t('امسح الباركود، الكمية بتزيد واحد')" :disabled="busy" @enter="doScan" />
             <UiInput v-model.number="scanQty" type="number" min="0" step="0.001" style="max-width:110px" :aria-label="$t('الكمية')" />
             <UiSelect v-model="scanMode" :options="[{ value: 'add', label: $t('يزوّد') }, { value: 'set', label: $t('يحدد') }]" style="max-width:120px" />
+            <UiButton icon="camera" variant="outline" @click="camOpen = true">{{ $t('بالكاميرا') }}</UiButton>
           </div>
           <p v-if="lastScan" class="sm"><strong>{{ lastScan.name }}</strong> — {{ $t('العدد دلوقتي {0}', [fmtNum(lastScan.counted, 3)]) }} <span class="caption t-3">({{ $t('النظام يقول {0}', [fmtNum(lastScan.on_hand, 3)]) }})</span></p>
         </div>
       </section>
 
+      <CameraScanner :open="camOpen" :feedback="camFeedback" @close="camOpen = false" @code="camCode" />
       <section class="panel">
         <div class="panel-head wrap">
           <UiInput v-model="f.q" icon="search" class="grow" :placeholder="$t('ابحث في الورقة')" @enter="reload" />
@@ -75,6 +77,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import PageHeader from '../../shell/PageHeader.vue';
 import ProductThumb from '../components/ProductThumb.vue';
+import CameraScanner from '../components/CameraScanner.vue';
 import { UiButton, UiInput, UiSelect, UiTable, UiTabs, UiBadge, UiIcon, UiStat, UiPagination, UiEmpty, UiAlert, UiError, UiSkeleton, fmtNum, fmtMoney, fmtSigned, toast, confirm } from '../../ui';
 import { api, errText, qs } from '../../api';
 import { can } from '../session';
@@ -88,6 +91,7 @@ const f = useQueryState({ filter: 'all', q: '' });
 const doc = ref<any>(null); const lines = ref<any[]>([]); const summary = ref<any>({ lines: 0, counted: 0, diff_qty: 0, diff_value: 0 });
 const total = ref(0); const limit = 100; const offset = ref(0);
 const loading = ref(true); const listLoading = ref(false); const busy = ref(false); const error = ref<any>(null);
+const camOpen = ref(false); const camFeedback = ref<any>(null);
 const scan = ref(''); const scanQty = ref(1); const scanMode = ref<'add' | 'set'>('add'); const lastScan = ref<any>(null);
 const problems = ref<any[]>([]); const scanBox = ref<any>(null);
 const open = computed(() => doc.value?.status === 'open');
@@ -120,6 +124,13 @@ async function setCounted(row: any, value: string) {
     row.counted = counted;
     await refreshSummary();
   } catch (e) { toast.error(errText(e)); }
+}
+/** A code from the camera counts exactly like one from the scanner gun, and says back what it found. */
+async function camCode(code: string) {
+  scan.value = code;
+  await doScan();
+  camFeedback.value = lastScan.value && !scan.value ? { title: lastScan.value.name, detail: t('العدد دلوقتي {0}', [fmtNum(lastScan.value.counted, 3)]) } : { title: code, detail: t('الباركود ده مش متسجل على صنف') };
+  scan.value = '';
 }
 async function doScan() {
   const code = scan.value.trim();

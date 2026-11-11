@@ -338,6 +338,11 @@
 
     <!-- the Windows program's own updates: what is waiting, «حدّث دلوقتي», a file from a flash drive -->
     <UpdatesPanel v-else-if="tab === 'updates'" class="settle" />
+    <MenuSettings v-else-if="tab === 'menu'" class="settle" />
+    <PayQrSettings v-else-if="tab === 'payqr'" class="settle" />
+    <NetworkSettings v-else-if="tab === 'network'" class="settle" />
+    <SalesPulseSettings v-else-if="tab === 'phone'" class="settle" />
+    <ScaleSettings v-else-if="tab === 'scale'" class="settle" />
 
     <!-- the printers of this PC, fixed once: nothing asks which printer again -->
     <PrintSetup v-else-if="tab === 'printing'" class="settle" />
@@ -371,6 +376,11 @@ import { applyMine, can, hasModule, loadMe, me } from '../session';
 import { lockAdminNow } from '../adminLock';
 const WhatsAppSection = defineAsyncComponent(() => import('./WhatsApp.vue'));
 const UpdatesPanel = defineAsyncComponent(() => import('../components/UpdatesPanel.vue'));
+const MenuSettings = defineAsyncComponent(() => import('../components/MenuSettings.vue'));
+const PayQrSettings = defineAsyncComponent(() => import('../components/PayQrSettings.vue'));
+const NetworkSettings = defineAsyncComponent(() => import('../components/NetworkSettings.vue'));
+const SalesPulseSettings = defineAsyncComponent(() => import('../components/SalesPulseSettings.vue'));
+const ScaleSettings = defineAsyncComponent(() => import('../components/ScaleSettings.vue'));
 const ResetDataPanel = defineAsyncComponent(() => import('../components/ResetDataPanel.vue'));
 const BackupPanel = defineAsyncComponent(() => import('../components/BackupPanel.vue'));
 const LicensePanel = defineAsyncComponent(() => import('../components/LicensePanel.vue'));
@@ -384,7 +394,7 @@ import { DECOR_LIST, DECORS, decorFor, type DecorKey } from '../../ui/decor/deco
 import { t, L, locale } from '../../i18n';
 
 const route = useRoute(); const router = useRouter();
-const tabs = computed(() => [{ key: 'branding', label: t('الشكل والهوية') }, { key: 'profile', label: t('بيانات {place}') }, { key: 'localization', label: t('العملة واللغة') }, { key: 'tax', label: t('الضريبة') }, { key: 'catalog', label: t('الكتالوج والباركود') }, ...(hasModule('inventory') ? [{ key: 'inventory', label: t('المخزون') }] : []), ...(hasModule('pos') ? [{ key: 'pos', label: t('الكاشير') }] : []), { key: 'printing', label: t('الطابعة') }, ...(hasModule('appointments') ? [{ key: 'services', label: t('الخدمات والمواعيد') }] : []), ...(hasModule('whatsapp') && can('whatsapp.manage') ? [{ key: 'whatsapp', label: t('واتساب') }] : []), { key: 'security', label: t('الأمان') }, ...(me.value?.edition === 'desktop' && me.value?.user?.is_owner ? [{ key: 'license', label: t('الترخيص') }, { key: 'backup', label: t('النسخ الاحتياطي') }, { key: 'updates', label: t('التحديثات') }, { key: 'reset', label: t('تصفير البيانات') }] : [])]);
+const tabs = computed(() => [{ key: 'branding', label: t('الشكل والهوية') }, { key: 'profile', label: t('بيانات {place}') }, { key: 'localization', label: t('العملة واللغة') }, { key: 'tax', label: t('الضريبة') }, { key: 'catalog', label: t('الكتالوج والباركود') }, ...(hasModule('inventory') ? [{ key: 'inventory', label: t('المخزون') }] : []), ...(hasModule('pos') ? [{ key: 'pos', label: t('الكاشير') }, { key: 'payqr', label: t('كود الدفع') }, ...(hasModule('weights') ? [{ key: 'scale', label: t('الميزان') }] : [])] : []), { key: 'printing', label: t('الطابعة') }, { key: 'menu', label: t('القايمة الجانبية') }, ...(hasModule('appointments') ? [{ key: 'services', label: t('الخدمات والمواعيد') }] : []), ...(hasModule('whatsapp') && can('whatsapp.manage') ? [{ key: 'whatsapp', label: t('واتساب') }] : []), { key: 'security', label: t('الأمان') }, ...(me.value?.edition === 'desktop' && me.value?.user?.is_owner ? [{ key: 'network', label: t('الشبكة') }, { key: 'phone', label: t('المبيعات على موبايلك') }, { key: 'license', label: t('الترخيص') }, { key: 'backup', label: t('النسخ الاحتياطي') }, { key: 'updates', label: t('التحديثات') }, { key: 'reset', label: t('تصفير البيانات') }] : [])]);
 /** «قفل الإدارة»: the effective state comes from /me (on by default in the Windows program); turning it off is itself a locked change. */
 const lockOn = computed(() => !!me.value?.admin_lock?.on);
 const lockBusy = ref(false);

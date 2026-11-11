@@ -191,6 +191,8 @@ export function band(d: Decor, p: Palette): string {
     case 'wood': return `linear-gradient(90deg,#6F4724,#A9743F 22%,#8A5A2B 40%,#B98450 63%,#7A4E28 82%,#9C6A38)`;
     case 'chalk': return `repeating-linear-gradient(90deg,#F4F1E6 0 18px,transparent 18px 26px),linear-gradient(${p.side},${p.side})`;
     case 'neon': return `linear-gradient(90deg,#22D3EE,${d.brand} 50%,#F43F5E)`;
+    case 'cross': return `repeating-linear-gradient(90deg,${d.brand} 0 22px,#A7F3D0 22px 26px,#FFFFFF 26px 44px,#A7F3D0 44px 48px)`;
+    case 'signal': return `repeating-linear-gradient(90deg,${d.brand} 0 10px,transparent 10px 14px),linear-gradient(${p.side},${p.side})`;
     case 'bloom': return `linear-gradient(90deg,#16A34A,${d.brand} 35%,#F472B6 65%,#16A34A)`;
     default: return d.brand;
   }

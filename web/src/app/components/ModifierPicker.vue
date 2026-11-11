@@ -31,8 +31,10 @@
           <UiInput ref="weightBox" v-model="weightText" class="mp-weight-in num" inputmode="decimal" dir="ltr" autocomplete="off" :placeholder="$t('مثلاً 1.250')" />
         </UiField>
         <div class="mp-chips">
+          <button v-if="scaleOn" type="button" class="mp-opt mp-scale" :disabled="reading" @click="fromScale">{{ reading ? $t('بيقرا…') : $t('اقرا الميزان') }}</button>
           <button v-for="c in CHIPS" :key="c.v" type="button" class="mp-opt" :class="{ on: weight === c.v }" @click="weightText = String(c.v)">{{ c.label }}</button>
         </div>
+        <p v-if="scaleNote" class="caption" :class="scaleNote.bad ? 't-bad' : 't-2'" role="status">{{ scaleNote.text }}</p>
       </div>
       <div v-else-if="withQty" class="row between">
         <span class="sm">{{ $t('الكمية') }}</span>
@@ -53,6 +55,7 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { UiButton, UiField, UiInput, UiModal, fmtMoney, fmtNum } from '../../ui';
 import { t } from '../../i18n';
+import { SCALE_ERR, readScaleNow, scaleAuto, scaleReady } from '../scale';
 
 /**
  * Choosing a dish: a size, a sauce, «من غير بصل». The same dialog at the till, at the table and in the
@@ -70,6 +73,21 @@ const emit = defineEmits<{ (e: 'close'): void; (e: 'confirm', v: { ids: string[]
 const picked = ref(new Set<string>()); const qty = ref(1); const note = ref(''); const packId = ref('');
 const CHIPS = [{ v: 0.25, label: '¼' }, { v: 0.5, label: '½' }, { v: 0.75, label: '¾' }, { v: 1, label: '1' }, { v: 1.5, label: '1½' }, { v: 2, label: '2' }];
 const weightText = ref(''); const weightBox = ref<any>(null);
+const scaleOn = computed(() => scaleReady()); const reading = ref(false); const scaleNote = ref<{ text: string; bad: boolean } | null>(null);
+/** The weight on the scale now, into the box; settling, it tries again for a moment until it is steady. */
+async function fromScale() {
+  reading.value = true; scaleNote.value = null;
+  try {
+    for (let i = 0; i < 4; i++) {
+      const r = await readScaleNow();
+      if ('error' in r) { scaleNote.value = { text: t(SCALE_ERR[r.error] || SCALE_ERR.read_failed), bad: true }; return; }
+      if (r.kg <= 0) { scaleNote.value = { text: t('الميزان فاضي. حط الصنف عليه.'), bad: false }; return; }
+      weightText.value = String(r.kg);
+      if (r.stable) { scaleNote.value = { text: t('من الميزان'), bad: false }; return; }
+      scaleNote.value = { text: t('الميزان لسه بيتظبط…'), bad: false };
+    }
+  } finally { reading.value = false; }
+}
 /** what was typed, as a number: Arabic digits and a comma are fine; up to three decimals (grams) */
 const weight = computed(() => {
   const s = String(weightText.value || '').trim().replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[٫,]/g, '.');
@@ -94,7 +112,9 @@ watch(() => [props.open, props.groups], () => {
     // a group that must have exactly one answer and offers only one is already answered
     if (g.min_select >= 1 && g.options.length === 1) s.add(g.options[0].id);
   }
-  picked.value = s; qty.value = 1; note.value = ''; packId.value = ''; weightText.value = '';
+  picked.value = s; qty.value = 1; note.value = ''; packId.value = ''; weightText.value = ''; scaleNote.value = null;
+  // a scale on the cable: the weight on it now fills the box by itself
+  if (props.decimalQty && scaleOn.value && scaleAuto()) fromScale();
   // after the dialog's own focus trap has put the focus on its first button
   if (props.decimalQty) nextTick(() => setTimeout(() => { const el = weightBox.value?.$el; (el?.querySelector?.('input') || el)?.focus?.(); }, 80));
 }, { immediate: true });
@@ -142,5 +162,6 @@ function confirm() { if (!valid.value) return; emit('confirm', { ids: chosen.val
 .mp-weight-in input,.mp-weight-in{font-size:24px;font-weight:700;text-align:center}
 .mp-chips{display:flex;flex-wrap:wrap;gap:8px}
 .mp-chips .mp-opt{min-width:56px;justify-content:center;font-weight:700}
+.mp-chips .mp-scale{background:var(--brand);color:var(--brand-ink, #fff);border-color:var(--brand)}
 .mp-qty button{width:36px;height:36px;border-radius:var(--r-2);border:1px solid var(--line);background:var(--tile-2);color:var(--ink);font-size:18px}
 </style>

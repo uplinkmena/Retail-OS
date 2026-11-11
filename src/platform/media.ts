@@ -24,6 +24,8 @@ const SIZES: Record<string, Record<string, number>> = {
   nursery: { sm: 320, md: 1080 },
   // a pet's photo: private to the clinic and the pet's owner
   pet: { sm: 256, md: 800 },
+  // a prescription's photo: private to the pharmacy, and sharp enough to read the doctor's hand
+  rx: { sm: 320, md: 1400 },
   // the owner's own picture behind the first screen and the login: wide, and sharp on a big screen
   hero: { md: 960, lg: 1800 },
 };

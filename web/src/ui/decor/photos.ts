@@ -46,6 +46,8 @@ export const PHOTOS: Partial<Record<DecorKey, { wide: HeroPhoto[]; login: HeroPh
   florist: { wide: [w('florist-1', '1589244159943-460088ed5c92'), w('florist-2', '1639696194673-67b86204b885')], login: l('florist-login', '1718568698986-eb9045432622') },
   tutor: { wide: [w('tutor-1', '1711062717319-393e424a3538'), w('tutor-2', '1561089489-f13d5e730d72')], login: l('tutor-login', '1723877896976-2526130e50c8') },
   arcade: { wide: [w('arcade-1', '1612287230202-1ff1d85d1bdf'), w('arcade-2', '1552820728-8b83bb6b773f')], login: l('arcade-login', '1586182987320-4f376d39d787') },
+  pharmacy: { wide: [w('pharmacy-1', '1580281657527-47f249e8f4df', '40% 40%'), w('pharmacy-2', '1676364423874-19c785db3e61')], login: l('pharmacy-login', '1576091358783-a212ec293ff3', '72% 50%') },
+  charge: { wide: [w('charge-1', '1681826291722-70bd7e9e6fc3', '50% 45%'), w('charge-2', '1509017174183-0b7e0278f1ec')], login: l('charge-login', '1571867424488-4565932edb41', '50% 40%') },
   stays: { wide: [w('stays-1', '1618773928121-c32242e63f39'), w('stays-2', '1782890790046-2aefb0b503cb')], login: l('stays-login', '1583847268964-b28dc8f51f92') },
 };
 

@@ -81,6 +81,10 @@ ART = {
             'hero': ['Graduation cap', 'Books', 'Abacus', ['Pencil', 'Triangular ruler', 'Memo', 'Alarm clock']]},
   'arcade': {'floor': ['Video game', 'Joystick', 'Game die', 'Trophy', 'Headphone', 'Television', 'Cup with straw', 'Popcorn', 'Alien monster'],
              'hero': ['Video game', 'Headphone', 'Trophy', ['Joystick', 'Popcorn', 'Cup with straw', 'Game die']]},
+  'pharmacy': {'floor': ['Pill', 'Syringe', 'Stethoscope', 'Adhesive bandage', 'Thermometer', 'Lotion bottle', 'Test tube', 'Baby bottle', 'Soap', 'Dna'],
+               'hero': ['Pill', 'Stethoscope', 'Lotion bottle', ['Syringe', 'Adhesive bandage', 'Thermometer', 'Baby bottle']]},
+  'charge': {'floor': ['Mobile phone', 'Mobile phone with arrow', 'Battery', 'Electric plug', 'Credit card', 'Coin', 'Dollar banknote', 'Money with wings', 'Antenna bars', 'Headphone'],
+             'hero': ['Mobile phone with arrow', 'Money bag', 'Credit card', ['Coin', 'Battery', 'Antenna bars', 'Dollar banknote']]},
   'stays': {'floor': ['Bed', 'Key', 'Bellhop bell', 'Luggage', 'Couch and lamp', 'Bathtub', 'Door', 'Old key', 'Hot beverage'],
             'hero': ['Bed', 'Bellhop bell', 'Luggage', ['Key', 'Couch and lamp', 'Old key', 'Door']]},
 }
@@ -360,7 +364,7 @@ AR = {'roastery': 'محمصة', 'market': 'سوبر ماركت', 'boutique': 'ب
       'barber': 'حلاق', 'diner': 'مطعم وكافيه', 'sweets': 'حلواني', 'kids': 'حضانة', 'wedding': 'قاعة مناسبات', 'laundry': 'مغسلة',
       'bakery': 'مخبز', 'oud': 'عطور', 'garage': 'قطع غيار', 'library': 'مكتبة', 'pets': 'بيطري وبيت شوب', 'blueprint': 'ورشة',
       'atelier': 'ترزي', 'press': 'مطبعة', 'shop': 'محل', 'mall': 'مول', 'butcher': 'جزارة', 'materials': 'مواد بناء', 'timber': 'أخشاب',
-      'optics': 'نظارات', 'florist': 'ورد وهدايا', 'tutor': 'سنتر دروس', 'arcade': 'بلايستيشن', 'stays': 'شقق وفندق'}
+      'optics': 'نظارات', 'florist': 'ورد وهدايا', 'tutor': 'سنتر دروس', 'arcade': 'بلايستيشن', 'stays': 'شقق وفندق', 'pharmacy': 'صيدلية', 'charge': 'شحن ومحافظ'}
 
 def main():
     only = set(sys.argv[1:])
