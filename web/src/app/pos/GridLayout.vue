@@ -55,6 +55,7 @@
             <span class="sm truncate">{{ b.line.name }}</span>
             <span class="num sm">{{ fmtDec(b.total) }}</span>
           </div>
+          <div v-if="b.line.serials.length" class="caption t-2 mono ltr" style="text-align:start">{{ b.line.serials.join('، ') }}</div>
           <div class="row between">
             <span class="caption t-3"><span class="num">{{ fmtNum(b.line.qty, 3) }}</span> {{ b.line.unit_label }} × <span class="num">{{ fmtDec(b.line.unit_price) }}</span></span>
             <span class="grid-steps">

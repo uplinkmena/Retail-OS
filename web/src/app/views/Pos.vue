@@ -222,7 +222,11 @@
     <DrugAlternatives :product-id="altFor" pickable @close="altFor = null" @pick="pickAlternative" @shortage="logShortage" />
     <UiModal :open="!!serialAsk" :title="$t('اختار الرقم التسلسلي')" size="sm" @close="serialAsk = null">
       <div class="stack sm-gap">
-        <p class="caption t-3">{{ $t('محتاج {0} رقم', [serialAsk?.need]) }}</p>
+        <p class="caption t-3">{{ $t('محتاج {0} رقم. امسح الـ IMEI أو السيريال اللي على العلبة، أو علّم عليه من القايمة.', [serialAsk?.need]) }}</p>
+        <label v-if="serialAsk?.options.length" class="serial-scan" data-scan>
+          <UiIcon name="barcode" :size="20" />
+          <input ref="serialBox" v-model="serialText" type="text" dir="ltr" autocomplete="off" :aria-label="$t('امسح الرقم التسلسلي')" :placeholder="$t('امسح هنا…')" @keydown.enter.prevent.stop="scanSerial" />
+        </label>
         <label v-for="s in serialAsk?.options || []" :key="s.id" class="perm" :class="{ on: serialPick.includes(s.serial) }">
           <input type="checkbox" :value="s.serial" v-model="serialPick" />
           <span class="mono ltr">{{ s.serial }}</span>
@@ -608,6 +612,7 @@ async function addItem(item: any, qty = 1, tapped = false) {
   if (item.serial_kind && item.serial_kind !== 'none' && offline.value) {
     return toast.error(desk.value ? t('الأصناف اللي بسيريال محتاجة النظام يكون شغال. استنى ثواني وجرّب تاني.') : t('الأصناف اللي بسيريال محتاجة اتصال — الرقم نفسه بيتحجز على السيرفر'));
   }
+  if (item.match === 'serial' && item.serial) return addPiece(item);
   if (item.serial_kind && item.serial_kind !== 'none') return askSerials(item, qty);
   // a dish that asks a question (a size, an extra) is asked before it reaches the basket
   // a scanned pack barcode already says which pack; a tap on a product that sells in trays asks
@@ -619,9 +624,26 @@ async function addItem(item: any, qty = 1, tapped = false) {
 async function askSerials(item: any, qty: number) {
   try {
     const r = await api.get('/api/v1/inventory/serials' + qs({ variant_id: item.variant_id, status: 'in_stock', limit: 100 }));
-    serialPick.value = [];
-    serialAsk.value = { item, need: Math.max(1, Math.round(qty)), options: r.items };
+    // a number already in the basket cannot be sold twice
+    const taken = new Set(cart.state.lines.flatMap((l) => l.serials.map((x) => x.toUpperCase())));
+    serialPick.value = []; serialText.value = '';
+    serialAsk.value = { item, need: Math.max(1, Math.round(qty)), options: (r.items || []).filter((x: any) => !taken.has(String(x.serial).toUpperCase())) };
+    nextTick(() => serialBox.value?.focus());
   } catch (e) { toast.error(errText(e)); }
+}
+const serialBox = ref<HTMLInputElement | null>(null); const serialText = ref('');
+/** A number scanned in the dialog ticks its piece; once enough are ticked the line goes in by itself. */
+function scanSerial() {
+  const read = scans?.take();
+  const raw = serialText.value; serialText.value = '';
+  if (!raw.trim() || !serialAsk.value) return;
+  const tries = [cleanScan(raw, !!read?.scanned), alternative(raw)].filter(Boolean).map((x) => String(x).toUpperCase());
+  const hit = serialAsk.value.options.find((o: any) => tries.includes(String(o.serial).toUpperCase()));
+  if (!hit) return toast.error(t('الرقم {0} مش من الأرقام المتاحة لـ «{1}» في المخزن ده.', [cleanScan(raw, !!read?.scanned), serialAsk.value.item.name]));
+  if (serialPick.value.includes(hit.serial)) return toast.info(t('الرقم ده متعلّم عليه بالفعل.'));
+  if (serialPick.value.length >= serialAsk.value.need) return toast.info(t('اخترت {0} رقم خلاص. شيل علامة من واحد الأول.', [serialAsk.value.need]));
+  serialPick.value.push(hit.serial);
+  if (serialPick.value.length === serialAsk.value.need) applySerials();
 }
 const choiceAsk = ref<any>(null);
 async function askChoices(item: any, qty: number, weigh = false) {
@@ -639,6 +661,14 @@ function applyChoices(v: { chosen: any[]; delta: number; qty: number; note: stri
   lastAdded.value = { name: line.name };
   choiceAsk.value = null;
   drugNote(item);
+}
+/** The phone whose IMEI (or any piece whose serial) was scanned: one line of one, with its number. */
+function addPiece(item: any) {
+  const n = String(item.serial).toUpperCase();
+  if (cart.state.lines.some((l) => l.serials.some((x) => x.toUpperCase() === n))) return toast.info(t('الرقم {0} في الفاتورة بالفعل.', [item.serial]));
+  const line = cart.add(item, 1);
+  line.serials = [item.serial];
+  lastAdded.value = { name: line.name, code: item.serial };
 }
 const serialAsk = ref<any>(null); const serialPick = ref<string[]>([]);
 function applySerials() {
@@ -1032,6 +1062,9 @@ onUnmounted(() => { document.removeEventListener('keydown', onKey); window.remov
 </script>
 
 <style>
+.serial-scan{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 14px;border:2px solid var(--brand);border-radius:var(--r-2);background:var(--tile);color:var(--brand-text)}
+.serial-scan input{flex:1;min-width:0;border:0;outline:none;background:transparent;color:var(--ink);font-size:17px;font-family:var(--mono);direction:ltr;text-align:left}
+.serial-scan input:placeholder-shown{font-family:var(--font);direction:rtl;text-align:right}
 .pos-body{flex:1;display:flex;min-height:0}
 .pos-body main{flex:1;min-width:0;display:flex;flex-direction:column;gap:12px;padding:16px;overflow:auto}
 .pos-pay{width:440px;flex:none;display:flex;flex-direction:column;gap:14px;padding:16px;background:var(--tile);border-inline-start:1px solid var(--line);overflow:auto}

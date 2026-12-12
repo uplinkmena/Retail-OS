@@ -165,6 +165,27 @@ test('a phone is sold by its IMEI and leaves stock by that number', { skip }, as
   await assert.rejects(() => sell(A.tenant.id, { lines: [{ variant_id: v, qty: 1 }], payments: [{ method: 'cash', amount: 18000 }] }), /Pick the serial numbers/);
 });
 
+test('the IMEI scanned off a phone box finds that phone, and says why when it cannot be sold', { skip }, async () => {
+  const v = await product(A.tenant.id, 'موبايل سكان', 9000, { serial_kind: 'imei' });
+  await stockUp(A.tenant.id, v, 2, 7000, { serials: ['490154203237518', 'r58n12abcd'] });
+  const scan = (code: string, wh = WH) => db!.withTenant(A.tenant.id, (c) => inv!.serialForScan(c, A.tenant.id, wh, code));
+  const hit = await scan('490154203237518');
+  assert.equal(hit?.variant_id, v);
+  assert.equal(hit?.serial, '490154203237518');
+  // a serial with letters typed in another case comes back exactly as it was stored
+  assert.equal((await scan('R58N12ABCD'))?.serial, 'r58n12abcd');
+  // a number no piece has is not a serial: the till goes on to SKUs
+  assert.equal(await scan('6221033123456'), null);
+  assert.equal(await scan('a b'), null);
+  await sell(A.tenant.id, { lines: [{ variant_id: v, qty: 1, serials: ['490154203237518'] }], payments: [{ method: 'cash', amount: 9000 }] });
+  await assert.rejects(() => scan('490154203237518'), (e: any) => /is sold/.test(e.message) && /اتباع قبل كده/.test(e.messageAr));
+  // another branch's shelf
+  const other = await db!.withTenant(A.tenant.id, async (c) => (await c.query(`INSERT INTO warehouses(tenant_id, name, code) VALUES ($1, 'مخزن السكان', 'WSCAN') RETURNING id`, [A.tenant.id])).rows[0].id);
+  await assert.rejects(() => scan('R58N12ABCD', other), (e: any) => /another warehouse/.test(e.message));
+  // another store never sees this store's phones
+  assert.equal(await db!.withTenant(B.tenant.id, (c) => inv!.serialForScan(c, B.tenant.id, WH, 'r58n12abcd')), null);
+});
+
 test('an expiry-tracked item goes out of the lot that expires first', { skip }, async () => {
   const v = await product(A.tenant.id, 'لبن ١ لتر', 42, { track_expiry: true });
   await stockUp(A.tenant.id, v, 10, 30, { batch_no: 'L-LATE', expires_on: '2027-06-01' });

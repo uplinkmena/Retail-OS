@@ -8,6 +8,7 @@
           <UiInput v-model="f.q" icon="search" class="grow" :placeholder="$t('امسح أو اكتب الرقم التسلسلي / IMEI')" @enter="reload" />
           <UiSelect v-if="warehouses.length > 1" v-model="f.warehouse_id" :options="whOptions" style="max-width:220px" />
         </div>
+        <UiButton v-if="f.status === 'in_stock' && items.length" icon="barcode" @click="printLabels(items)">{{ $t('اطبع ملصقات الـ {0} قطعة', [items.length]) }}</UiButton>
       </div>
       <UiTabs v-model="f.status" :tabs="statusTabs" />
       <div class="panel-body flush">
@@ -32,7 +33,7 @@
       <div v-if="detail" class="stack lg">
         <dl class="kv">
           <dt>{{ $t('الصنف') }}</dt><dd>{{ detail.serial.name }}<span v-if="detail.serial.variant_name"> — {{ detail.serial.variant_name }}</span></dd>
-          <dt>{{ $t('الحالة') }}</dt><dd>{{ SERIAL_STATUS[detail.serial.status] || detail.serial.status }}</dd>
+          <dt>{{ $t('الحالة') }}</dt><dd>{{ SERIAL_STATUS[detail.serial.status] || detail.serial.status }} <UiButton v-if="detail.serial.status === 'in_stock'" size="sm" icon="barcode" @click="printLabels([detail.serial])">{{ $t('اطبع ملصقه') }}</UiButton></dd>
           <dt>{{ $t('المخزن') }}</dt><dd>{{ detail.serial.warehouse_name || '—' }}</dd>
           <template v-if="detail.serial.batch_no"><dt>{{ $t('التشغيلة') }}</dt><dd class="mono ltr">{{ detail.serial.batch_no }}</dd></template>
           <template v-if="detail.serial.expires_on"><dt>{{ $t('تاريخ الانتهاء') }}</dt><dd>{{ fmtDate(detail.serial.expires_on) }}</dd></template>
@@ -56,7 +57,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import PageHeader from '../../shell/PageHeader.vue';
-import { UiInput, UiSelect, UiTable, UiTabs, UiBadge, UiDrawer, UiPagination, UiEmpty, fmtDate, toast } from '../../ui';
+import { UiButton, UiInput, UiSelect, UiTable, UiTabs, UiBadge, UiDrawer, UiPagination, UiEmpty, fmtDate, toast } from '../../ui';
 import { api, errText, qs } from '../../api';
 import { useQueryState } from '../../shell/useQuery';
 import { MOVE_REASONS as REASONS, SERIAL_STATUS } from '../labels';
@@ -83,6 +84,13 @@ async function reload() {
   loading.value = true;
   try { const r = await api.get('/api/v1/inventory/serials' + qs({ ...f.value, limit, offset: offset.value })); items.value = r.items; total.value = r.total; }
   catch (e) { toast.error(errText(e)); } finally { loading.value = false; }
+}
+/** IMEI / serial labels, one a piece, on the 50 × 25 mm serial sticker: the model and the number as a barcode the till can scan. */
+function printLabels(pieces: any[]) {
+  let dpi = 203; try { dpi = localStorage.getItem('ros.labels.dpi') === '300' ? 300 : 203; } catch { /* private mode */ }
+  const job = { at: Date.now(), opts: { template: 'serial', price: false, store: false, dpi }, items: pieces.map((p) => ({ name: p.name, variant_name: p.variant_name || null, barcode: p.serial, qty: 1 })) };
+  try { localStorage.setItem('ros.labels.print', JSON.stringify(job)); } catch { /* private mode */ }
+  window.open('/labels/print', '_blank');
 }
 async function openOne(row: any) {
   try { detail.value = await api.get(`/api/v1/inventory/serials/${row.id}`); } catch (e) { toast.error(errText(e)); }

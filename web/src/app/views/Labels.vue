@@ -37,6 +37,7 @@
             </div>
             <UiSwitch v-model="opts.price" :label="$t('إظهار السعر')" />
             <UiSwitch v-model="opts.store" :label="$t('إظهار الاسم')" />
+            <UiSwitch v-if="opts.template !== 'a4'" v-model="dpi300" :label="$t('طابعة الاستيكر 300 dpi')" :hint="$t('سيبها مقفولة لو طابعتك 203 dpi (أغلب الطابعات). المكتوب على علبة الطابعة أو ورقة الاختبار بتاعتها.')" />
           </div>
         </section>
         <section class="panel">
@@ -66,11 +67,14 @@ const route = useRoute();
 const TEMPLATES = [
   { key: 'shelf', name: t('لافتة رف 60×40 مم'), desc: t('سعر كبير واسم الصنف وباركود صغير') },
   { key: 'sticker', name: t('ستيكر باركود 38×25 مم'), desc: t('لطابعات الاستيكر الحرارية') },
+  { key: 'serial', name: t('ملصق سيريال 50×25 مم'), desc: t('للموبايلات والأجهزة: باركود IMEI أو السيريال يتقري بسهولة') },
   { key: 'a4', name: t('ورقة A4 (24 ستيكر)'), desc: t('لأي طابعة عادية، 3 × 8') },
 ];
 const list = ref<any[]>(loadList());
-const opts = reactive({ template: localStorage.getItem('ros.labels.tpl') || 'shelf', price: true, store: false });
+const opts = reactive({ template: localStorage.getItem('ros.labels.tpl') || 'shelf', price: true, store: false, dpi: localStorage.getItem('ros.labels.dpi') === '300' ? 300 : 203 });
 watch(() => opts.template, (v) => { try { localStorage.setItem('ros.labels.tpl', v); } catch {} });
+/** The sticker printer of this PC: 203 dots per inch (most) or 300. The bars are drawn in whole dots of it. */
+const dpi300 = computed({ get: () => opts.dpi === 300, set: (v: boolean) => { opts.dpi = v ? 300 : 203; try { localStorage.setItem('ros.labels.dpi', String(opts.dpi)); } catch {} } });
 watch(list, (v) => { try { localStorage.setItem('ros.labels.list', JSON.stringify(v)); } catch {} }, { deep: true });
 const totalLabels = computed(() => list.value.reduce((n, x) => n + Math.max(1, Number(x.qty) || 1), 0));
 function loadList() { try { return JSON.parse(localStorage.getItem('ros.labels.list') || '[]'); } catch { return []; } }

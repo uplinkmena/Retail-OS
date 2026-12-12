@@ -43,6 +43,7 @@
         <div v-for="(b, i) in totals.lines" :key="b.line.variant_id + i" class="touch-line">
           <span class="grow stack" style="gap:2px;min-width:0">
             <strong class="truncate">{{ b.line.name }}</strong>
+            <span v-if="b.line.serials.length" class="caption t-2 mono ltr" style="text-align:start">{{ b.line.serials.join('، ') }}</span>
             <span class="caption t-3"><span class="num">{{ fmtDec(b.line.unit_price) }}</span> {{ perUnit(b.line) }}</span>
           </span>
           <span class="touch-steps">

@@ -183,6 +183,24 @@ export async function receiveSerials(c: PoolClient, tenantId: string, w: { wareh
   return ids;
 }
 
+/**
+ * A serial or IMEI scanned at the till: the piece it names, when that piece is on this warehouse's shelf. The box of a phone carries
+ * its IMEI as a barcode, so scanning it must find the phone itself, with its number. Null when no piece has this number (it may then
+ * be a product barcode or a SKU); a piece that exists but cannot be sold here says why, in the cashier's words. The serial comes back
+ * exactly as it was stored, whatever case the scanner typed it in.
+ */
+const SERIAL_GONE: Record<string, string> = { sold: 'اتباع قبل كده', returned: 'راجع ومستني يتراجع', scrapped: 'متسجّل خارج الخدمة', reserved: 'محجوز لطلب', in_transit: 'في الطريق بين المخازن' };
+export async function serialForScan(c: PoolClient, tenantId: string, warehouseId: string, code: string): Promise<{ id: string; serial: string; variant_id: string; product_id: string } | null> {
+  if (!SERIAL_RE.test(code)) return null;
+  const r = await row<any>(c, `SELECT sr.id, sr.serial, sr.status, sr.warehouse_id, sr.variant_id, sr.product_id, w.name AS warehouse_name
+      FROM stock_serials sr LEFT JOIN warehouses w ON w.id=sr.warehouse_id AND w.tenant_id=sr.tenant_id
+     WHERE sr.tenant_id=$1 AND upper(sr.serial)=upper($2)`, [tenantId, code]);
+  if (!r) return null;
+  if (r.status !== 'in_stock') throw errors.state(`Serial ${r.serial} is ${r.status}`, `الرقم ${r.serial} ${SERIAL_GONE[r.status] || 'مش متاح'}، فمينفعش يتباع.`);
+  if (r.warehouse_id !== warehouseId) throw errors.state(`Serial ${r.serial} is in another warehouse`, `الرقم ${r.serial} موجود في مخزن «${r.warehouse_name || 'تاني'}»، مش في مخزن الكاشير ده.`);
+  return { id: r.id, serial: r.serial, variant_id: r.variant_id, product_id: r.product_id };
+}
+
 /** Takes named pieces out of a warehouse. Returns the rows so the caller can write one ledger move per piece. */
 export async function issueSerials(c: PoolClient, tenantId: string, warehouseId: string, v: VariantInfo, serials: string[], status: 'sold' | 'scrapped' | 'in_transit' | 'returned'): Promise<{ id: string; serial: string; unit_cost: number | null; batch_id: string | null }[]> {
   const out: { id: string; serial: string; unit_cost: number | null; batch_id: string | null }[] = [];

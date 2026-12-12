@@ -12,7 +12,7 @@ import { verifyPassword } from '../../platform/crypto';
 import { mediaUrl } from '../../platform/media';
 import { codeVariants, decodeScale, normalizeCode } from '../catalog/codes';
 import { scaleConfig } from '../catalog/service';
-import { invSettings, num } from '../inventory/service';
+import { invSettings, num, serialForScan } from '../inventory/service';
 import { posLayout, posSettings, priceCart, registerWarehouse, taxConfig, m2 } from './service';
 import { PosCtx, completeSale, parkSale, returnSale, saleView, voidSale } from './sales';
 import { allowanceFor, allowanceText } from '../loyalty/coupons';
@@ -253,7 +253,7 @@ export async function posRoutes(app: FastifyInstance) {
     });
   });
 
-  /** One scan: a product barcode, a pack barcode, a scale label or a receipt code. */
+  /** One scan: a product barcode, a pack barcode, a piece's serial or IMEI, a scale label or a SKU. */
   app.get('/pos/scan', { preHandler: need('pos.sell') }, async (req) => {
     const t = tenant(req);
     const f = z.object({ code: z.string().trim().min(1).max(48), register_id: z.string().uuid() }).parse(req.query || {});
@@ -285,6 +285,18 @@ export async function posRoutes(app: FastifyInstance) {
         const available = await stock(hit.variant_id);
         if (hit.factor) return out(hit, { match: 'pack', qty: num(hit.factor), unit_price: hit.pack_price != null ? m2(num(hit.pack_price) / num(hit.factor)) : num(hit.price), pack_unit: hit.pack_unit, pack_id: hit.pack_id, pack_price: hit.pack_price != null ? num(hit.pack_price) : null, available });
         return out(hit, { match: 'barcode', qty: 1, available });
+      }
+      // the IMEI on a phone's box, or any serial on a piece in stock: that very piece, with its number already chosen
+      if (t.modules.has('serials')) {
+        const piece = await serialForScan(c, t.id, warehouseId, code);
+        if (piece) {
+          const p = await row<any>(c, `SELECT ${pick} FROM product_variants v
+              JOIN products p ON p.id=v.product_id AND p.tenant_id=v.tenant_id AND p.status='active'
+              JOIN units u ON u.id=p.base_unit_id AND u.tenant_id=p.tenant_id
+             WHERE v.tenant_id=$1 AND v.id=$2 AND v.status='active'`, [t.id, piece.variant_id]);
+          if (!p) throw errors.state('The product of this serial is not on sale', `الرقم ${piece.serial} على صنف موقوف. فعّل الصنف الأول.`);
+          return out(p, { match: 'serial', qty: 1, serial: piece.serial, available: await stock(p.variant_id) });
+        }
       }
       const s = decodeScale(code, scaleConfig(t.settings));
       if (s && t.modules.has('weights')) {
