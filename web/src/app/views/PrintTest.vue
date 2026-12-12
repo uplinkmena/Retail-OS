@@ -13,6 +13,13 @@
         <div class="pt-total"><dt>{{ $t('الإجمالي') }}</dt><dd class="num ltr">470.00</dd></div>
       </dl>
       <p class="pt-digits">١٢٣٤٥٦٧٨٩٠ · <span class="ltr">1234567890</span></p>
+      <dl v-if="printer" class="pt-info">
+        <div><dt>{{ $t('الطابعة') }}</dt><dd class="ltr">{{ printer }}</dd></div>
+        <div v-if="driver"><dt>{{ $t('الدرايفر') }}</dt><dd class="ltr">{{ driver }}</dd></div>
+        <div v-if="port"><dt>{{ $t('المنفذ') }}</dt><dd class="ltr">{{ port }}</dd></div>
+        <div><dt>{{ $t('الطريقة') }}</dt><dd>{{ $t('عن طريق درايفر ويندوز') }}</dd></div>
+        <div><dt>{{ $t('الورق') }}</dt><dd>{{ paper === 'a4' ? $t('ورقة A4') : paper === 'r58' ? $t('رول ٥٨ مم') : $t('رول ٨٠ مم') }}</dd></div>
+      </dl>
       <p class="pt-when">{{ when }}</p>
       <p class="pt-ok">{{ $t('لو الورقة دي واضحة وكاملة، الطابعة تمام') }}</p>
     </div>
@@ -27,6 +34,8 @@ const route = useRoute();
 const paper = (['a4', 'r80', 'r58'].includes(String(route.query.paper)) ? String(route.query.paper) : 'a4') as 'a4' | 'r80' | 'r58';
 let store = ''; try { store = localStorage.getItem('ros.store') || ''; } catch { /* private mode */ }
 const when = new Date().toLocaleString('ar-EG');
+const q = (k: string) => String(route.query[k] || '').slice(0, 120);
+const printer = q('printer'), driver = q('driver'), port = q('port');
 onMounted(() => printIfCopy(paper === 'a4' ? 'a4' : 'receipt', { measure: () => (document.querySelector('.pt-sheet') as HTMLElement).scrollHeight + 24 }));
 </script>
 <style>
@@ -41,6 +50,8 @@ onMounted(() => printIfCopy(paper === 'a4' ? 'a4' : 'receipt', { measure: () => 
 .pt-lines div{display:flex;justify-content:space-between;gap:8px}
 .pt-lines dt,.pt-lines dd{margin:0}
 .pt-total{border-top:2px solid #000;padding-top:6px;font-weight:700;font-size:18px}
+.pt-info{width:100%;margin:0;display:flex;flex-direction:column;gap:3px;font-size:12px;border-top:1px dashed #000;padding-top:6px}
+.pt-info div{display:flex;justify-content:space-between;gap:8px}.pt-info dt,.pt-info dd{margin:0}.pt-info dd{font-weight:700;overflow-wrap:anywhere;text-align:end}
 .pt-digits{font-size:15px}.pt-when{font-size:12px}.pt-ok{font-weight:700}
 @media print{.pt{padding:0}@page{margin:0}}
 </style>

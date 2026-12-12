@@ -28,7 +28,7 @@
                 </span>
               </button>
             </div>
-            <UiAlert v-if="picked && !looksThermal(picked)" tone="warning">{{ $t('الطابعة دي شكلها مش طابعة إيصالات. الطباعة المباشرة للطابعات الحرارية بس، ولو بعتنا لطابعة A4 هتطلع ورق مش مفهوم. لو هي طابعة إيصالات فعلًا كمّل عادي.') }}</UiAlert>
+            <UiAlert v-if="picked && !looksThermal(picked)" tone="info">{{ $t('مش عارفين نوع الطابعة دي من اسمها، فهنطبع عليها عن طريق درايفر ويندوز، زي صفحة التجربة بتاعة ويندوز بالظبط. لو هي طابعة إيصالات حرارية وعايز تقطع الورق وتفتح الدرج، تقدر تجرّب «مباشر» في الخطوة الجاية.') }}</UiAlert>
             <p v-if="virtualCount" class="caption t-3">{{ $t('الطابعات اللي مش ورق (زي Microsoft Print to PDF) مخفية هنا.') }}</p>
           </template>
           <div v-else class="pw-empty stack">
@@ -48,8 +48,20 @@
             <button type="button" role="radio" class="pw-card" :class="{ on: d.width === 80 }" :aria-checked="d.width === 80" @click="d.width = 80">
               <span class="pw-roll w80" aria-hidden="true"></span><strong>{{ $t('رول ٨٠ مم') }}</strong><span class="caption t-3">{{ $t('الأشهر. عرضه حوالي 8 سم.') }}</span>
             </button>
-            <button type="button" role="radio" class="pw-card" :class="{ on: d.width === 58 }" :aria-checked="d.width === 58" @click="d.width = 58">
+            <button type="button" role="radio" class="pw-card" :class="{ on: d.width === 58 && !d.a4 }" :aria-checked="d.width === 58 && !d.a4" @click="d.width = 58; d.a4 = false">
               <span class="pw-roll w58" aria-hidden="true"></span><strong>{{ $t('رول ٥٨ مم') }}</strong><span class="caption t-3">{{ $t('الصغير. عرضه حوالي 6 سم.') }}</span>
+            </button>
+            <button v-if="d.via === 'driver'" type="button" role="radio" class="pw-card" :class="{ on: d.a4 }" :aria-checked="d.a4" @click="d.a4 = true">
+              <span class="pw-roll w80" aria-hidden="true"></span><strong>{{ $t('ورقة A4') }}</strong><span class="caption t-3">{{ $t('طابعة مكتب عادية.') }}</span>
+            </button>
+          </div>
+          <h3>{{ $t('نطبع عليها إزاي؟') }}</h3>
+          <div class="pw-cards two" role="radiogroup" :aria-label="$t('طريقة الطباعة')">
+            <button type="button" role="radio" class="pw-card" :class="{ on: d.via === 'driver' }" :aria-checked="d.via === 'driver'" @click="d.via = 'driver'">
+              <strong>{{ $t('عن طريق درايفر ويندوز') }}</strong><span class="caption t-3">{{ $t('زي صفحة التجربة بتاعة ويندوز. بتشتغل مع أي طابعة.') }}</span>
+            </button>
+            <button type="button" role="radio" class="pw-card" :class="{ on: d.via === 'escpos' }" :aria-checked="d.via === 'escpos'" @click="d.via = 'escpos'; d.a4 = false">
+              <strong>{{ $t('مباشر (ESC/POS)') }}</strong><span class="caption t-3">{{ $t('للطابعات الحرارية بس: أسرع، وبتقطع الورق وتفتح الدرج.') }}</span>
             </button>
           </div>
         </section>
@@ -58,8 +70,10 @@
         <section v-else-if="step === 'test'" class="stack">
           <h3>{{ $t('يلا نجرّب') }}</h3>
           <p>{{ $t('هنطبع ورقة تجربة صغيرة على «{0}». بص على الطابعة.', [d.name]) }}</p>
-          <div><UiButton :variant="sent ? 'outline' : 'primary'" icon="printer" :loading="sending" @click="printTest">{{ sent ? $t('اطبعها تاني') : $t('اطبع ورقة التجربة') }}</UiButton></div>
+          <p class="caption t-3">{{ d.via === 'driver' ? $t('الطريقة: عن طريق درايفر ويندوز') : $t('الطريقة: مباشر (ESC/POS)') }}</p>
+          <div><UiButton :variant="sent || (sendErr && d.via === 'escpos') ? 'outline' : 'primary'" icon="printer" :loading="sending" @click="printTest">{{ sent ? $t('اطبعها تاني') : $t('اطبع ورقة التجربة') }}</UiButton></div>
           <UiAlert v-if="sendErr" tone="danger">{{ sendErr }}</UiAlert>
+          <div v-if="sendErr && d.via === 'escpos'"><UiButton variant="primary" icon="printer" :loading="sending" @click="useDriver">{{ $t('جرّب عن طريق درايفر ويندوز') }}</UiButton></div>
           <template v-if="sent && !sendErr">
             <strong class="pw-q">{{ $t('طلعت ورقة من الطابعة؟') }}</strong>
             <div class="pw-answers">
@@ -79,8 +93,10 @@
             <li>{{ $t('كابل الطابعة داخل في الجهاز وفي الطابعة. شيله ورجّعه.') }}</li>
             <li>{{ $t('لو في ورق قديم مستني في ويندوز: الإعدادات ← الطابعات ← الطابعة دي ← افتح قائمة الانتظار، وامسحه.') }}</li>
           </ol>
+          <UiAlert v-if="d.via === 'escpos'" tone="info">{{ $t('لو صفحة التجربة بتاعة ويندوز بتطبع عادي، يبقى الطابعة دي مش بتفهم الطباعة المباشرة. اطبع عن طريق درايفر ويندوز.') }}</UiAlert>
           <div class="pw-answers">
-            <UiButton variant="primary" icon="printer" :loading="sending" @click="retryTest">{{ $t('اطبع تاني') }}</UiButton>
+            <UiButton v-if="d.via === 'escpos'" variant="primary" icon="printer" :loading="sending" @click="useDriver">{{ $t('جرّب عن طريق درايفر ويندوز') }}</UiButton>
+            <UiButton :variant="d.via === 'escpos' ? 'outline' : 'primary'" icon="printer" :loading="sending" @click="retryTest">{{ $t('اطبع تاني') }}</UiButton>
             <UiButton variant="outline" @click="go('pick')">{{ $t('اختار طابعة تانية') }}</UiButton>
           </div>
           <UiAlert v-if="sendErr" tone="danger">{{ sendErr }}</UiAlert>
@@ -153,8 +169,9 @@
           <h3>{{ $t('كده الطابعة جاهزة') }}</h3>
           <dl class="pw-sum">
             <dt>{{ $t('الطابعة') }}</dt><dd>{{ d.name }}</dd>
-            <dt>{{ $t('الورق') }}</dt><dd>{{ d.width === 80 ? $t('رول ٨٠ مم') : $t('رول ٥٨ مم') }}<template v-if="d.narrow"> · {{ $t('أضيق شوية') }}</template><template v-if="d.raster === 'columns'"> · {{ $t('طريقة الطابعات القديمة') }}</template><template v-if="d.dark"> · {{ $t('أغمق') }}</template></dd>
-            <dt>{{ $t('القطع') }}</dt><dd>{{ d.cut ? $t('بتقطع الورقة لوحدها') : $t('من غير قطع') }}</dd>
+            <dt>{{ $t('الطريقة') }}</dt><dd>{{ d.via === 'driver' ? $t('عن طريق درايفر ويندوز') : $t('مباشر (ESC/POS)') }}</dd>
+            <dt>{{ $t('الورق') }}</dt><dd>{{ d.a4 ? $t('ورقة A4') : d.width === 80 ? $t('رول ٨٠ مم') : $t('رول ٥٨ مم') }}<template v-if="d.narrow"> · {{ $t('أضيق شوية') }}</template><template v-if="d.raster === 'columns'"> · {{ $t('طريقة الطابعات القديمة') }}</template><template v-if="d.dark"> · {{ $t('أغمق') }}</template></dd>
+            <dt>{{ $t('القطع') }}</dt><dd>{{ d.via === 'driver' ? $t('من إعدادات درايفر الطابعة') : d.cut ? $t('بتقطع الورقة لوحدها') : $t('من غير قطع') }}</dd>
             <dt>{{ $t('الدرج') }}</dt><dd>{{ d.drawer ? $t('بيفتح من الطابعة') : $t('مفيش درج') }}</dd>
           </dl>
           <UiSwitch v-model="d.auto_print" :label="$t('اطبع الإيصال لوحده بعد كل فاتورة')" />
@@ -180,7 +197,7 @@ import { isRtl, t } from '../../i18n';
 import { me } from '../session';
 import { devices, send, windowsPrinters, paperPx, type WinPrinter } from '../devices';
 import { INIT, FEED_CUT, KICK, raster, rasterColumns, concat } from '../escpos';
-import { drawTestPage } from '../printing';
+import { drawTestPage, printDriverTest } from '../printing';
 import '../wizard.css';
 
 /**
@@ -203,7 +220,7 @@ const trail: Step[] = [];
 function go(s: Step) { trail.push(step.value); step.value = s; sendErr.value = ''; }
 function back() { step.value = trail.pop() || 'pick'; sendErr.value = ''; }
 
-const d = reactive({ name: '', width: 80 as 58 | 80, narrow: false, raster: 'block' as 'block' | 'columns', dark: false, cut: true, drawer: false, pin: 2 as 0 | 2 | 5, long: false, auto_print: true, open_on_cash: true });
+const d = reactive({ name: '', via: 'driver' as 'driver' | 'escpos', a4: false, width: 80 as 58 | 80, narrow: false, raster: 'block' as 'block' | 'columns', dark: false, cut: true, drawer: false, pin: 2 as 0 | 2 | 5, long: false, auto_print: true, open_on_cash: true });
 
 /* ---------------------------------------------------------------- the printers */
 const list = ref<WinPrinter[]>([]); const loading = ref(false); const listErr = ref('');
@@ -230,11 +247,19 @@ async function load() {
     if (!list.value.some((p) => p.name === d.name)) {
       // the one this PC already uses, or the only receipt printer there is
       d.name = receiptPrinters.value.length === 1 ? receiptPrinters.value[0].name : '';
-      if (d.name) d.width = /58/.test(`${picked.value?.name} ${picked.value?.driver}`) ? 58 : 80;
+      if (d.name && picked.value) pick(picked.value);
     }
   } catch (e) { listErr.value = errText(e); } finally { loading.value = false; }
 }
-function pick(p: WinPrinter) { d.name = p.name; d.width = /58/.test(`${p.name} ${p.driver}`) ? 58 : 80; }
+/**
+ * A printer known by its name as a receipt printer starts on ESC/POS (cuts, drawer); any other — an unknown make, a label printer, a
+ * laser — through its own Windows driver, the road its Windows test page takes. ESC/POS is never sent to a printer we do not know
+ * unless the person chooses it.
+ */
+function pick(p: WinPrinter) { d.name = p.name; d.width = /58/.test(`${p.name} ${p.driver}`) ? 58 : 80; d.via = looksThermal(p) ? 'escpos' : 'driver'; d.a4 = false; }
+const paperKey = () => (d.a4 ? 'a4' : d.width === 58 ? 'r58' : 'r80') as 'a4' | 'r58' | 'r80';
+/** ESC/POS did not make it to paper: the same test through the driver. */
+async function useDriver() { d.via = 'driver'; sent.value = false; if (step.value !== 'test') { trail.push(step.value); step.value = 'test'; } await printTest(); }
 
 /* ---------------------------------------------------------------- the test page */
 const sending = ref(false); const sendErr = ref(''); const sent = ref(false); const stuck = ref<WinPrinter | null>(null);
@@ -242,9 +267,13 @@ let qTimer: ReturnType<typeof setTimeout> | null = null;
 async function printTest() {
   sending.value = true; sendErr.value = ''; stuck.value = null;
   try {
-    const page = drawTestPage(paperPx(d.width, d.narrow), me.value?.tenant.name || '');
-    const ink = d.dark ? 190 : 150;
-    await send(concat(INIT, d.raster === 'columns' ? rasterColumns(page, ink) : raster(page, ink), FEED_CUT(d.cut)), { printer: d.name });
+    if (d.via === 'driver') {
+      await printDriverTest({ printer: d.name, paper: paperKey(), driver: picked.value?.driver, port: picked.value?.port });
+    } else {
+      const page = drawTestPage(paperPx(d.width, d.narrow), me.value?.tenant.name || '');
+      const ink = d.dark ? 190 : 150;
+      await send(concat(INIT, d.raster === 'columns' ? rasterColumns(page, ink) : raster(page, ink), FEED_CUT(d.cut)), { printer: d.name });
+    }
     sent.value = true;
     // a page still in Windows' queue a few seconds later never reached the paper: say why, if Windows knows
     if (qTimer) clearTimeout(qTimer);
@@ -274,15 +303,16 @@ const LOOKS = [
 const fixNote = ref<{ tone: 'info' | 'warning'; text: string } | null>(null);
 async function look(k: typeof LOOKS[number]['key']) {
   fixNote.value = null;
-  if (k === 'ok') { go('cut'); return; }
+  if (k === 'ok') { go(d.via === 'driver' ? 'drawer' : 'cut'); return; }
   let again = true;
+  if (d.via === 'driver') return lookDriver(k);
   if (k === 'cut') {
     if (!d.narrow) { d.narrow = true; fixNote.value = { tone: 'info', text: t('صغّرنا عرض الطباعة شوية. بص على الورقة الجديدة.') }; }
     else if (d.width === 80) { d.width = 58; d.narrow = false; fixNote.value = { tone: 'info', text: t('جرّبنا مقاس ٥٨ مم. لو الورقة دي كاملة يبقى الطابعة دي عرضها ٥٨.') }; }
     else { again = false; fixNote.value = { tone: 'warning', text: t('لسه مقطوعة؟ اتأكد إن الرول متركّب في النص، وإن مقاسه زي اللي اخترته.') }; }
   } else if (k === 'junk') {
     if (d.raster === 'block') { d.raster = 'columns'; fixNote.value = { tone: 'info', text: t('غيّرنا طريقة الطباعة لطريقة الطابعات القديمة. بص على الورقة الجديدة.') }; }
-    else { again = false; fixNote.value = { tone: 'warning', text: t('الطابعة دي مش فاهمة الطباعة المباشرة بالطريقتين. سطّب الدرايفر بتاعها من الشركة وجرّب تاني، أو خليك على «من شاشة الطباعة».') }; }
+    else { d.via = 'driver'; fixNote.value = { tone: 'info', text: t('الطابعة دي مش فاهمة الطباعة المباشرة، فهنطبع عن طريق درايفر ويندوز. بص على الورقة الجديدة.') }; }
   } else if (k === 'faint') {
     if (!d.dark) { d.dark = true; fixNote.value = { tone: 'info', text: t('غمّقنا الطباعة. بص على الورقة الجديدة.') }; }
     else { again = false; fixNote.value = { tone: 'warning', text: t('لسه باهتة؟ الورق ممكن يكون قديم أو رخيص. جرّب رول جديد.') }; }
@@ -292,6 +322,21 @@ async function look(k: typeof LOOKS[number]['key']) {
     sent.value = false; trail.push('look'); step.value = 'test'; return;
   }
   if (again) await printTest();
+}
+/** Through the driver the paper, the darkness and the cut are the driver's own settings: say where, and only change the paper. */
+async function lookDriver(k: typeof LOOKS[number]['key']) {
+  if (k === 'ok') { go(d.via === 'driver' ? 'drawer' : 'cut'); return; }
+  if (k === 'cut') {
+    if (!d.a4 && d.width === 80) { d.width = 58; fixNote.value = { tone: 'info', text: t('جرّبنا مقاس ٥٨ مم. بص على الورقة الجديدة.') }; await printTest(); return; }
+    fixNote.value = { tone: 'warning', text: t('لسه مقطوعة؟ من ويندوز: الإعدادات ← الطابعات ← الطابعة دي ← تفضيلات الطباعة، واختار مقاس الورق اللي في الطابعة.') };
+  } else if (k === 'faint') {
+    fixNote.value = { tone: 'warning', text: t('من ويندوز: الإعدادات ← الطابعات ← الطابعة دي ← تفضيلات الطباعة، وزوّد الغمقان (Darkness / Density). ولو لسه باهتة جرّب رول جديد.') };
+  } else if (k === 'junk') {
+    fixNote.value = { tone: 'warning', text: t('الدرايفر المتسطّب مش مناسب للطابعة دي. سطّب الدرايفر بتاعها من الـ CD أو من موقع الشركة، وبعدين اطبع تاني.') };
+  } else if (k === 'blank') {
+    fixNote.value = { tone: 'warning', text: t('غالبًا الرول متركّب بالمقلوب: الورق الحراري بيطبع من وش واحد بس. اقلبه واطبع تاني.') };
+    sent.value = false; trail.push('look'); step.value = 'test';
+  }
 }
 function setCut(v: boolean) { d.cut = v; go('drawer'); }
 
@@ -309,7 +354,7 @@ function drawerWorks() { const [pin, long] = KICKS[kickTry.value]; d.pin = pin; 
 /* ---------------------------------------------------------------- saved only now */
 function finish() {
   Object.assign(devices, {
-    printer: 'windows', windows: d.name, width: d.width, narrow: d.narrow, raster: d.raster, dark: d.dark, cut: d.cut,
+    printer: 'windows', windows: d.name, receipt_via: d.via, receipt_paper: paperKey(), width: d.width, narrow: d.narrow, raster: d.raster, dark: d.dark, cut: d.cut,
     drawer: d.drawer ? 'printer' : 'none', drawer_pin: d.pin, drawer_long: d.long, auto_print: d.auto_print, open_on_cash: d.open_on_cash,
   });
   toast.success(t('الطابعة اتظبطت. أي فاتورة جديدة هتطبع عليها على طول.'));
@@ -320,7 +365,7 @@ watch(() => props.open, (v) => {
   if (!v) return;
   // starts from what this PC has, so running it again only changes what the owner changes
   Object.assign(d, {
-    name: devices.printer === 'windows' ? devices.windows || '' : '', width: devices.width, narrow: devices.printer === 'windows' && devices.narrow,
+    name: devices.printer === 'windows' ? devices.windows || '' : '', via: devices.printer === 'windows' ? devices.receipt_via : 'driver', a4: devices.printer === 'windows' && devices.receipt_via === 'driver' && devices.receipt_paper === 'a4', width: devices.width, narrow: devices.printer === 'windows' && devices.narrow,
     raster: devices.printer === 'windows' ? devices.raster : 'block', dark: devices.printer === 'windows' && devices.dark, cut: true,
     drawer: devices.drawer === 'printer', pin: devices.drawer_pin, long: devices.drawer_long, auto_print: devices.printer === 'windows' ? devices.auto_print : true, open_on_cash: devices.open_on_cash,
   });

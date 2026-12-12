@@ -27,6 +27,14 @@
                 <UiBadge v-if="devices.windows && link !== 'unknown'" :tone="link === 'ok' ? 'success' : 'warning'" dot style="align-self:flex-start">{{ linkText }}</UiBadge></span>
               <UiButton variant="outline" icon="sliders" @click="wizard = true">{{ $t('شغّل المعالج') }}</UiButton>
             </div>
+            <div v-if="devices.printer === 'windows' && devices.windows" class="form-grid">
+              <UiField :label="$t('طريقة الطباعة')" :hint="viaDriver ? $t('زي صفحة التجربة بتاعة ويندوز: بتشتغل مع أي طابعة. القطع من إعدادات الدرايفر.') : $t('للطابعات الحرارية بس: أسرع، وبتقطع الورق وتفتح الدرج.')" v-slot="x">
+                <UiSelect :id="x.id" v-model="devices.receipt_via" :options="[{ value: 'escpos', label: $t('مباشر (ESC/POS)') }, { value: 'driver', label: $t('عن طريق درايفر ويندوز') }]" />
+              </UiField>
+              <UiField v-if="viaDriver" :label="$t('الورق')" v-slot="x">
+                <UiSelect :id="x.id" v-model="devices.receipt_paper" :options="[{ value: 'r80', label: $t('رول ٨٠ مم') }, { value: 'r58', label: $t('رول ٥٨ مم') }, { value: 'a4', label: $t('ورقة A4') }]" />
+              </UiField>
+            </div>
             <div v-if="devices.printer === 'usb'" class="dv-conn">
               <span class="grow stack" style="gap:2px"><strong class="sm">{{ devices.usb ? devices.usb.name : $t('مفيش طابعة متوصلة لسه') }}</strong>
                 <UiBadge v-if="devices.usb && link !== 'unknown'" :tone="link === 'ok' ? 'success' : 'warning'" dot style="align-self:flex-start">{{ link === 'ok' ? $t('ظاهرة للمتصفح') : $t('مش ظاهرة — اتأكد من الكابل وإن الطابعة شغالة') }}</UiBadge>
@@ -40,12 +48,12 @@
               <UiButton variant="outline" icon="link" @click="pair('serial')">{{ $t('اختار المنفذ') }}</UiButton>
             </div>
 
-            <div class="form-grid">
+            <div v-if="!viaDriver" class="form-grid">
               <UiField :label="$t('عرض الورق')" v-slot="x"><UiSelect :id="x.id" v-model="devices.width" :options="[{ value: 80, label: $t('رول ٨٠ مم') }, { value: 58, label: $t('رول ٥٨ مم') }]" /></UiField>
             </div>
             <UiSwitch v-model="devices.auto_print" :label="$t('اطبع الإيصال لوحده بعد كل فاتورة')" />
-            <UiSwitch v-if="direct()" v-model="devices.cut" :label="$t('اقطع الورق بعد الإيصال')" />
-            <details v-if="direct()" class="dv-more">
+            <UiSwitch v-if="direct() && !viaDriver" v-model="devices.cut" :label="$t('اقطع الورق بعد الإيصال')" />
+            <details v-if="direct() && !viaDriver" class="dv-more">
               <summary><UiIcon name="chevron-down" :size="16" class="dv-more-i" />{{ $t('ظبط أدق للطابعة') }}</summary>
               <div class="stack" style="margin-top:10px">
                 <UiSwitch v-model="devices.narrow" :label="$t('اطبع أضيق شوية')" :hint="$t('لو الإيصال طالع مقطوع من الجنب')" />
@@ -145,7 +153,7 @@ import { api, errText } from '../../api';
 import { can, me } from '../session';
 import { t } from '../../i18n';
 import { devices, direct, kickDrawer, pairSerial, pairUsb, paperPx, printCanvas, support, windowsPrinters, type WinPrinter } from '../devices';
-import { drawReceipt } from '../printing';
+import { drawReceipt, printDriverTest } from '../printing';
 import ReceiptPaper from '../components/ReceiptPaper.vue';
 import PrinterWizard from '../components/PrinterWizard.vue';
 import ScannerWizard from '../components/ScannerWizard.vue';
@@ -159,7 +167,7 @@ const r = reactive<any>({}); let saved = '';
 const dirty = computed(() => JSON.stringify(r) !== saved);
 // the program's own window prints to a Windows printer by name; a browser talks to the printer over USB or a COM port itself
 const MODES = computed(() => (support.windows ? [
-  { value: 'windows', icon: 'printer', label: t('الطابعة الحرارية من البرنامج'), hint: t('على طول من غير شاشة ويندوز: قطع الورق وفتح الدرج'), off: false },
+  { value: 'windows', icon: 'printer', label: t('من البرنامج على طول'), hint: t('أي طابعة متسطّبة على ويندوز، من غير شاشة الطباعة'), off: false },
   { value: 'browser', icon: 'file', label: t('من شاشة الطباعة'), hint: t('أي طابعة على ويندوز، A4 أو حرارية'), off: false },
 ] : [
   { value: 'browser', icon: 'printer', label: t('من شاشة الطباعة'), hint: t('أي طابعة على ويندوز — A4 أو حرارية'), off: false },
@@ -213,11 +221,38 @@ async function checkLink() {
 }
 watch(() => devices.printer, checkLink);
 async function pair(kind: 'usb' | 'serial') { try { if (kind === 'usb') await pairUsb(); else await pairSerial(); await checkLink(); toast.success(t('الطابعة اتوصلت')); } catch (e: any) { if (e?.name !== 'NotFoundError') toast.error(errText(e)); } }
+/** The printer is reached through its own Windows driver (any printer), not with ESC/POS bytes (thermal printers only). */
+const viaDriver = computed(() => devices.printer === 'windows' && devices.receipt_via === 'driver');
+/**
+ * The test goes the same way the receipts of this PC go: through the driver, or as ESC/POS. Windows taking the job is not the
+ * paper, so it says «sent», and a few seconds later looks at Windows' queue: a job still waiting there never reached the printer.
+ */
 async function testPrint() {
   if (!direct()) { document.body.classList.add('rcp-print'); window.print(); setTimeout(() => document.body.classList.remove('rcp-print'), 500); return; }
   busy.value = 'test';
-  try { await printCanvas(await drawReceipt(sample.value, r, paperPx(devices.width)), 1, false); toast.success(t('اتبعت للطابعة')); }
+  try {
+    if (viaDriver.value) {
+      if (!support.windows) throw new Error(t('الطباعة عن طريق الدرايفر من برنامج UPLINKO على الويندوز بس.'));
+      const p = (await windowsPrinters()).find((x) => x.name === devices.windows);
+      if (!p) throw new Error(t('ويندوز مش لاقي الطابعة «{0}» دلوقتي. شغّل المعالج واختارها تاني.', [devices.windows || '']));
+      await printDriverTest({ printer: p.name, paper: devices.receipt_paper, driver: p.driver, port: p.port });
+    } else {
+      await printCanvas(await drawReceipt(sample.value, r, paperPx(devices.width)), 1, false);
+    }
+    toast.success(t('ورقة التجربة اتبعتت للطابعة. بص عليها.'));
+    if (devices.printer === 'windows') setTimeout(checkQueue, 6000);
+  }
   catch (e) { toast.error(errText(e)); } finally { busy.value = ''; }
+}
+async function checkQueue() {
+  try {
+    const p = (await windowsPrinters()).find((x) => x.name === devices.windows);
+    if (!p) return;
+    if (p.offline) toast.error(t('ويندوز شايف الطابعة «{0}» مش متوصلة، فالورقة ماوصلتلهاش. اتأكد من الكابل والكهربا.', [p.name]));
+    else if (p.paper) toast.error(t('ويندوز بيقول ورق الطابعة خلص أو اتزنق.'));
+    else if (p.jobs > 0) toast.error(t('ورقة التجربة لسه مستنية في ويندوز ومش واصلة للطابعة. لو مطلعتش، جرّب الطريقة التانية في «طريقة الطباعة».'));
+    await checkLink();
+  } catch { /* only a hint */ }
 }
 async function testDrawer() { busy.value = 'kick'; try { await kickDrawer(); } catch (e) { toast.error(errText(e)); } finally { busy.value = ''; } }
 async function save() {

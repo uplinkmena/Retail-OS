@@ -162,6 +162,16 @@ export async function printPath(path: string, printer: string, paper: Paper, cop
   try { await door.invoke('print_url', { path, printer, paper, copies }); }
   catch (e) { throw new Error(silentError(String((e as any)?.message ?? e), printer)); }
 }
+/**
+ * The test page through the printer's own Windows driver — the same road a Windows test page takes, so a printer Windows prints on
+ * prints this too, whatever its make, and nothing it may not understand (ESC/POS) is sent to it. The page names the printer, its
+ * driver and port, the way and the paper, so the sheet itself says which printer and which settings it came from.
+ * Resolves when Windows has taken the job, which is not yet the paper: the caller asks the person, and looks at the queue after.
+ */
+export async function printDriverTest(o: { printer: string; paper: 'r80' | 'r58' | 'a4'; driver?: string; port?: string }): Promise<void> {
+  const q = new URLSearchParams({ paper: o.paper, printer: o.printer, driver: o.driver || '', port: o.port || '', way: 'driver', silent: '1' });
+  await printPath(`/print-test?${q.toString()}`, o.printer, PAPER[o.paper]);
+}
 /** Is this page the copy the program opened off screen to print? It prints itself and is closed. */
 const isPrintCopy = () => new URLSearchParams(location.search).get('silent') === '1' && !!(window as any).__TAURI_INTERNALS__;
 /** fonts and pictures in, two frames drawn: what would show is what prints */
