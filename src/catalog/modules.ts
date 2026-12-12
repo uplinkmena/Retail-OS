@@ -107,6 +107,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'memberships', ar: 'الاشتراكات والباقات', en: 'Memberships & packages', desc: 'باقات بجلسات أو برصيد، بتتخصم جلسة جلسة في دفتر مايتعدلش، والمتبقي دايمًا مفهوم.', group: 'services', since: 9, requires: ['crm'] },
   { key: 'repairs', ar: 'الصيانة', en: 'Repairs', desc: 'تذكرة بالجهاز والـIMEI، تشخيص وسعر العميل يوافق عليه، قطع بتخرج من المخزن وقت التسليم، وضمان.', group: 'services', since: 9, requires: ['crm'] },
   { key: 'warranty', ar: 'الضمان', en: 'Warranty', desc: 'ضمان رقمي لكل جهاز وتنبيه قبل انتهائه.', group: 'services', since: 9 },
+  { key: 'used_goods', ar: 'المستعمل (حسابات لوحدها)', en: 'Used goods (separate books)', desc: 'شراء وبيع الأجهزة المستعملة كنشاط لوحده: فاتورة شراء لكذا جهاز، فحص وتكاليف وربح كل جهاز، فاتورة بيع بترقيم لوحدها، خزنة وحسابات بائعين وعملاء منفصلة عن المحل.', group: 'services', since: 37 },
   { key: 'trade_in', ar: 'شراء المستعمل', en: 'Trade-in', desc: 'تقييم بفحص وIMEI، والجهاز بيدخل المخزن برقمه، والدفع كاش من الدرج أو رصيد على حساب العميل.', group: 'services', since: 9, requires: ['inventory'] },
   { key: 'gaming', ar: 'صالة البلايستيشن', en: 'Gaming lounge', desc: 'عداد بالساعة لكل جهاز بسعر الفردي والزوجي والمالتي، تغيير وسط الوقت، حجز جهاز، والطلبات على حساب الجهاز لحد ما يقفل.', group: 'services', since: 35, requires: ['pos', 'inventory'] },
   // supply

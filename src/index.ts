@@ -109,6 +109,7 @@ import { contractorsRoutes, timberRoutes } from './modules/contractors/routes';
 import { floristRoutes } from './modules/florist/routes';
 import { pharmacyRoutes } from './modules/pharmacy/routes';
 import { walletHookRoutes, walletRoutes } from './modules/wallets/routes';
+import { usedRoutes } from './modules/used/routes';
 import { listenHost } from './platform/network';
 import { boardPublicRoutes, signageRoutes } from './modules/signage/routes';
 import { scaleRoutes } from './modules/pos/scale-routes';
@@ -316,6 +317,7 @@ async function main() {
       await store.register(floristRoutes);
       await store.register(pharmacyRoutes);
       await store.register(walletRoutes);
+      await store.register(usedRoutes);
       await store.register(signageRoutes);
       await store.register(scaleRoutes);
       await store.register(tutoringRoutes);

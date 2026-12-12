@@ -225,6 +225,16 @@ export function useMenu() {
       { to: '/classes', label: t('الحصص والأكاديميات'), icon: 'calendar', perm: 'class.manage|sports.desk', mod: 'classes' },
       { to: '/sports-setup', label: t('إعداد الصالة'), icon: 'sliders', perm: 'sports.manage', mod: 'sports_club' },
     ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
+    // used goods: a business of its own inside the shop, with its own devices, invoices, box and accounts
+    { label: t('المستعمل'), items: [
+      { to: '/used', label: t('لوحة المستعمل'), icon: 'overview', perm: 'used.view', mod: 'used_goods' },
+      { to: '/used/devices', label: t('الأجهزة'), icon: 'phone', perm: 'used.view', mod: 'used_goods' },
+      { to: '/used/buy', label: t('شراء جهاز'), icon: 'download', perm: 'used.buy', mod: 'used_goods' },
+      { to: '/used/sell', label: t('بيع جهاز'), icon: 'cart', perm: 'used.sell', mod: 'used_goods' },
+      { to: '/used/invoices', label: t('الفواتير'), icon: 'receipt', perm: 'used.view', mod: 'used_goods' },
+      { to: '/used/cash', label: t('خزنة المستعمل'), icon: 'wallet', perm: 'used.view', mod: 'used_goods' },
+      { to: '/used/people', label: t('الحسابات'), icon: 'users', perm: 'used.view', mod: 'used_goods' },
+    ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
     { label: t('الخدمات'), items: [
       { to: '/today', label: t('اليوم'), icon: 'calendar', perm: 'appointment.view', mod: 'appointments' },
       { to: '/appointments', label: t('المواعيد'), icon: 'clock', perm: 'appointment.view', mod: 'appointments' },
@@ -232,7 +242,7 @@ export function useMenu() {
       { to: '/packages', label: t('الباكدجات والعضويات'), icon: 'star', perm: 'membership.manage', mod: 'memberships' },
       { to: '/repairs', label: t('الصيانة'), icon: 'tool', perm: 'repair.view', mod: 'repairs' },
       { to: '/warranties', label: t('الضمانات'), icon: 'shield_check', perm: 'warranty.manage', mod: 'warranty' },
-      { to: '/trade-ins', label: t('شراء المستعمل'), icon: 'package', perm: 'trade_in.manage', mod: 'trade_in' },
+      ...(hasModule('used_goods') ? [] : [{ to: '/trade-ins', label: t('شراء المستعمل'), icon: 'package', perm: 'trade_in.manage', mod: 'trade_in' }]),
       { to: '/installments', label: t('التقسيط'), icon: 'credit_card', perm: 'customer.credit', mod: 'installments' },
     ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
     { label: t('التواصل'), items: [
