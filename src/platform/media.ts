@@ -26,6 +26,12 @@ const SIZES: Record<string, Record<string, number>> = {
   pet: { sm: 256, md: 800 },
   // a prescription's photo: private to the pharmacy, and sharp enough to read the doctor's hand
   rx: { sm: 320, md: 1400 },
+  // a used device's photos and the seller's ID card: private, and the card sharp enough to read
+  used: { sm: 320, md: 1200 },
+  id_card: { sm: 320, md: 1400 },
+  // the staff module: a person's photo, and the camera's picture at each clock-in
+  staff: { sm: 128, md: 400 },
+  attendance: { sm: 240, md: 640 },
   // the owner's own picture behind the first screen and the login: wide, and sharp on a big screen
   hero: { md: 960, lg: 1800 },
 };

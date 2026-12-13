@@ -70,7 +70,15 @@ async function branchOf(c: PoolClient, tenantId: string, id: string): Promise<{ 
 
 /* ================================================================ people and their accounts */
 
-export type PersonIn = { account_id?: string | null; name?: string | null; phone?: string | null; national_id?: string | null };
+export type PersonIn = { account_id?: string | null; name?: string | null; phone?: string | null; national_id?: string | null; id_photos?: string[] };
+/** Photos given with a purchase must be this store's own, of the right kind: nobody hangs another shop's picture on a device. */
+async function ownPhotos(c: PoolClient, tenantId: string, ids: string[] | undefined, kind: 'used' | 'id_card'): Promise<string[]> {
+  const list = [...new Set((ids || []).filter(Boolean))];
+  if (!list.length) return [];
+  const n = (await row<any>(c, `SELECT count(*)::int AS n FROM media_assets WHERE tenant_id=$1 AND id = ANY($2::uuid[]) AND kind=$3 AND status='active'`, [tenantId, list, kind]))!.n;
+  if (n !== list.length) throw errors.notFound('Photo');
+  return list;
+}
 /**
  * Who a person is, in the used-goods business's own list of people — never the shop's customers: a seller of a used phone does not
  * become a shop customer, and nothing the shop does with its customers (its list, its messages, its credit book) reaches them. One
@@ -215,6 +223,7 @@ export async function editDevice(c: PoolClient, ctx: UgCtx, id: string, e: { det
 /* ================================================================ buying */
 
 export type DeviceIn = {
+  photos?: string[];
   category?: typeof CATEGORIES[number]; brand: string; model: string; details?: string | null;
   imei1?: string | null; imei2?: string | null; serial?: string | null; grade?: typeof GRADES[number];
   accessories?: string | null; evaluated?: number | null; cost: number; asking?: number | null; note?: string | null;
@@ -261,16 +270,18 @@ export async function createPurchase(c: PoolClient, ctx: UgCtx, p: PurchaseIn): 
   const method = p.method || 'cash';
   const { account } = await personAccount(c, ctx, p.seller);
   const code = await nextCode(c, ctx.tenantId, 'ug_purchase', 'UGP');
-  const pur = await row<any>(c, `INSERT INTO ug_purchases(tenant_id, code, branch_id, account_id, seller_name, seller_phone, total, paid, method, note, created_by, by_label)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
-  [ctx.tenantId, code, branch.id, account.id, account.name, account.phone, total, paid, method, cleanText(p.note), ctx.userId, ctx.userLabel]);
+  const idPhotos = await ownPhotos(c, ctx.tenantId, p.seller.id_photos, 'id_card');
+  const pur = await row<any>(c, `INSERT INTO ug_purchases(tenant_id, code, branch_id, account_id, seller_name, seller_phone, total, paid, method, note, created_by, by_label, id_photos)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
+  [ctx.tenantId, code, branch.id, account.id, account.name, account.phone, total, paid, method, cleanText(p.note), ctx.userId, ctx.userLabel, idPhotos]);
   const devices: any[] = [];
   for (const d of p.devices) {
     const dc = await nextCode(c, ctx.tenantId, 'ug_device', 'UG');
-    const dev = await row<any>(c, `INSERT INTO ug_devices(tenant_id, code, branch_id, category, brand, model, details, imei1, imei2, serial, grade, accessories, note, evaluated, cost, asking, purchase_id, created_by)
-      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
+    const photos = await ownPhotos(c, ctx.tenantId, d.photos, 'used');
+    const dev = await row<any>(c, `INSERT INTO ug_devices(tenant_id, code, branch_id, category, brand, model, details, imei1, imei2, serial, grade, accessories, note, evaluated, cost, asking, purchase_id, created_by, photos)
+      VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19) RETURNING *`,
     [ctx.tenantId, dc, branch.id, d.category || 'phone', cleanText(d.brand), cleanText(d.model), cleanText(d.details), cleanImei(d.imei1), cleanImei(d.imei2), cleanText(d.serial),
-      d.grade || 'good', cleanText(d.accessories), cleanText(d.note), d.evaluated == null ? null : m2(d.evaluated), m2(d.cost), d.asking == null ? null : m2(d.asking), pur!.id, ctx.userId]);
+      d.grade || 'good', cleanText(d.accessories), cleanText(d.note), d.evaluated == null ? null : m2(d.evaluated), m2(d.cost), d.asking == null ? null : m2(d.asking), pur!.id, ctx.userId, photos]);
     await event(c, ctx, dev!.id, { kind: 'bought', to: 'purchased', amount: m2(d.cost), doc_code: code, note: account.name });
     devices.push(dev);
   }
@@ -519,4 +530,12 @@ export const deviceOut = (d: any, cost: boolean) => ({
   inspection: d.inspection || {}, inspected_by: d.inspected_by, inspected_at: d.inspected_at, created_at: d.created_at, updated_at: d.updated_at,
   ...(cost ? { evaluated: d.evaluated == null ? null : num(d.evaluated), cost: num(d.cost), extra_cost: num(d.extra_cost), total_cost: m2(num(d.cost) + num(d.extra_cost)), sold_price: d.sold_price == null ? null : num(d.sold_price) } : {}),
   ...(d.branch_name ? { branch_name: d.branch_name } : {}),
+  photos: (d.photos || []).map((id: string) => ({ id, sm: `/api/v1/used/photos/${id}/sm`, md: `/api/v1/used/photos/${id}/md` })),
 });
+/** Adds a photo to a device after it was bought (taken later on the bench). */
+export async function addDevicePhoto(c: PoolClient, ctx: UgCtx, id: string, mediaId: string): Promise<any> {
+  const d = await loadDevice(c, ctx.tenantId, id, true);
+  const [m] = await ownPhotos(c, ctx.tenantId, [mediaId], 'used');
+  if ((d.photos || []).length >= 8) throw errors.validation('Too many photos', 'الجهاز عليه 8 صور خلاص');
+  return row<any>(c, `UPDATE ug_devices SET photos = array_append(photos, $3::uuid) WHERE tenant_id=$1 AND id=$2 AND NOT ($3::uuid = ANY(photos)) RETURNING *`, [ctx.tenantId, id, m]).then((r) => r || d);
+}

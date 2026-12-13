@@ -5,7 +5,7 @@
       <UiBadge v-if="doc?.status === 'cancelled'" tone="danger">{{ $t('ملغية') }}</UiBadge>
       <span class="grow"></span>
       <UiButton variant="ghost" icon="close" :to="kind === 'sale' ? '/used/invoices' : '/used/invoices?kind=purchases'">{{ $t('رجوع') }}</UiButton>
-      <UiButton v-if="kind === 'purchase' && devices.length" variant="secondary" icon="barcode" @click="printDeviceLabels(devices)">{{ $t('اطبع ملصقات الأجهزة') }}</UiButton>
+      <UiButton v-if="kind === 'purchase' && devices.length" variant="secondary" icon="barcode" @click="labelList = devices">{{ $t('اطبع ملصقات الأجهزة') }}</UiButton>
       <UiButton v-if="kind === 'sale' && doc?.status === 'done' && can('used.return') && returnable.length" variant="secondary" icon="refresh" @click="openReturn">{{ $t('مرتجع') }}</UiButton>
       <UiButton v-if="doc?.status === 'done' && can('used.cancel') && !anyReturned" variant="danger" icon="ban" @click="cancel">{{ $t('الغي الفاتورة') }}</UiButton>
       <UiButton variant="primary" icon="printer" :disabled="!doc" @click="print">{{ $t('اطبع') }}</UiButton>
@@ -13,6 +13,14 @@
     <UiAlert v-if="fresh && doc" tone="success" class="no-print" style="max-width:210mm;margin:16px auto 0">
       {{ kind === 'purchase' ? $t('الفاتورة اتسجلت. اطبع ملصق لكل جهاز والزقه عليه، وبعدين ابعته للفحص من صفحة الجهاز.') : $t('الفاتورة اتسجلت. اطبعها وسلّمها للمشتري.') }}
     </UiAlert>
+    <section v-if="kind === 'purchase' && doc?.id_photos?.length" class="panel no-print" style="max-width:210mm;margin:16px auto 0">
+      <div class="panel-head"><h2>{{ $t('صورة بطاقة البائع') }}</h2><span class="caption t-3">{{ $t('مبتطبعش، محفوظة هنا بس') }}</span></div>
+      <div class="panel-body"><PhotoShots :model-value="doc.id_photos" upload="" :removable="false" :can-add="false" :title="$t('صورة بطاقة البائع')" /></div>
+    </section>
+    <section v-if="kind === 'purchase' && devicePhotos.length" class="panel no-print" style="max-width:210mm;margin:16px auto 0">
+      <div class="panel-head"><h2>{{ $t('صور الأجهزة وقت الشراء') }}</h2></div>
+      <div class="panel-body"><PhotoShots :model-value="devicePhotos" upload="" :removable="false" :can-add="false" :title="$t('صور الأجهزة')" /></div>
+    </section>
     <p v-if="error" class="ct-sheet">{{ error }}</p>
     <article v-if="doc" class="ct-sheet">
       <header class="ct-head">
@@ -23,7 +31,8 @@
         <tbody>
           <tr><th>{{ kind === 'sale' ? $t('المشتري') : $t('البائع') }}</th><td>{{ (kind === 'sale' ? doc.customer_name : doc.seller_name) || $t('مشتري نقدي') }}</td>
               <th>{{ $t('الموبايل') }}</th><td class="ltr">{{ (kind === 'sale' ? doc.customer_phone : doc.seller_phone) || '—' }}</td></tr>
-          <tr v-if="kind === 'purchase' && doc.national_id"><th>{{ $t('رقم البطاقة') }}</th><td class="ltr" colspan="3">{{ doc.national_id }}</td></tr>
+          <tr v-if="kind === 'purchase' && (doc.national_id || doc.has_id_photo)"><th>{{ $t('رقم البطاقة') }}</th><td class="ltr">{{ doc.national_id || '—' }}</td>
+              <th>{{ $t('صورة البطاقة') }}</th><td>{{ doc.has_id_photo ? $t('محفوظة في البرنامج') : '—' }}</td></tr>
           <tr><th>{{ $t('الموظف') }}</th><td>{{ doc.by_label || '—' }}</td><th>{{ $t('طريقة الدفع') }}</th><td>{{ UG_METHOD[doc.method] }}</td></tr>
         </tbody>
       </table>
@@ -86,6 +95,7 @@
         <UiButton variant="ghost" @click="retOpen = false">{{ $t('إلغاء') }}</UiButton>
       </template>
     </UiModal>
+    <UsedLabelDialog :devices="labelList" @close="labelList = null" />
   </main>
 </template>
 <script setup lang="ts">
@@ -96,9 +106,12 @@ import { api, errText } from '../../api';
 import { printIfCopy, printPage } from '../printing';
 import { can, me } from '../session';
 import { t } from '../../i18n';
-import { UG_GRADE, UG_METHOD, deviceName, printDeviceLabels } from '../used';
+import { UG_GRADE, UG_METHOD, deviceName } from '../used';
+import UsedLabelDialog from '../components/UsedLabelDialog.vue';
+import PhotoShots from '../components/PhotoShots.vue';
 import '../contract.css';
 import '../used.css';
+const labelList = ref<any[] | null>(null);
 
 /** A used-goods invoice on A4, both sides sign; from here it is printed, its devices labelled, or it is cancelled with a reason. */
 const route = useRoute();
@@ -106,6 +119,7 @@ const kind = computed(() => (route.params.kind === 'sale' ? 'sale' : 'purchase')
 const fresh = computed(() => route.query.new === '1');
 const cur = computed(() => me.value?.tenant.currency || 'EGP');
 const data = ref<any>(null); const error = ref('');
+const devicePhotos = computed(() => (data.value?.devices || []).flatMap((d: any) => d.photos || []));
 const doc = computed(() => (kind.value === 'sale' ? data.value?.sale : data.value?.purchase) || null);
 const devices = computed(() => (kind.value === 'purchase' ? data.value?.devices || [] : []));
 const rows = computed(() => (kind.value === 'sale' ? data.value?.lines || [] : devices.value.map((d: any) => ({ ...d, price: d.cost }))));

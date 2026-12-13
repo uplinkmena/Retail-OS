@@ -23,6 +23,11 @@
                 <button v-for="h in hits" :key="h.id" type="button" class="chip" @click="pick(h)">{{ h.name }}<span v-if="h.phone" class="mono ltr"> · {{ h.phone }}</span></button>
               </div>
             </template>
+            <div class="ug-photos">
+              <span class="ui-field-label">{{ $t('صورة البطاقة') }} <span class="t-3 caption">{{ $t('(اختياري)') }}</span></span>
+              <PhotoShots v-model="idPhotos" upload="/api/v1/used/photos?kind=id" :max="2" :title="$t('صوّر بطاقة البائع')" />
+              <p class="ui-field-msg">{{ $t('الوش والضهر. بتحميك لو الجهاز طلع مسروق، ومحدش يشوفها غير اللي له صلاحية الشراء.') }}</p>
+            </div>
           </div>
         </section>
 
@@ -47,6 +52,11 @@
             <UiField :label="$t('هيتباع بكام')" :hint="$t('اختياري، تقدر تحطه بعد الفحص')" v-slot="x"><UiInput :id="x.id" v-model.number="dv.asking" type="number" min="0" inputmode="decimal" /></UiField>
           </div>
           <UiField :label="$t('ملاحظة')" v-slot="x"><UiInput :id="x.id" v-model="dv.note" /></UiField>
+          <div class="ug-photos">
+            <span class="ui-field-label">{{ $t('صور الجهاز') }} <span class="t-3 caption">{{ $t('(اختياري)') }}</span></span>
+            <PhotoShots v-model="dv.photos" upload="/api/v1/used/photos?kind=device" :max="8" :title="$t('صوّر الجهاز')" />
+            <p class="ui-field-msg">{{ $t('الشاشة والضهر وأي خدش أو كسر، عشان محدش يقول الجهاز اتسلّم سليم.') }}</p>
+          </div>
         </section>
         <div><UiButton icon="plus" @click="addDevice">{{ $t('ضيف جهاز تاني من نفس البائع') }}</UiButton></div>
       </div>
@@ -82,6 +92,7 @@ import { api, errText, qs } from '../../api';
 import { me } from '../session';
 import { t } from '../../i18n';
 import { UG_CATEGORY, UG_GRADE, UG_METHOD, imeiProblem, options, useUsedBranch } from '../used';
+import PhotoShots from '../components/PhotoShots.vue';
 import '../used.css';
 
 /** Buying devices from a person: who they are, each device with its numbers and price, and what was paid now. */
@@ -89,10 +100,10 @@ const router = useRouter();
 const { branchId, branchOptions, ready } = useUsedBranch();
 const cur = computed(() => me.value?.tenant.currency || 'EGP');
 let n = 0;
-const blank = () => reactive<any>({ key: ++n, category: 'phone', brand: '', model: '', details: '', imei1: '', imei2: '', serial: '', grade: 'good', accessories: '', evaluated: null, cost: null, asking: null, note: '', touched: false });
+const blank = () => reactive<any>({ key: ++n, category: 'phone', brand: '', model: '', details: '', imei1: '', imei2: '', serial: '', grade: 'good', accessories: '', evaluated: null, cost: null, asking: null, note: '', photos: [], touched: false });
 const devices = ref<any[]>([blank()]);
 const seller = reactive({ name: '', phone: '', national_id: '' });
-const picked = ref<any>(null); const hits = ref<any[]>([]);
+const picked = ref<any>(null); const hits = ref<any[]>([]); const idPhotos = ref<{ id: string; sm: string; md?: string }[]>([]);
 const method = ref('cash'); const paid = ref<any>(0); const paidTouched = ref(false); const note = ref('');
 const busy = ref(false); const box = ref<number | null>(null);
 const total = computed(() => Math.round(devices.value.reduce((s, d) => s + (Number(d.cost) || 0), 0) * 100) / 100);
@@ -124,9 +135,11 @@ async function save() {
   try {
     const r = await api.post('/api/v1/used/purchases', {
       branch_id: branchId.value,
-      seller: picked.value ? { account_id: picked.value.id, national_id: seller.national_id || null } : { name: seller.name.trim(), phone: seller.phone.trim() || null, national_id: seller.national_id.trim() || null },
+      seller: { ...(picked.value ? { account_id: picked.value.id, national_id: seller.national_id || null } : { name: seller.name.trim(), phone: seller.phone.trim() || null, national_id: seller.national_id.trim() || null }),
+        id_photos: idPhotos.value.map((p) => p.id) },
       devices: devices.value.map((d) => ({ category: d.category, brand: d.brand.trim(), model: d.model.trim(), details: d.details || null, imei1: d.imei1 || null, imei2: d.imei2 || null, serial: d.serial || null,
-        grade: d.grade, accessories: d.accessories || null, evaluated: d.evaluated === '' || d.evaluated == null ? null : Number(d.evaluated), cost: Number(d.cost), asking: d.asking === '' || d.asking == null ? null : Number(d.asking), note: d.note || null })),
+        grade: d.grade, accessories: d.accessories || null, evaluated: d.evaluated === '' || d.evaluated == null ? null : Number(d.evaluated), cost: Number(d.cost), asking: d.asking === '' || d.asking == null ? null : Number(d.asking), note: d.note || null,
+        photos: d.photos.map((p: any) => p.id) })),
       paid: paidNum.value, method: method.value, note: note.value || null,
     });
     toast.success(t('فاتورة الشراء {0} اتسجلت', [r.purchase.code]));

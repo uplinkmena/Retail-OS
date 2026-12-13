@@ -22,3 +22,5 @@
 .ug-sell-line:last-child{border-bottom:0}
 .ug-warn{color:var(--danger-text, var(--danger, #b42318));font-size:var(--fs-caption)}
 .ug-in{color:var(--success-text, #15803d)} .ug-out{color:var(--danger-text, #b42318)}
+
+.ug-photos{display:flex;flex-direction:column;gap:6px;margin-top:4px}

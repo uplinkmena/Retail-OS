@@ -5,7 +5,7 @@
       <PageHeader :title="deviceName(dev)" :description="[UG_CATEGORY[dev.category], dev.details].filter(Boolean).join(' · ')">
         <template #status><UiBadge :tone="UG_TONE[dev.status]" dot>{{ UG_STATUS[dev.status] }}</UiBadge></template>
         <template #actions>
-          <UiButton variant="ghost" icon="barcode" @click="printDeviceLabels([dev])">{{ $t('اطبع ملصقه') }}</UiButton>
+          <UiButton variant="ghost" icon="barcode" @click="labelList = [dev]">{{ $t('اطبع ملصقه') }}</UiButton>
           <UiButton v-if="sellable && can('used.sell')" variant="primary" icon="cart" :to="`/used/sell?device=${dev.id}`">{{ $t('بيعه') }}</UiButton>
         </template>
       </PageHeader>
@@ -40,6 +40,11 @@
                 <template v-if="d.sale"><dt>{{ $t('اتباع لـ') }}</dt><dd><RouterLink :to="`/used/print/sale/${d.sale.id}`">{{ d.sale.customer_name || $t('مشتري') }} · <span class="mono ltr">{{ d.sale.code }}</span></RouterLink></dd></template>
               </dl>
             </div>
+          </section>
+
+          <section v-if="photos.length || canPhoto" class="panel">
+            <div class="panel-head"><h2>{{ $t('صور الجهاز') }}</h2><span class="caption t-3">{{ $t('{0} من 8', [photos.length]) }}</span></div>
+            <div class="panel-body"><PhotoShots v-model="photos" upload="/api/v1/used/photos?kind=device" :max="8" :removable="false" :can-add="canPhoto" :title="$t('صوّر الجهاز')" @added="savePhoto" /></div>
           </section>
 
           <section v-if="checkList.length || dev.inspection?.battery != null" class="panel">
@@ -151,6 +156,7 @@
         <UiButton variant="ghost" @click="editOpen = false">{{ $t('إلغاء') }}</UiButton>
       </template>
     </UiModal>
+    <UsedLabelDialog :devices="labelList" @close="labelList = null" />
   </div>
 </template>
 <script setup lang="ts">
@@ -161,8 +167,11 @@ import { UiBadge, UiButton, UiField, UiIcon, UiInput, UiModal, UiSelect, UiSkele
 import { api, errText } from '../../api';
 import { can, me } from '../session';
 import { t } from '../../i18n';
-import { UG_CATEGORY, UG_CHECKS, UG_COST, UG_GRADE, UG_MOVE, UG_STATUS, UG_TONE, deviceName, options, printDeviceLabels } from '../used';
+import { UG_CATEGORY, UG_CHECKS, UG_COST, UG_GRADE, UG_MOVE, UG_STATUS, UG_TONE, deviceName, options } from '../used';
+import UsedLabelDialog from '../components/UsedLabelDialog.vue';
+import PhotoShots from '../components/PhotoShots.vue';
 import '../used.css';
+const labelList = ref<any[] | null>(null);
 
 /** One used device: what it is, its inspection, what it cost and may sell for, and everything that happened to it. */
 const route = useRoute();
@@ -171,6 +180,8 @@ const dev = computed(() => d.value?.device || {});
 const cur = computed(() => me.value?.tenant.currency || 'EGP');
 const active = computed(() => ['purchased', 'inspection', 'maintenance', 'ready', 'reserved'].includes(dev.value.status));
 const sellable = computed(() => ['ready', 'reserved'].includes(dev.value.status));
+const photos = ref<any[]>([]);
+const canPhoto = computed(() => active.value && (can('used.inspect') || can('used.buy')));
 const checkList = computed(() => Object.entries(dev.value.inspection?.checks || {}));
 const timeline = computed(() => [...(d.value?.events || [])].reverse().map((e: any) => ({ at: e.created_at, ...eventText(e) })));
 function eventText(e: any): { title: string; text?: string; tone?: any } {
@@ -196,7 +207,11 @@ function inspectionText(n?: string | null) {
   }).filter(Boolean).join(' · ');
 }
 
-async function load() { try { d.value = await api.get(`/api/v1/used/devices/${route.params.id}`); } catch (e) { toast.error(errText(e)); } }
+async function load() { try { d.value = await api.get(`/api/v1/used/devices/${route.params.id}`); photos.value = [...(d.value.device.photos || [])]; } catch (e) { toast.error(errText(e)); } }
+async function savePhoto(mediaId: string) {
+  try { await api.post(`/api/v1/used/devices/${dev.value.id}/photos`, { media_id: mediaId }); toast.success(t('الصورة اتحفظت')); } catch (e) { toast.error(errText(e)); }
+  await load();
+}
 async function move(to: string) {
   let note: string | null = null;
   if (to === 'written_off') { note = await prompt({ title: t('شطب الجهاز'), label: t('ليه هيتشطب؟'), placeholder: t('وقع واتكسر، طلع مسروق …'), confirmLabel: t('اشطبه') }); if (!note) return; }

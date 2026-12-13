@@ -61,6 +61,27 @@ The owner gets them all; switching the module on gives nobody else anything. The
 Every `/used/*` route answers `403 module_disabled`; the menu hides the group; every row stays. Switching it back on shows it all
 again. While it is on, the old «شراء المستعمل» page (trade-in into shop stock) leaves the menu; its records and address remain.
 
+## Photos at purchase (optional)
+
+- **Seller's ID card** (front and back, up to 2) and **device photos** (screen, back, scratches, up to 8) can be taken at purchase,
+  from the camera (webcam on the PC, the phone's camera) or chosen from a file. None is required.
+- Pictures are decoded and re-encoded by the server (EXIF and location gone) and stored **private** (`media_assets.kind` `id_card` /
+  `used`). They are served only through `GET /api/v1/used/photos/:id/:size`: a device photo to anyone with `used.view`, an ID card
+  only with `used.buy`. Uploading an ID card needs `used.buy` and is written in the audit log; the bench (`used.inspect`) may add
+  device photos but not ID cards.
+- A purchase may only carry this store's own pictures of the right kind (`ownPhotos`), checked inside the purchase transaction.
+- The A4 purchase invoice prints «صورة البطاقة: محفوظة في البرنامج»; the pictures themselves show above it on screen only.
+- A device page shows its photos and takes more later (`POST /used/devices/:id/photos`), up to 8; a bought device's photos are kept.
+
+## Device labels
+
+Every «print labels» button (purchase invoice, devices list, device page) opens a dialog first:
+size (50 × 25, 60 × 40, or width × height typed), printer dpi, what the barcode reads (device code, or the IMEI/serial — the scan
+finds the device either way), which lines show (name, IMEI/serial, price, the numbers under the bars, the shop name), a line of
+text under the barcode, and a nudge in mm for a printer that prints off-centre. The name and number on each label can be edited
+there (only on the label). The choices stay on that PC (`localStorage ros.used.labels`). The label page prints one label per page
+for every sticker size, the typed size included.
+
 ## Not in phase 1
 
 Returns and refunds after a sale beyond cancelling, expense categories, stocktaking with scan and approval, reports and exports,

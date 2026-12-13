@@ -4,12 +4,15 @@ import { row, rows, withTenant } from '../../platform/db';
 import { errors } from '../../platform/errors';
 import { actorOf, idParam, like, optText, page } from '../../platform/http';
 import { can, need, needAny, needModule, staff, tenant } from '../../platform/auth';
+import fs from 'node:fs';
+import { IMAGE_TYPES, MAX_IMAGE_BYTES, storeImage, variantPath } from '../../platform/media';
+import { auditIn } from '../../platform/audit';
 import { num } from '../inventory/service';
 import { m2 } from '../pos/service';
 import { EXPENSE_KINDS, REPORTS, type Report, approveCount, cancelCount, countView, report, returnFromBuyer, returnToSeller, scanCount, startCount, submitCount, toCsv } from './more';
 import {
   type UgCtx, CATEGORIES, COST_KINDS, GRADES, METHODS, STATUSES, ACTIVE, MOVES,
-  addCost, boxCash, boxEntry, cancelPurchase, cancelSale, closeBox, createPurchase, createSale, deviceOut, editDevice, inspectDevice,
+  addCost, addDevicePhoto, boxCash, boxEntry, cancelPurchase, cancelSale, closeBox, createPurchase, createSale, deviceOut, editDevice, inspectDevice,
   moveDevice, setAsking, settleAccount, summary, transferWithShop,
 } from './core';
 
@@ -29,15 +32,50 @@ const ctxOf = (req: FastifyRequest): UgCtx => {
 const seesCost = (req: FastifyRequest) => can(req, 'used.profit') || can(req, 'used.buy');
 const today = (tz: string) => new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
-const person = z.object({ account_id: uuid.nullish(), name: optText(80), phone: z.string().trim().max(30).nullish(), national_id: optText(30) });
+const person = z.object({ account_id: uuid.nullish(), name: optText(80), phone: z.string().trim().max(30).nullish(), national_id: optText(30), id_photos: z.array(uuid).max(2).optional() });
 const deviceIn = z.object({
   category: z.enum(CATEGORIES).default('phone'), brand: z.string().trim().min(1).max(40), model: z.string().trim().min(1).max(60), details: optText(120),
   imei1: optText(20), imei2: optText(20), serial: optText(40), grade: z.enum(GRADES).default('good'), accessories: optText(200),
-  evaluated: money.nullish(), cost: money, asking: money.nullish(), note: optText(300),
+  evaluated: money.nullish(), cost: money, asking: money.nullish(), note: optText(300), photos: z.array(uuid).max(8).optional(),
 });
 
 export async function usedRoutes(app: FastifyInstance) {
   app.addHook('preHandler', needModule('used_goods'));
+  app.addContentTypeParser(IMAGE_TYPES, { parseAs: 'buffer', bodyLimit: MAX_IMAGE_BYTES }, (_req, body, done) => done(null, body));
+
+  /* ---------------------------------------------------------------- photos: optional, private */
+  /** A device's photo or the seller's ID card: decoded and re-encoded (EXIF and location gone), and never public. */
+  app.post('/used/photos', { preHandler: needAny('used.buy', 'used.inspect'), bodyLimit: MAX_IMAGE_BYTES }, async (req, reply) => {
+    const t = tenant(req); const s = staff(req);
+    const q = z.object({ kind: z.enum(['device', 'id']).default('device') }).parse(req.query || {});
+    if (q.kind === 'id' && !can(req, 'used.buy')) throw errors.forbidden('The ID card is taken with a purchase', 'used.buy');
+    const mime = String(req.headers['content-type'] || '').split(';')[0].trim();
+    if (!Buffer.isBuffer(req.body)) throw errors.badMedia();
+    const kind = q.kind === 'id' ? 'id_card' : 'used';
+    const img = await storeImage(req.body as Buffer, mime, kind);
+    const m = await withTenant(t.id, async (c) => {
+      const r = await row<any>(c, `INSERT INTO media_assets(tenant_id, kind, sha256, mime, bytes, width, height, storage_key, variants, is_public, created_by, original_name) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,false,$10,$11) RETURNING id`,
+        [t.id, kind, img.sha256, img.mime, img.bytes, img.width, img.height, img.storageKey, JSON.stringify(img.variants), s?.id ?? null, decodeURIComponent(String(req.headers['x-file-name'] || '')).slice(0, 200) || null]);
+      if (kind === 'id_card') await auditIn(c, { tenantId: t.id, actor: actorOf(req), action: 'used.id_photo', target: { type: 'media', id: r!.id }, after: { bytes: img.bytes } });
+      return r;
+    });
+    reply.code(201);
+    return { media_id: m!.id, sm: `/api/v1/used/photos/${m!.id}/sm` };
+  });
+  /** The photo itself: a device's to whoever sees used goods, an ID card only to who buys devices. */
+  app.get('/used/photos/:id/:size', { preHandler: need('used.view') }, async (req, reply) => {
+    const t = tenant(req); const p = z.object({ id: uuid, size: z.enum(['sm', 'md']) }).parse(req.params);
+    const m = await withTenant(t.id, (c) => row<any>(c, `SELECT storage_key, kind FROM media_assets WHERE tenant_id=$1 AND id=$2 AND kind IN ('used','id_card') AND status='active'`, [t.id, p.id]));
+    if (m?.kind === 'id_card' && !can(req, 'used.buy')) return reply.code(404).send({ error: 'not_found' });
+    const file = m ? variantPath(m.storage_key, p.size) : null;
+    if (!file) return reply.code(404).send({ error: 'not_found' });
+    reply.header('Content-Type', 'image/webp').header('Cache-Control', 'private, max-age=3600').header('X-Content-Type-Options', 'nosniff');
+    return reply.send(fs.createReadStream(file));
+  });
+  app.post('/used/devices/:id/photos', { preHandler: needAny('used.buy', 'used.inspect') }, async (req) => {
+    const t = tenant(req); const { id } = idParam.parse(req.params); const b = z.object({ media_id: uuid }).parse(req.body);
+    return withTenant(t.id, async (c) => deviceOut(await addDevicePhoto(c, ctxOf(req), id, b.media_id), seesCost(req)));
+  });
 
   /* ---------------------------------------------------------------- the dashboard */
   app.get('/used/summary', { preHandler: need('used.view') }, async (req) => {
@@ -96,7 +134,7 @@ export async function usedRoutes(app: FastifyInstance) {
       const cost = seesCost(req);
       const events = await rows<any>(c, `SELECT id, kind, from_status, to_status, amount, cost_kind, doc_code, note, by_label, created_at FROM ug_events WHERE tenant_id=$1 AND device_id=$2 ORDER BY created_at, id`, [t.id, id]);
       const purchase = await row<any>(c, `SELECT id, code, seller_name, seller_phone, created_at, status FROM ug_purchases WHERE tenant_id=$1 AND id=$2`, [t.id, d.purchase_id]);
-      const sale = d.sale_id ? await row<any>(c, `SELECT s.id, s.code, s.customer_name, s.customer_phone, s.created_at, s.status, l.warranty_until,
+      const sale = d.sale_id ? await row<any>(c, `SELECT s.id, s.code, s.customer_name, s.customer_phone, s.created_at, s.status, to_char(l.warranty_until, 'YYYY-MM-DD') AS warranty_until,
             (l.warranty_until IS NOT NULL AND l.warranty_until >= (now() AT TIME ZONE $3)::date) AS in_warranty
           FROM ug_sales s LEFT JOIN ug_sale_lines l ON l.sale_id=s.id AND l.tenant_id=s.tenant_id AND l.device_id=$4 WHERE s.tenant_id=$1 AND s.id=$2`, [t.id, d.sale_id, t.timezone, d.id]) : null;
       return {
@@ -193,7 +231,8 @@ export async function usedRoutes(app: FastifyInstance) {
           LEFT JOIN ug_accounts a ON a.id=p.account_id AND a.tenant_id=p.tenant_id WHERE p.tenant_id=$1 AND p.id=$2`, [t.id, id]);
       if (!p) throw errors.notFound('Purchase');
       const devices = await rows<any>(c, `SELECT * FROM ug_devices WHERE tenant_id=$1 AND purchase_id=$2 ORDER BY code`, [t.id, id]);
-      return { purchase: { ...p, total: num(p.total), paid: num(p.paid), rest: m2(num(p.total) - num(p.paid)) }, devices: devices.map((d) => deviceOut(d, true)) };
+      const ids = can(req, 'used.buy') ? (p.id_photos || []).map((pid: string) => ({ id: pid, sm: `/api/v1/used/photos/${pid}/sm`, md: `/api/v1/used/photos/${pid}/md` })) : [];
+      return { purchase: { ...p, id_photos: ids, has_id_photo: (p.id_photos || []).length > 0, total: num(p.total), paid: num(p.paid), rest: m2(num(p.total) - num(p.paid)) }, devices: devices.map((d) => deviceOut(d, true)) };
     });
   });
   app.post('/used/purchases/:id/cancel', { preHandler: need('used.cancel') }, async (req) => {
@@ -221,7 +260,7 @@ export async function usedRoutes(app: FastifyInstance) {
     return withTenant(t.id, async (c) => {
       const s = await row<any>(c, `SELECT s.*, b.name AS branch_name FROM ug_sales s LEFT JOIN branches b ON b.id=s.branch_id AND b.tenant_id=s.tenant_id WHERE s.tenant_id=$1 AND s.id=$2`, [t.id, id]);
       if (!s) throw errors.notFound('Sale');
-      const lines = await rows<any>(c, `SELECT l.price, l.net, l.cost, l.warranty_until, l.returned_at, r.code AS return_code, r.amount AS refunded,
+      const lines = await rows<any>(c, `SELECT l.price, l.net, l.cost, to_char(l.warranty_until, 'YYYY-MM-DD') AS warranty_until, l.returned_at, r.code AS return_code, r.amount AS refunded,
             (l.warranty_until IS NOT NULL AND l.warranty_until >= (now() AT TIME ZONE $3)::date) AS in_warranty,
             d.id AS device_id, d.code, d.category, d.brand, d.model, d.details, d.imei1, d.imei2, d.serial, d.grade, d.accessories
           FROM ug_sale_lines l JOIN ug_devices d ON d.id=l.device_id AND d.tenant_id=l.tenant_id LEFT JOIN ug_returns r ON r.id=l.return_id AND r.tenant_id=l.tenant_id

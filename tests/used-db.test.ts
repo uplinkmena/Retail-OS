@@ -550,3 +550,49 @@ test('the new doors each need their own permission', { skip }, async () => {
   assert.match(String(csv.headers['content-type']), /text\/csv/);
   await Promise.all([viewer.close(), exporter.close()]);
 });
+
+/* ---------------------------------------------------------------- optional photos: the device and the seller's ID card */
+
+const { randomBytes } = require('node:crypto');
+/** A stored picture's row, as the photo door leaves it (the file itself is not needed for these checks). */
+const photo = (kind: string, tenantId = A.tenant.id) => U(async (c) => (await c.query(
+  `INSERT INTO media_assets(tenant_id, kind, sha256, mime, bytes, width, height, storage_key, is_public) VALUES ($1,$2,$3,'image/webp',100,10,10,$4,false) RETURNING id`,
+  [tenantId, kind, randomBytes(32).toString('hex'), `blobs/aa/bb/${randomBytes(32).toString('hex')}`])).rows[0].id as string, tenantId);
+const purchases = () => U(async (c) => Number((await c.query(`SELECT count(*) AS n FROM ug_purchases WHERE tenant_id=$1`, [A.tenant.id])).rows[0].n));
+
+test('photos at purchase are optional, must be this shop\'s own and of the right kind, and a device takes 8 at most', { skip }, async () => {
+  const dev = await photo('used'); const card = await photo('id_card'); const elsewhere = await photo('used', B.tenant.id);
+  const r = await buy([{ ...phone, imei1: nextImei(), cost: 500, photos: [dev] }], 0, { name: 'بائع بصورة', phone: '01055556666', id_photos: [card] });
+  const p = await U((c) => c.query(`SELECT id_photos FROM ug_purchases WHERE tenant_id=$1 AND id=$2`, [A.tenant.id, r.purchase.id]));
+  assert.deepEqual(p.rows[0].id_photos, [card]);
+  assert.deepEqual(r.devices[0].photos, [dev]);
+  assert.deepEqual(ug!.deviceOut(r.devices[0], false).photos.map((x: any) => x.id), [dev]);
+  const n0 = await purchases();
+  await assert.rejects(buy([{ ...phone, imei1: nextImei(), cost: 100, photos: [elsewhere] }], 0), 'another shop\'s picture');
+  await assert.rejects(buy([{ ...phone, imei1: nextImei(), cost: 100, photos: [card] }], 0), 'an ID card is not a device photo');
+  await assert.rejects(buy([{ ...phone, imei1: nextImei(), cost: 100 }], 0, { name: 'س', id_photos: [dev] }), 'a device photo is not an ID card');
+  assert.equal(await purchases(), n0, 'a refused purchase leaves nothing behind');
+  // taken later on the bench, up to 8
+  for (let i = 0; i < 7; i++) await U(async (c) => ug!.addDevicePhoto(c, uctx(), r.devices[0].id, await photo('used')));
+  const full = await U((c) => c.query(`SELECT cardinality(photos) AS n FROM ug_devices WHERE tenant_id=$1 AND id=$2`, [A.tenant.id, r.devices[0].id]));
+  assert.equal(full.rows[0].n, 8);
+  const ninth = await photo('used');
+  await assert.rejects(U((c) => ug!.addDevicePhoto(c, uctx(), r.devices[0].id, ninth)), /Too many photos/);
+});
+
+test('the seller\'s ID card is seen and taken only by who buys devices', { skip }, async () => {
+  const card = await photo('id_card');
+  const r = await buy([{ ...phone, imei1: nextImei(), cost: 300 }], 0, { name: 'بائع تاني', id_photos: [card] });
+  const viewer = await appFor(['used_goods'], ['used.view']);
+  const inspector = await appFor(['used_goods'], ['used.view', 'used.inspect']);
+  const buyer = await appFor(['used_goods'], ['used.view', 'used.buy']);
+  const seen = (await viewer.inject({ method: 'GET', url: `/api/v1/used/purchases/${r.purchase.id}` })).json().purchase;
+  assert.deepEqual([seen.has_id_photo, seen.id_photos.length], [true, 0], 'the viewer knows it is kept, and does not see it');
+  const shown = (await buyer.inject({ method: 'GET', url: `/api/v1/used/purchases/${r.purchase.id}` })).json().purchase;
+  assert.equal(shown.id_photos[0].id, card);
+  assert.equal((await viewer.inject({ method: 'GET', url: `/api/v1/used/photos/${card}/sm` })).statusCode, 404, 'not even its address answers');
+  const png = Buffer.from('89504e470d0a1a0a', 'hex');
+  assert.equal((await viewer.inject({ method: 'POST', url: '/api/v1/used/photos?kind=device', headers: { 'content-type': 'image/png' }, payload: png })).statusCode, 403);
+  assert.equal((await inspector.inject({ method: 'POST', url: '/api/v1/used/photos?kind=id', headers: { 'content-type': 'image/png' }, payload: png })).statusCode, 403, 'the bench takes device photos, not ID cards');
+  await Promise.all([viewer.close(), inspector.close(), buyer.close()]);
+});

@@ -81,10 +81,42 @@ export function useUsedBranch() {
 }
 
 /** Labels for devices on the 50 × 25 mm serial sticker: the shop's code as the barcode (UG-000123), the model and IMEI as words. */
-export function printDeviceLabels(devices: any[], withPrice = true) {
-  let dpi = 203; try { dpi = localStorage.getItem('ros.labels.dpi') === '300' ? 300 : 203; } catch { /* private mode */ }
-  const items = devices.map((d) => ({ name: deviceName(d), variant_name: d.imei1 || d.serial || null, barcode: d.code, price: d.asking ?? null, qty: 1 }));
-  const job = { at: Date.now(), opts: { template: 'serial', price: withPrice && items.every((i) => i.price != null), store: false, dpi }, items };
+/** How used-device labels print on this PC (chosen in the label dialog, kept for next time). */
+export type UsedLabelOpts = {
+  size: 'serial' | 'shelf' | 'custom'; w: number; h: number; dpi: 203 | 300; barcode: 'code' | 'imei';
+  name: boolean; line: boolean; price: boolean; codeText: boolean; store: boolean; under: string; dx: number; dy: number;
+};
+export const USED_LABEL_DEFAULT: UsedLabelOpts = { size: 'serial', w: 50, h: 25, dpi: 203, barcode: 'code', name: true, line: true, price: true, codeText: true, store: false, under: '', dx: 0, dy: 0 };
+const LABEL_KEY = 'ros.used.labels';
+const clampN = (v: any, lo: number, hi: number, d: number) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+function cleanLabelOpts(s: any, dpi: 203 | 300): UsedLabelOpts {
+  const D = USED_LABEL_DEFAULT; const b = (v: any, d: boolean) => (typeof v === 'boolean' ? v : d);
+  return {
+    size: ['serial', 'shelf', 'custom'].includes(s?.size) ? s.size : D.size, w: clampN(s?.w, 25, 100, D.w), h: clampN(s?.h, 15, 80, D.h),
+    dpi: Number(s?.dpi) === 300 ? 300 : Number(s?.dpi) === 203 ? 203 : dpi, barcode: s?.barcode === 'imei' ? 'imei' : 'code',
+    name: b(s?.name, D.name), line: b(s?.line, D.line), price: b(s?.price, D.price), codeText: b(s?.codeText, D.codeText), store: b(s?.store, D.store),
+    under: typeof s?.under === 'string' ? s.under.slice(0, 40) : '', dx: clampN(s?.dx, -5, 10, 0), dy: clampN(s?.dy, -5, 10, 0),
+  };
+}
+export function loadUsedLabelOpts(): UsedLabelOpts {
+  let dpi: 203 | 300 = 203; let saved: any = null;
+  try { dpi = localStorage.getItem('ros.labels.dpi') === '300' ? 300 : 203; saved = JSON.parse(localStorage.getItem(LABEL_KEY) || 'null'); } catch { /* private mode */ }
+  return cleanLabelOpts(saved, dpi);
+}
+export function saveUsedLabelOpts(o: UsedLabelOpts) { try { localStorage.setItem(LABEL_KEY, JSON.stringify(cleanLabelOpts(o, o.dpi))); } catch { /* private mode */ } }
+/** The label's size, and the room its bars get (the same numbers the label page uses). */
+export function labelRoom(o: UsedLabelOpts): { labelW: number; labelH: number; w: number; h: number } {
+  if (o.size === 'shelf') return { labelW: 60, labelH: 40, w: 56, h: 9 };
+  if (o.size === 'custom') { const W = clampN(o.w, 25, 100, 50), H = clampN(o.h, 15, 80, 25); return { labelW: W, labelH: H, w: W - 2, h: Math.min(14, Math.max(6, Math.round(H * 0.38))) }; }
+  return { labelW: 50, labelH: 25, w: 48, h: 10 };
+}
+/** What the bars read: the device code (short, read here) or its IMEI/serial (read anywhere); the scan finds the device either way. */
+export const labelBarcode = (r: { code: string; imei?: string }, o: UsedLabelOpts) => (o.barcode === 'imei' && r.imei ? String(r.imei).replace(/\s+/g, '') : r.code);
+export function printUsedLabels(rows: { code: string; imei?: string; name?: string; line?: string; price?: number | null; qty?: number }[], o: UsedLabelOpts) {
+  const items = rows.map((r) => ({ name: o.name ? (r.name || '').trim() : '', line: o.line ? (r.line || '').trim() : '', barcode: labelBarcode(r, o), price: r.price ?? null, qty: clampN(r.qty, 1, 20, 1) }));
+  const room = labelRoom(o);
+  const job = { at: Date.now(), opts: { template: o.size, w: room.labelW, h: room.labelH, price: o.price && items.some((i) => i.price != null), store: o.store, dpi: o.dpi,
+    code_text: o.codeText, under: o.under.trim(), dx: o.dx, dy: o.dy, used: true }, items };
   try { localStorage.setItem('ros.labels.print', JSON.stringify(job)); } catch { /* private mode */ }
   window.open('/labels/print', '_blank');
 }

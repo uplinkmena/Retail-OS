@@ -2,7 +2,7 @@
   <div class="stack lg">
     <PageHeader :title="$t('أجهزة المستعمل')" :description="$t('كل جهاز برقمه: اتشترى إمتى وبكام، حالته فين، واتصرف عليه إيه. ابحث بالـ IMEI أو الموديل أو امسح باركود الجهاز.')">
       <template #actions>
-        <UiButton v-if="items.length" variant="secondary" icon="barcode" @click="printDeviceLabels(items)">{{ $t('اطبع ملصقات الـ {0} جهاز', [items.length]) }}</UiButton>
+        <UiButton v-if="items.length" variant="secondary" icon="barcode" @click="labelList = items">{{ $t('اطبع ملصقات الـ {0} جهاز', [items.length]) }}</UiButton>
         <UiButton v-if="can('used.buy')" variant="primary" icon="plus" to="/used/buy">{{ $t('شراء جهاز') }}</UiButton>
       </template>
     </PageHeader>
@@ -36,6 +36,7 @@
         <UiPagination :offset="offset" :limit="limit" :count="items.length" :total="total" @change="(o: number) => { offset = o; reload(); }" />
       </div>
     </section>
+    <UsedLabelDialog :devices="labelList" @close="labelList = null" />
   </div>
 </template>
 <script setup lang="ts">
@@ -47,8 +48,10 @@ import { api, errText, qs } from '../../api';
 import { can } from '../session';
 import { useQueryState } from '../../shell/useQuery';
 import { t } from '../../i18n';
-import { UG_CATEGORY, UG_GRADE, UG_STATUS, UG_TONE, deviceName, options, printDeviceLabels, useUsedBranch } from '../used';
+import { UG_CATEGORY, UG_GRADE, UG_STATUS, UG_TONE, deviceName, options, useUsedBranch } from '../used';
+import UsedLabelDialog from '../components/UsedLabelDialog.vue';
 import '../used.css';
+const labelList = ref<any[] | null>(null);
 
 /** The used devices, by where they are in their life: in the shop, ready to sell, on the bench, gone. */
 const router = useRouter();

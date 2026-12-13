@@ -4,7 +4,7 @@
       <strong>{{ $t('معاينة الطباعة: {0} ملصق', [labels.length]) }}</strong>
       <span class="grow"></span>
       <button type="button" class="ui-btn primary" @click="doPrint">{{ $t('طباعة') }}</button>
-      <button v-if="job?.opts.template !== 'serial'" type="button" class="ui-btn secondary" :disabled="marked" @click="markPrinted">{{ marked ? $t('اتسجّلت ✓') : $t('تم، سجّل إنها اتطبعت') }}</button>
+      <button v-if="job?.opts.template !== 'serial' && !job?.opts.used" type="button" class="ui-btn secondary" :disabled="marked" @click="markPrinted">{{ marked ? $t('اتسجّلت ✓') : $t('تم، سجّل إنها اتطبعت') }}</button>
     </div>
     <p v-if="!job" class="lp-empty no-print">{{ $t('مفيش قائمة طباعة. ارجع لصفحة الملصقات.') }}</p>
     <div v-if="tooWide.length" class="lp-warn no-print" role="alert">
@@ -12,11 +12,15 @@
       <span>{{ $t('محتاج ملصق عرضه {0} مم على الأقل، زي «ملصق سيريال 50×25 مم». البرنامج مش هيصغّر الباركود عن الحد الآمن.', [fmtNum(needMm, 1)]) }}</span>
     </div>
     <div class="lp-sheet">
-      <div v-for="(l, i) in labels" :key="i" class="lp-label">
-        <div v-if="job?.opts.store" class="lp-store">{{ store }}</div>
-        <div class="lp-name">{{ l.name }}<span v-if="l.variant_name"> — {{ l.variant_name }}</span></div>
-        <div v-if="job?.opts.price" class="lp-price"><span class="lp-amount">{{ fmtNum(l.price, 2) }}</span> <span class="lp-cur">{{ currencyLabel(currency) }}</span><span v-if="l.sold_by_weight" class="lp-unit"> / {{ l.unit }}</span></div>
-        <div class="lp-code" v-html="svg(l)"></div>
+      <div v-for="(l, i) in labels" :key="i" class="lp-label" :style="labelStyle">
+        <div class="lp-in" :style="inStyle">
+          <div v-if="job?.opts.store" class="lp-store">{{ store }}</div>
+          <div v-if="l.name" class="lp-name" :class="{ one: l.line }">{{ l.name }}<span v-if="l.variant_name"> — {{ l.variant_name }}</span></div>
+          <div v-if="l.line" class="lp-line">{{ l.line }}</div>
+          <div v-if="job?.opts.price && l.price != null" class="lp-price"><span class="lp-amount">{{ fmtNum(l.price, 2) }}</span> <span class="lp-cur">{{ currencyLabel(currency) }}</span><span v-if="l.sold_by_weight" class="lp-unit"> / {{ l.unit }}</span></div>
+          <div class="lp-code" v-html="svg(l)"></div>
+          <div v-if="job?.opts.under" class="lp-under">{{ job.opts.under }}</div>
+        </div>
       </div>
     </div>
   </div>
@@ -41,7 +45,13 @@ const currency = computed(() => me.value?.tenant.currency || 'EGP');
  * whole printer dots at the size the printer really prints (see fitBarcode), never stretched to fill the space or squeezed into it.
  */
 const ROOM: Record<string, { w: number; h: number }> = { shelf: { w: 56, h: 9 }, sticker: { w: 36, h: 9 }, serial: { w: 48, h: 10 }, a4: { w: 66, h: 11 } };
-const room = () => ROOM[job.value?.opts.template] || ROOM.shelf;
+const clamp = (v: any, lo: number, hi: number, d: number) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
+/** A label size the owner typed (width × height in mm): the bars get its width less 1 mm each side, and about 38% of its height. */
+const custom = () => { const w = clamp(job.value?.opts.w, 25, 100, 50), h = clamp(job.value?.opts.h, 15, 80, 25); return { W: w, H: h, w: w - 2, h: Math.min(14, Math.max(6, Math.round(h * 0.38))) }; };
+const room = () => (job.value?.opts.template === 'custom' ? custom() : ROOM[job.value?.opts.template] || ROOM.shelf);
+const labelStyle = computed(() => (job.value?.opts.template === 'custom' ? { width: `${custom().W}mm`, height: `${custom().H}mm` } : undefined));
+/** A printer that prints a little off-centre: the whole face moves by what the owner set (mm), the label itself stays where it is. */
+const inStyle = computed(() => { const dx = clamp(job.value?.opts.dx, -5, 10, 0), dy = clamp(job.value?.opts.dy, -5, 10, 0); return dx || dy ? { transform: `translate(${dx}mm, ${dy}mm)` } : undefined; });
 /** Dots per inch of the printer: thermal sticker printers are 203 (most) or 300; an A4 sheet goes to an office printer. */
 const dpi = () => (job.value?.opts.template === 'a4' ? 600 : Number(job.value?.opts.dpi) === 300 ? 300 : 203);
 const codeOf = (l: any) => l.barcode || l.sku || l.product_sku || '';
@@ -53,7 +63,7 @@ function svg(l: any) {
   if (!code) return '';
   const fit = fitOf(l);
   if (!fit) return `<span class="lp-codetext">${String(code).replace(/[<&>"]/g, '')}</span>`;
-  return toSvgMm(code, { moduleMm: fit.moduleMm, heightMm: room().h });
+  return toSvgMm(code, { moduleMm: fit.moduleMm, heightMm: room().h, text: job.value?.opts.code_text !== false });
 }
 function doPrint() { if (job.value?.opts.template === 'a4') void printPage('a4'); else window.print(); }
 async function markPrinted() {
@@ -65,7 +75,8 @@ onMounted(async () => {
   if (!me.value) await loadMe();
   document.title = t('طباعة الملصقات');
   const st = document.createElement('style');
-  st.textContent = `@media print { @page { ${PAGE[job.value?.opts.template] || PAGE.shelf} } }`;
+  const page = job.value?.opts.template === 'custom' ? `size: ${custom().W}mm ${custom().H}mm; margin: 0` : PAGE[job.value?.opts.template] || PAGE.shelf;
+  st.textContent = `@media print { @page { ${page} } }`;
   document.head.appendChild(st);
 });
 </script>
@@ -83,6 +94,14 @@ onMounted(async () => {
 .lp-code svg{display:block;margin:1mm auto 0;flex:none}
 .lp-warn{display:flex;flex-direction:column;gap:4px;margin:12px 16px 0;padding:12px 14px;border:1px solid var(--danger,#b42318);border-radius:var(--r-2,8px);background:var(--danger-soft,#fdecea);color:var(--ink,#000)}
 .lp-codetext{font-family:monospace;font-size:9pt}
+.lp-in{display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;min-width:0}
+.lp-name.one{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.lp-line{font-family:monospace;font-size:7pt;line-height:1.2;direction:ltr;unicode-bidi:isolate}
+.lp-under{font-size:6.5pt;line-height:1.2}
+/* a size the owner typed */
+.lp-custom .lp-label{padding:1mm}
+.lp-custom .lp-name{font-size:7.5pt}
+.lp-custom .lp-amount{font-size:10pt}
 /* shelf tag 60 × 40 mm: the price is the hero */
 .lp-shelf .lp-label{width:60mm;height:40mm}
 .lp-shelf .lp-amount{font-size:22pt}
@@ -103,8 +122,8 @@ onMounted(async () => {
 @media print{
   .no-print{display:none!important}
   .lp-label{border:0}
-  .lp-shelf .lp-sheet,.lp-sticker .lp-sheet{display:block;padding:0}
-  .lp-shelf .lp-label,.lp-sticker .lp-label{page-break-after:always;break-after:page;margin:0}
+  .lp-shelf .lp-sheet,.lp-sticker .lp-sheet,.lp-serial .lp-sheet,.lp-custom .lp-sheet{display:block;padding:0}
+  .lp-shelf .lp-label,.lp-sticker .lp-label,.lp-serial .lp-label,.lp-custom .lp-label{page-break-after:always;break-after:page;margin:0}
   .lp-a4 .lp-sheet{padding:0}
 }
 </style>
