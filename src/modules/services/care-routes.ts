@@ -224,7 +224,7 @@ export async function careRoutes(app: FastifyInstance) {
       branch_id: z.string().uuid(), device: z.string().trim().min(2).max(120), offered: z.coerce.number().min(0).max(1e9),
       customer_id: z.string().uuid().nullish(), customer_label: optText(80), phone: phoneSchema,
       imei: optText(40), grade: z.enum(GRADES).default('good'),
-      checks: z.record(z.union([z.boolean(), z.string().max(120)])).default({}), note: optText(400),
+      checks: z.record(z.string(), z.union([z.boolean(), z.string().max(120)])).default({}), note: optText(400),
     }).parse(req.body);
     const t = tenant(req);
     const out = await withTenant(t.id, (c) => quoteTradeIn(c, serviceCtx(req), b));

@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import sharp from 'sharp';
+import sharp, { type Metadata } from 'sharp';
 import { config } from '../config';
 import { errors } from './errors';
 import { sha256 } from './crypto';
@@ -40,7 +40,7 @@ export type StoredImage = { sha256: string; mime: string; bytes: number; width: 
 export async function storeImage(buf: Buffer, mime: string, kind: keyof typeof SIZES): Promise<StoredImage> {
   if (!IMAGE_TYPES.includes(mime)) throw errors.badMedia();
   if (buf.length > MAX_IMAGE_BYTES) throw errors.tooLarge('Image is larger than 8 MB');
-  let meta: sharp.Metadata;
+  let meta: Metadata;
   try { meta = await sharp(buf, { limitInputPixels: 40_000_000 }).metadata(); } catch { throw errors.badMedia(); }
   if (!meta.format || !['jpeg', 'png', 'webp', 'gif'].includes(meta.format)) throw errors.badMedia();
   const sha = sha256(buf);

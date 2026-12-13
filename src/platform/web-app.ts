@@ -44,7 +44,7 @@ export async function registerWebApp(app: FastifyInstance, webDist: string): Pro
     root: webDist, prefix: '/', decorateReply: true, wildcard: false, index: false,
     // the rule is set per file below; the plugin's own one-size header would overwrite it
     cacheControl: false,
-    setHeaders: (res, file) => { res.setHeader('Cache-Control', cacheRule(path.relative(webDist, file).split(path.sep).join('/'))); },
+    setHeaders: (res, file) => { res.header('Cache-Control', cacheRule(path.relative(webDist, file).split(path.sep).join('/'))); },
   });
   app.setNotFoundHandler(async (req, reply) => {
     const url = req.url.split('?')[0];

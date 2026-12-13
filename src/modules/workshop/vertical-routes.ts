@@ -53,7 +53,7 @@ export async function tailorRoutes(app: FastifyInstance) {
   });
   const personIn = z.object({ person: z.string().trim().min(2).max(80), gender: z.enum(['male', 'female', 'child']).default('male'), notes: optText(300) });
   app.post('/tailor/profiles', { preHandler: need('job.manage') }, async (req, reply) => {
-    const t = tenant(req); const b = personIn.extend({ customer_id: uuid, sizes: z.record(z.any()).optional() }).parse(req.body); reply.code(201);
+    const t = tenant(req); const b = personIn.extend({ customer_id: uuid, sizes: z.record(z.string(), z.any()).optional() }).parse(req.body); reply.code(201);
     return withTenant(t.id, async (c) => { const p = await createProfile(c, tctx(req), b); if (b.sizes) await saveSizes(c, tctx(req), p.id, b.sizes); return { id: p.id }; });
   });
   app.put('/tailor/profiles/:id', { preHandler: need('job.manage') }, async (req) => {
@@ -61,7 +61,7 @@ export async function tailorRoutes(app: FastifyInstance) {
     return withTenant(t.id, async (c) => ({ id: (await updateProfile(c, tctx(req), id, b)).id }));
   });
   app.post('/tailor/profiles/:id/sizes', { preHandler: need('job.manage') }, async (req) => {
-    const t = tenant(req); const { id } = idParam.parse(req.params); const b = z.object({ sizes: z.record(z.any()) }).parse(req.body);
+    const t = tenant(req); const { id } = idParam.parse(req.params); const b = z.object({ sizes: z.record(z.string(), z.any()) }).parse(req.body);
     return withTenant(t.id, async (c) => ({ saved: await saveSizes(c, tctx(req), id, b.sizes) }));
   });
 }

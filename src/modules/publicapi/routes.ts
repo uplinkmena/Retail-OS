@@ -366,7 +366,7 @@ const productPatch = z.object({
   category_id: z.string().uuid().nullish(),
   brand_id: z.string().uuid().nullish(),
   status: z.enum(['active', 'draft', 'archived']).optional(),
-  attributes: z.record(z.any()).optional(),
+  attributes: z.record(z.string(), z.any()).optional(),
   variants: z.array(z.object({
     id: z.string().uuid().optional(),
     name: z.string().trim().max(160).nullish(),
@@ -375,7 +375,7 @@ const productPatch = z.object({
     cost: z.coerce.number().min(0).optional(),
     wholesale_price: z.coerce.number().min(0).nullish(),
     barcodes: z.array(z.string().trim().min(3).max(40)).max(10).optional(),
-    options: z.record(z.string()).optional(),
+    options: z.record(z.string(), z.string()).optional(),
   })).max(50).optional(),
   units: z.array(z.object({
     unit_id: z.string().uuid(),

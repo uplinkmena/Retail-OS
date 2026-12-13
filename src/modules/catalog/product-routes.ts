@@ -15,7 +15,7 @@ import { invSettings } from '../inventory/service';
 
 const money = z.coerce.number().min(0).max(1e9);
 const variantIn = z.object({
-  id: z.string().uuid().nullish(), name: z.string().trim().max(80).nullish(), options: z.record(z.string().max(40)).optional(),
+  id: z.string().uuid().nullish(), name: z.string().trim().max(80).nullish(), options: z.record(z.string(), z.string().max(40)).optional(),
   sku: z.string().trim().max(40).nullish(), price: money, cost: money.nullish(), wholesale_price: money.nullish(),
   barcodes: z.array(z.string().trim().min(3).max(40)).max(10).optional(),
 });
@@ -28,7 +28,7 @@ export const productIn = z.object({
   track_expiry: z.boolean().default(false), serial_kind: z.enum(['none', 'serial', 'imei']).default('none'),
   warranty_months: z.number().int().min(0).max(240).nullish(), duration_minutes: z.number().int().min(1).max(1440).nullish(),
   status: z.enum(['active', 'draft', 'archived']).default('active'),
-  attributes: z.record(z.any()).optional(),
+  attributes: z.record(z.string(), z.any()).optional(),
   variant_options: z.array(z.object({ name: z.string().trim().min(1).max(30), values: z.array(z.string().trim().min(1).max(30)).min(1).max(40) })).max(3).optional(),
   variants: z.array(variantIn).min(1).max(200),
   units: z.array(z.object({ unit_id: z.string().uuid(), factor: z.coerce.number().positive().max(100000), price: money.nullish(), barcode: z.string().trim().max(40).nullish(), for_sale: z.boolean().optional(), for_purchase: z.boolean().optional() })).max(10).optional(),
