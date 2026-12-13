@@ -100,7 +100,7 @@ export async function payrollRoutes(app: FastifyInstance) {
         const r: any = await queueMessage(c, t.id, { event: 'hr_payslip', phone: sl.phone, label: sl.name, force: true, docType: 'hr_payslip', docId: sl.id, docCode: `${sl.code} ${m}`,
           dedupeKey: b.again ? null : `hr_payslip:${sl.id}`, vars: { person: sl.name, month: monthName(m), details: slipDetails(sl), net: money(sl.net) } });
         if (r?.ok !== false) await c.query(`UPDATE hr_payslips SET sent_at=now() WHERE tenant_id=$1 AND id=$2`, [t.id, sl.id]);
-        out.push({ id: sl.id, name: sl.name, ok: r?.ok !== false, reason: r?.reason ?? null });
+        out.push({ id: sl.id, name: sl.name, ok: r?.ok !== false, reason: r?.ok === false ? r.skip : null });
       }
       await auditIn(c, { tenantId: t.id, actor: actorOf(req), action: 'hr.payslips_sent', target: { type: 'hr_payslip', id: b.ids[0] }, after: { count: out.filter((x) => x.ok).length } });
       return { results: out, sent: out.filter((x) => x.ok).length };

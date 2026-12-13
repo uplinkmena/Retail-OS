@@ -307,3 +307,53 @@ test('a monthly salary starting mid-month is paid in proportion; a daily wage pa
   const d = await get(daily.id);
   assert.deepEqual([Number(d.base), Number(d.absence_deduct)], [750, 0], 'three days at 250, no absence deduction on a daily wage');
 });
+
+/* ---------------------------------------------------------------- phase 3: fingerprint devices */
+const dev = url ? require('../src/modules/hr/devices') as typeof import('../src/modules/hr/devices') : null;
+
+test('device readings: tabs or spaces, leading zeros, the odd line counted as bad, in time order', { skip }, () => {
+  const r = dev!.parseReadings('   007\t2026-03-09 17:00:05\t1\t1\t0\t0\nrubbish\n7 2026-03-09 9:01\n');
+  assert.equal(r.bad, 1);
+  assert.deepEqual(r.readings, [{ user: '7', local: '2026-03-09 09:01:00', status: null }, { user: '7', local: '2026-03-09 17:00:05', status: '1' }]);
+});
+
+test('a device pushing its readings (ADMS): known by its serial, matched by the device number, the same reading twice is one', { skip }, async () => {
+  const e = await person({ name: 'حسن', zk_user: '7' });
+  await U((c) => c.query(`INSERT INTO hr_devices(tenant_id, branch_id, name, serial) VALUES ($1,$2,'الباب','CQZ7231500123')`, [A.tenant.id, BRANCH]));
+  const Fastify = require('fastify'); const app = Fastify();
+  await app.register(dev!.admsRoutes); await app.ready();
+  const hello = await app.inject({ method: 'GET', url: '/iclock/cdata?SN=CQZ7231500123&options=all' });
+  assert.equal(hello.statusCode, 200); assert.match(hello.body, /GET OPTION FROM: CQZ7231500123/); assert.match(hello.body, /Realtime=1/);
+  assert.equal((await app.inject({ method: 'GET', url: '/iclock/cdata?SN=NOPE123' })).statusCode, 404, 'an unknown serial gets nothing');
+  const log = '7\t2026-03-10 08:55:00\t0\t1\t0\t0\n7\t2026-03-10 17:02:00\t0\t1\t0\t0\n99\t2026-03-10 09:00:00\t0\t1\t0\t0\n';
+  const post = (body: string) => app.inject({ method: 'POST', url: '/iclock/cdata?SN=CQZ7231500123&table=ATTLOG&Stamp=1', headers: { 'content-type': 'text/plain' }, payload: body });
+  const r1 = await post(log);
+  assert.equal(r1.statusCode, 200); assert.equal(r1.body, 'OK: 3');
+  const ps = (await U((c) => c.query(`SELECT kind, source, to_char(work_day,'YYYY-MM-DD') AS d FROM hr_punches WHERE tenant_id=$1 AND employee_id=$2 ORDER BY at`, [A.tenant.id, e.id]))).rows;
+  assert.deepEqual(ps.map((p: any) => `${p.kind}:${p.source}:${p.d}`), ['in:device:2026-03-10', 'out:device:2026-03-10']);
+  await post(log);
+  assert.equal((await U((c) => c.query(`SELECT count(*)::int AS n FROM hr_punches WHERE tenant_id=$1 AND employee_id=$2`, [A.tenant.id, e.id]))).rows[0].n, 2, 'sent again after a network drop: still two');
+  const d = (await U((c) => c.query(`SELECT readings, unknown_users, last_seen_at FROM hr_devices WHERE tenant_id=$1 AND serial='CQZ7231500123'`, [A.tenant.id]))).rows[0];
+  assert.equal(d.readings, 2); assert.deepEqual(d.unknown_users, ['99'], 'a number with no employee is shown to the owner'); assert.ok(d.last_seen_at);
+  assert.equal((await post('')).body, 'OK: 0');
+  await U((c) => c.query(`UPDATE hr_devices SET status='off' WHERE tenant_id=$1 AND serial='CQZ7231500123'`, [A.tenant.id]));
+  assert.equal((await post(log)).statusCode, 404, 'a device switched off is not heard');
+  await app.close();
+});
+
+test('a USB file import: by the key pressed when asked, a double read is one, again changes nothing', { skip }, async () => {
+  const e = await person({ name: 'رامي', zk_user: '12' });
+  const text = '12\t2026-03-12 09:20:00\t0\t1\n12\t2026-03-12 09:20:40\t0\t1\n12\t2026-03-12 13:00:00\t1\t1\n12\t2026-03-12 14:00:00\t0\t1\n12\t2026-03-12 17:00:00\t1\t1\n';
+  const { readings } = dev!.parseReadings(text);
+  const r = await U((c) => dev!.ingest(c, ctx(), { branch_id: BRANCH, kinds: 'status', name: 'USB' }, readings));
+  assert.deepEqual([r.added, r.again], [5, 0], 'with the key pressed, each reading is its own punch');
+  const r2 = await U((c) => dev!.ingest(c, ctx(), { branch_id: BRANCH, kinds: 'status', name: 'USB' }, readings));
+  assert.deepEqual([r2.added, r2.again], [0, 5]);
+  const day = await dayOf(e.id, '2026-03-12');
+  assert.equal(day.late_min, 20); assert.equal(day.worked_min, 220 + 180, 'in–out pairs, the lunch hour out');
+  const f = await person({ name: 'فريد', zk_user: '13' });
+  const auto = dev!.parseReadings('13\t2026-03-12 09:00:00\t0\n13\t2026-03-12 09:00:50\t0\n13\t2026-03-12 17:00:00\t0\n').readings;
+  const r3 = await U((c) => dev!.ingest(c, ctx(), { branch_id: BRANCH, kinds: 'auto', name: 'USB' }, auto));
+  assert.deepEqual([r3.added, r3.again], [2, 1], 'by turn, a finger read twice within two minutes is one');
+  assert.equal((await dayOf(f.id, '2026-03-12')).last_out_hm, '17:00');
+});

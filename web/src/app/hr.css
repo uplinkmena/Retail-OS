@@ -113,3 +113,6 @@
 .ps-file:focus-within{outline:2px solid var(--brand);outline-offset:2px}
 .ps-file input{position:absolute;inset:0;opacity:0;cursor:pointer}
 .hr-late{color:var(--warn-text,#8a4b00);font-weight:600}
+
+.hr-connect{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:var(--r-2);background:var(--tile-2)}
+.hr-sep{border:0;border-top:1px solid var(--line);margin:4px 0}

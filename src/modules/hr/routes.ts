@@ -9,6 +9,8 @@ import { auditIn } from '../../platform/audit';
 import { redis, hit } from '../../platform/redis';
 import { IMAGE_TYPES, MAX_IMAGE_BYTES, storeImage, variantPath } from '../../platform/media';
 import { publicUrlNow } from '../../platform/public-url';
+import { config } from '../../config';
+import { lanOn, lanUrl } from '../../platform/network';
 import { num } from '../inventory/service';
 import { queueMessage } from '../messaging/service';
 import {
@@ -177,7 +179,8 @@ export async function hrRoutes(app: FastifyInstance) {
     const t = tenant(req); const { id } = idParam.parse(req.params); const b = z.object({ send: z.boolean().default(false) }).parse(req.body || {});
     return withTenant(t.id, async (c) => {
       const token = await newLink(c, ctxOf(req), id);
-      const base = publicUrlNow() || `${req.protocol}://${req.headers.host}`;
+      if (config.edition === 'desktop' && !lanOn()) throw errors.state('Network closed', 'الموبايلات مش هتوصل للبرنامج لحد ما تفتح «شبكة المحل» من الإعدادات (الجهاز والشبكة).');
+      const base = (config.edition === 'desktop' ? lanUrl() : publicUrlNow()) || `${req.protocol}://${req.headers.host}`;
       const link = `${base.replace(/\/+$/, '')}/e/${token}`;
       let sent: any = null;
       if (b.send) {

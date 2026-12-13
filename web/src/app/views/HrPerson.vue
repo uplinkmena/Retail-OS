@@ -174,7 +174,7 @@
         <UiAlert v-if="!settings?.phone_punch" tone="info">{{ $t('الحضور من الموبايل مقفول في الإعدادات. اللينك هيفتح أيامه وطلب الإجازة بس لحد ما تفتحه.') }}</UiAlert>
         <template v-if="link">
           <UiInput :model-value="link" readonly mono :aria-label="$t('اللينك')" />
-          <p v-if="sent" class="caption" :class="sent.ok === false ? 'ug-warn' : 't-3'">{{ sent.ok === false ? $t('مااتبعتش على واتساب ({0}). انسخه وابعته بنفسك.', [sent.reason || '']) : $t('اتبعت على واتساب الموظف') }}</p>
+          <p v-if="sent" class="caption" :class="sent.ok === false ? 'ug-warn' : 't-3'">{{ sent.ok === false ? $t('مااتبعتش على واتساب ({0}). انسخه وابعته بنفسك.', [SKIP[sent.skip] || sent.skip || '']) : $t('اتبعت على واتساب الموظف') }}</p>
         </template>
       </div>
       <template #footer>
@@ -277,6 +277,7 @@ async function clearPin() { try { await api.del(`/api/v1/hr/employees/${e.value.
 function closePin() { pinOpen.value = false; pinText.value = ''; newPin.value = ''; }
 
 /* phone link */
+const SKIP: Record<string, string> = { not_connected: t('واتساب المحل مش متوصل'), module_off: t('واتساب مقفول'), no_phone: t('مالوش موبايل'), template_off: t('الرسالة مقفولة') };
 const linkOpen = ref(false); const link = ref(''); const sent = ref<any>(null);
 async function makeLink(send: boolean) {
   busy.value = true;

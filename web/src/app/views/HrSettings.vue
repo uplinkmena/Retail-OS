@@ -57,6 +57,48 @@
         </div>
       </section>
 
+      <section v-if="dev" id="devices" class="panel">
+        <div class="panel-head"><h2>{{ $t('أجهزة البصمة') }}</h2><span class="caption t-3">{{ $t('{0} موظف متربط برقم على الجهاز', [dev.linked]) }}</span></div>
+        <div class="panel-body stack">
+          <p class="sm t-2">{{ $t('أجهزة ZKTeco (وأغلب الأجهزة اللي فيها «Cloud Server» أو ADMS) بتبعت كل بصمة للبرنامج أول بأول. البصمة بتروح للموظف اللي رقمه على الجهاز مكتوب في ملفه.') }}</p>
+          <div class="hr-connect">
+            <strong class="sm">{{ $t('في الجهاز: القائمة ← الاتصال ← Cloud Server / ADMS') }}</strong>
+            <template v-if="dev.connect.edition === 'desktop'">
+              <UiAlert v-if="!dev.connect.lan" tone="warning">{{ $t('افتح «شبكة المحل» من الإعدادات الأول، عشان الجهاز يقدر يوصل للبرنامج على الكمبيوتر ده.') }}</UiAlert>
+              <span v-else class="sm">{{ $t('عنوان السيرفر: {0} · البورت: {1} · HTTPS مقفول', [dev.connect.addresses[0] || '—', dev.connect.port]) }}</span>
+            </template>
+            <span v-else class="sm">{{ $t('عنوان السيرفر: {0} · البورت: 80 · HTTPS مقفول', [dev.connect.public_host || location.host]) }}</span>
+            <span class="caption t-3">{{ $t('وبعدين اكتب الرقم التسلسلي بتاع الجهاز هنا (من «معلومات الجهاز»).') }}</span>
+          </div>
+          <div v-for="x in dev.items" :key="x.id" class="p-row" style="align-items:center;gap:12px">
+            <span class="grow stack" style="gap:2px">
+              <span class="row wrap" style="gap:6px"><strong class="sm">{{ x.name }}</strong><span class="caption mono ltr t-3">{{ x.serial }}</span>
+                <UiBadge :tone="x.status === 'off' ? 'neutral' : seenRecently(x) ? 'success' : 'warning'" dot>{{ x.status === 'off' ? $t('موقوف') : x.last_seen_at ? $t('آخر اتصال {0}', [fmtRel(x.last_seen_at)]) : $t('لسه ما اتصلش') }}</UiBadge></span>
+              <span class="caption t-3">{{ x.branch_name }} · {{ $t('{0} بصمة', [x.readings]) }}{{ x.kinds === 'status' ? ' · ' + $t('حضور/انصراف من زرار الجهاز') : '' }}</span>
+              <span v-if="x.unknown_users?.length" class="caption ug-warn">{{ $t('أرقام على الجهاز مش متربطة بموظف: {0}. اكتب الرقم في ملف الموظف.', [x.unknown_users.join('، ')]) }}</span>
+            </span>
+            <UiButton size="sm" variant="ghost" :icon="x.status === 'off' ? 'play' : 'pause'" :aria-label="x.status === 'off' ? $t('شغّله') : $t('وقّفه')" @click="devPut(x, { status: x.status === 'off' ? 'active' : 'off' })" />
+            <UiButton size="sm" variant="ghost" icon="trash" :aria-label="$t('شيله')" @click="devDrop(x)" />
+          </div>
+          <div class="form-grid">
+            <UiField :label="$t('اسم الجهاز')" v-slot="x"><UiInput :id="x.id" v-model="nd.name" :placeholder="$t('جهاز الباب')" /></UiField>
+            <UiField :label="$t('الرقم التسلسلي (SN)')" v-slot="x"><UiInput :id="x.id" v-model="nd.serial" mono /></UiField>
+            <UiField v-if="d.branches.length > 1" :label="$t('الفرع')" v-slot="x"><UiSelect :id="x.id" v-model="nd.branch_id" :options="d.branches.map((b: any) => ({ value: b.id, label: b.name }))" /></UiField>
+            <UiField :label="$t('حضور ولا انصراف')" v-slot="x"><UiSelect :id="x.id" v-model="nd.kinds" :options="kindsOpts" /></UiField>
+          </div>
+          <div><UiButton size="sm" variant="secondary" icon="plus" :disabled="nd.name.trim().length < 2 || nd.serial.trim().length < 4" @click="devAdd">{{ $t('ضيف الجهاز') }}</UiButton></div>
+          <hr class="hr-sep" />
+          <strong class="sm">{{ $t('الجهاز مش متوصل بالنت؟') }}</strong>
+          <p class="caption t-3">{{ $t('من الجهاز: USB ← تحميل سجل الحضور (attlog). حط الفلاشة في الكمبيوتر واختار الملف هنا. البصمات اللي دخلت قبل كده مش بتتكرر.') }}</p>
+          <div class="row wrap">
+            <UiSelect v-if="d.branches.length > 1" v-model="imp.branch_id" :options="d.branches.map((b: any) => ({ value: b.id, label: b.name }))" style="max-width:200px" :aria-label="$t('الفرع')" />
+            <UiSelect v-model="imp.kinds" :options="kindsOpts" style="max-width:260px" :aria-label="$t('حضور ولا انصراف')" />
+            <label class="ui-btn sm outline ps-file"><UiIcon name="upload" :size="14" /><span>{{ $t('اختار ملف البصمات') }}</span><input type="file" accept=".dat,.txt,text/plain" @change="importFile" /></label>
+          </div>
+          <p v-if="impRes" class="caption">{{ $t('{0} بصمة في الملف: دخل {1}، وكان موجود {2}', [impRes.readings, impRes.added, impRes.again]) }}<span v-if="impRes.unknown.length" class="ug-warn"> · {{ $t('أرقام مش متربطة: {0}', [impRes.unknown.join('، ')]) }}</span></p>
+        </div>
+      </section>
+
       <section v-if="pay" id="pay" class="panel">
         <div class="panel-head"><h2>{{ $t('قواعد حساب المرتب') }}</h2></div>
         <div class="panel-body stack">
@@ -92,7 +134,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref } from 'vue';
 import PageHeader from '../../shell/PageHeader.vue';
-import { UiAlert, UiButton, UiField, UiInput, UiSelect, UiSkeleton, UiSwitch, fmtDate, toast } from '../../ui';
+import { UiAlert, UiBadge, UiButton, UiField, UiIcon, UiInput, UiSelect, UiSkeleton, UiSwitch, confirm, fmtDate, fmtRel, toast } from '../../ui';
 import { api, errText } from '../../api';
 import { can } from '../session';
 import { t } from '../../i18n';
@@ -103,6 +145,26 @@ import '../used.css';
 const d = ref<any>(null); const s = reactive<any>({}); const busy = ref(false); const placing = ref(''); const netBranch = ref('');
 const hol = reactive({ day: '', name: '' });
 const pay = ref<any>(null);
+const location = window.location;
+const dev = ref<any>(null); const impRes = ref<any>(null);
+const nd = reactive({ name: '', serial: '', branch_id: '', kinds: 'auto' }); const imp = reactive({ branch_id: '', kinds: 'auto' });
+const kindsOpts = [{ value: 'auto', label: t('بالدور: أول بصمة حضور واللي بعدها انصراف') }, { value: 'status', label: t('من زرار الجهاز (حضور / انصراف)') }];
+const seenRecently = (x: any) => x.last_seen_at && Date.now() - new Date(x.last_seen_at).getTime() < 15 * 60000;
+async function loadDev() { try { dev.value = await api.get('/api/v1/hr/devices'); } catch { dev.value = null; } }
+async function devAdd() {
+  try { await api.post('/api/v1/hr/devices', { name: nd.name.trim(), serial: nd.serial.trim(), branch_id: nd.branch_id || d.value.branches[0]?.id, kinds: nd.kinds }); Object.assign(nd, { name: '', serial: '' }); toast.success(t('الجهاز اتضاف')); await loadDev(); }
+  catch (e) { toast.error(errText(e)); }
+}
+async function devPut(x: any, b: any) { try { await api.put(`/api/v1/hr/devices/${x.id}`, b); await loadDev(); } catch (e) { toast.error(errText(e)); } }
+async function devDrop(x: any) {
+  if (!(await confirm({ title: t('تشيل {0}؟', [x.name]), message: t('البصمات اللي دخلت منه هتفضل.'), confirmLabel: t('شيله'), danger: true }))) return;
+  try { await api.del(`/api/v1/hr/devices/${x.id}`); await loadDev(); } catch (e) { toast.error(errText(e)); }
+}
+async function importFile(ev: Event) {
+  const i = ev.target as HTMLInputElement; const f = i.files?.[0]; i.value = ''; if (!f) return;
+  try { impRes.value = await api.post('/api/v1/hr/devices/import', { text: await f.text(), branch_id: imp.branch_id || d.value.branches[0]?.id, kinds: imp.kinds }); toast.success(t('الملف اتقرا')); }
+  catch (e) { toast.error(errText(e)); }
+}
 async function savePay() {
   busy.value = true;
   try { await api.put('/api/v1/hr/pay-settings', { month_days: Number(pay.value.month_days), late_rate: Number(pay.value.late_rate), absence_rate: Number(pay.value.absence_rate), overtime_pay: !!pay.value.overtime_pay, overtime_rate: Number(pay.value.overtime_rate) }); toast.success(t('اتحفظ')); }
@@ -134,5 +196,5 @@ async function addNet() { busy.value = true; try { await api.post('/api/v1/hr/ne
 async function dropNet(n: any) { try { await api.del(`/api/v1/hr/networks/${n.id}`); await load(); } catch (e) { toast.error(errText(e)); } }
 async function addHol() { try { await api.post('/api/v1/hr/holidays', { day: hol.day, name: hol.name.trim() }); hol.day = ''; hol.name = ''; await load(); } catch (e) { toast.error(errText(e)); } }
 async function dropHol(h: any) { try { await api.del(`/api/v1/hr/holidays/${h.day}`); await load(); } catch (e) { toast.error(errText(e)); } }
-onMounted(async () => { await load(); if (can('hr.pay')) try { pay.value = await api.get('/api/v1/hr/pay-settings'); } catch { /* not shown */ } });
+onMounted(async () => { await load(); await loadDev(); if (can('hr.pay')) try { pay.value = await api.get('/api/v1/hr/pay-settings'); } catch { /* not shown */ } });
 </script>

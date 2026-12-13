@@ -112,6 +112,7 @@ import { walletHookRoutes, walletRoutes } from './modules/wallets/routes';
 import { usedRoutes } from './modules/used/routes';
 import { hrRoutes } from './modules/hr/routes';
 import { payrollRoutes } from './modules/hr/payroll-routes';
+import { admsRoutes, deviceRoutes } from './modules/hr/devices';
 import { staffAppRoutes } from './modules/hr/staff-app';
 import { listenHost } from './platform/network';
 import { boardPublicRoutes, signageRoutes } from './modules/signage/routes';
@@ -209,6 +210,8 @@ async function main() {
     };
   });
 
+  // fingerprint devices push their readings here (ZKTeco «ADMS»): known by their serial number, outside any sign-in
+  await app.register(admsRoutes);
   await app.register(mediaServeRoutes, { jwtVerify: (t: string) => app.jwt.verify<any>(t) } as any);
   // the platform's own name and logo: /api/v1/brand, the favicon and the staff app's manifest
   await app.register(publicBrandRoutes);
@@ -325,6 +328,7 @@ async function main() {
       await store.register(usedRoutes);
       await store.register(hrRoutes);
       await store.register(payrollRoutes);
+      await store.register(deviceRoutes);
       await store.register(signageRoutes);
       await store.register(scaleRoutes);
       await store.register(tutoringRoutes);

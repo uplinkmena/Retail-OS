@@ -222,7 +222,7 @@ export async function punch(c: PoolClient, ctx: HrCtx, employeeId: string, p: Pu
   if (at.getTime() > Date.now() + 5 * 60000) throw errors.validation('Future', 'مينفعش تسجّل وقت لسه مجاش');
   const day = await workDayOf(c, ctx.timezone, at, e);
   const last = await row<any>(c, `SELECT * FROM hr_punches WHERE tenant_id=$1 AND employee_id=$2 AND work_day=$3 AND voided_at IS NULL AND at <= $4 ORDER BY at DESC LIMIT 1`, [ctx.tenantId, e.id, day, at]);
-  if (last && (p.source === 'screen' || p.source === 'phone') && Math.abs(at.getTime() - new Date(last.at).getTime()) < REPEAT_SECONDS * 1000) {
+  if (last && (p.source === 'screen' || p.source === 'phone' || (p.source === 'device' && !p.kind)) && Math.abs(at.getTime() - new Date(last.at).getTime()) < REPEAT_SECONDS * 1000) {
     return { punch: last, repeat: true, late_min: 0, employee: e, day };
   }
   const kind = p.kind || (last?.kind === 'in' ? 'out' : 'in');

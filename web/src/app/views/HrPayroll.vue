@@ -160,7 +160,7 @@ async function send(ids: string[], again = false) {
     await load();
   } catch (e) { toast.error(errText(e)); } finally { busy.value = ''; }
 }
-const REASON: Record<string, string> = { no_phone: t('مالوش موبايل'), already_sent: t('اتبعتت قبل كده'), not_connected: t('واتساب المحل مش متوصل'), module_off: t('واتساب مقفول'), not_closed: t('الشهر مش مقفول') };
+const REASON: Record<string, string> = { no_phone: t('مالوش موبايل'), already_sent: t('اتبعتت قبل كده'), not_connected: t('واتساب المحل مش متوصل'), module_off: t('واتساب مقفول'), no_template: t('رسالة القسيمة مش موجودة'), template_off: t('رسالة القسيمة مقفولة'), not_closed: t('الشهر مش مقفول') };
 const one = ref<any>(null);
 async function open(s: any) { try { one.value = await api.get(`/api/v1/hr/payslips/${s.id}`); } catch (e) { toast.error(errText(e)); } }
 const paying = ref<any>(null); const payFrom = ref('outside'); const shiftNow = ref<any>(null);
