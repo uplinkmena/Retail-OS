@@ -60,6 +60,7 @@
               <UiField :label="$t('إضافات')" :hint="$t('جراب، اسكرينة…')" v-slot="x"><UiInput :id="x.id" v-model.number="extra" type="number" min="0" inputmode="decimal" /></UiField>
             </div>
             <div class="ug-line total"><span>{{ $t('الإجمالي') }}</span><span class="num">{{ fmtMoney(total, cur) }}</span></div>
+            <UiField :label="$t('الضمان')" :hint="$t('بيتكتب على الفاتورة، والبرنامج يعرف لو الجهاز رجع وهو في الضمان')" v-slot="x"><UiSelect :id="x.id" v-model="warranty" :options="UG_WARRANTY.map((d) => ({ value: d, label: warrantyLabel(d) }))" /></UiField>
             <UiField :label="$t('طريقة الدفع')" v-slot="x"><UiSelect :id="x.id" v-model="method" :options="options(UG_METHOD)" /></UiField>
             <UiField :label="$t('دفع')" v-slot="x"><UiInput :id="x.id" v-model.number="paid" type="number" min="0" inputmode="decimal" @update:model-value="paidTouched = true" /></UiField>
             <div v-if="rest > 0" class="ug-line"><span>{{ $t('الباقي عليه') }}</span><strong class="num">{{ fmtMoney(rest, cur) }}</strong></div>
@@ -81,7 +82,7 @@ import { UiAlert, UiButton, UiEmpty, UiField, UiIcon, UiInput, UiSelect, fmtDec,
 import { api, errText, qs } from '../../api';
 import { me } from '../session';
 import { t } from '../../i18n';
-import { UG_GRADE, UG_METHOD, UG_STATUS, deviceName, options, useUsedBranch } from '../used';
+import { UG_GRADE, UG_METHOD, UG_STATUS, UG_WARRANTY, deviceName, options, useUsedBranch, warrantyLabel } from '../used';
 import '../used.css';
 
 /** Selling used devices: scan each one, its price, who buys it, and what they pay now. */
@@ -93,6 +94,9 @@ const code = ref(''); const box = ref<HTMLInputElement | null>(null); const foun
 const discount = ref<any>(0); const extra = ref<any>(0); const method = ref('cash'); const paid = ref<any>(0); const paidTouched = ref(false); const note = ref('');
 const buyer = reactive({ name: '', phone: '' }); const picked = ref<any>(null); const hits = ref<any[]>([]);
 const busy = ref(false);
+// the warranty chosen last on this PC
+const warranty = ref<number>((() => { try { return Number(localStorage.getItem('ros.used.warranty') || 0); } catch { return 0; } })());
+watch(warranty, (v) => { try { localStorage.setItem('ros.used.warranty', String(v)); } catch { /* private mode */ } });
 const r2 = (x: number) => Math.round(x * 100) / 100;
 const subtotal = computed(() => r2(lines.value.reduce((s, l) => s + (Number(l.price) || 0), 0)));
 const total = computed(() => r2(subtotal.value - (Number(discount.value) || 0) + (Number(extra.value) || 0)));
@@ -140,7 +144,7 @@ async function save() {
     const customer = picked.value ? { account_id: picked.value.id } : hasBuyer.value || buyer.phone.trim() ? { name: buyer.name.trim() || null, phone: buyer.phone.trim() || null } : null;
     const s = await api.post('/api/v1/used/sales', {
       branch_id: branchId.value, customer, lines: lines.value.map((l) => ({ device_id: l.device.id, price: Number(l.price) })),
-      discount: Number(discount.value) || 0, extra: Number(extra.value) || 0, paid: paidNum.value, method: method.value, note: note.value || null,
+      discount: Number(discount.value) || 0, extra: Number(extra.value) || 0, paid: paidNum.value, method: method.value, note: note.value || null, warranty_days: Number(warranty.value) || 0,
     });
     toast.success(t('فاتورة البيع {0} اتسجلت', [s.code]));
     router.push(`/used/print/sale/${s.id}?new=1`);

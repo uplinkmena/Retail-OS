@@ -24,8 +24,19 @@ export const UG_COST: Record<string, string> = {
 export const UG_CASH_KIND: Record<string, string> = {
   opening: t('رصيد أول المدة'), purchase: t('شراء جهاز'), sale: t('بيع جهاز'), collect: t('تحصيل من مشتري'), pay: t('دفع لبائع'),
   cost: t('تكلفة جهاز'), expense: t('مصروف'), income: t('وارد'), from_shop: t('من درج المحل'), to_shop: t('لدرج المحل'),
-  adjust: t('فرق تقفيل'), reversal: t('إلغاء فاتورة'),
+  adjust: t('فرق تقفيل'), reversal: t('إلغاء فاتورة'), refund: t('مرتجع لمشتري'), seller_refund: t('فلوس رجعت من بائع'),
 };
+export const UG_EXPENSE: Record<string, string> = {
+  rent: t('إيجار'), utilities: t('كهربا ومياه ونت'), transport: t('مواصلات'), packaging: t('أكياس وتغليف'), salaries: t('مرتبات'),
+  marketing: t('دعاية'), maintenance: t('صيانة المحل'), other: t('حاجة تانية'),
+};
+export const UG_WARRANTY = [0, 7, 14, 30, 90];
+export const warrantyLabel = (d: number) => (d ? t('ضمان {0} يوم', [d]) : t('من غير ضمان'));
+/** What a stocktake scan turned out to be. */
+export const UG_SCAN: Record<string, string> = {
+  found: t('لقيناه'), duplicate: t('اتمسح قبل كده'), wrong_branch: t('بتاع فرع تاني'), not_in_shop: t('الدفاتر بتقول إنه مش في المحل'), unknown: t('رقم مش متسجل'),
+};
+export const UG_COUNT_STATUS: Record<string, string> = { open: t('شغال'), submitted: t('مستني الاعتماد'), approved: t('اتعمد'), cancelled: t('اتلغى') };
 /** What each hand-made move is called on its button. */
 export const UG_MOVE: Record<string, string> = {
   inspection: t('ابعته للفحص'), maintenance: t('ابعته للصيانة'), ready: t('جاهز للبيع'), reserved: t('احجزه لحد'), written_off: t('اشطبه'),

@@ -33,9 +33,9 @@
       </div>
       <div class="grid auto-4">
         <UiStat :label="$t('اشترينا')" :value="fmtMoney(d.bought.total, cur)" icon="download" :hint="$t('{0} جهاز في {1} فاتورة', [d.bought.devices, d.bought.invoices])" to="/used/invoices?kind=purchases" />
-        <UiStat :label="$t('بعنا')" :value="fmtMoney(d.sold.revenue, cur)" icon="receipt" tone="primary" :hint="$t('{0} جهاز في {1} فاتورة', [d.sold.devices, d.sold.invoices])" to="/used/invoices" />
+        <UiStat :label="$t('بعنا')" :value="fmtMoney(d.sold.revenue, cur)" icon="receipt" tone="primary" :hint="d.sold.returned ? $t('{0} جهاز في {1} فاتورة · {2} مرتجع', [d.sold.devices, d.sold.invoices, d.sold.returned]) : $t('{0} جهاز في {1} فاتورة', [d.sold.devices, d.sold.invoices])" to="/used/invoices" />
         <UiStat v-if="d.profit" :label="$t('الربح')" :value="fmtMoney(d.profit.net, cur)" icon="chart" :tone="d.profit.net >= 0 ? 'success' : 'danger'"
-                :hint="d.profit.expenses ? $t('ربح الأجهزة {0} − مصروفات {1}', [fmtMoney(d.profit.gross, cur), fmtMoney(d.profit.expenses, cur)]) : $t('سعر البيع − تكلفة الجهاز كلها')" />
+                :hint="d.profit.expenses || d.profit.losses ? $t('ربح الأجهزة {0} − مصروفات {1} − خسائر {2}', [fmtMoney(d.profit.gross, cur), fmtMoney(d.profit.expenses, cur), fmtMoney(d.profit.losses || 0, cur)]) : $t('سعر البيع − تكلفة الجهاز كلها')" />
         <UiStat :label="$t('ليك عند الناس')" :value="fmtMoney(d.books.owed_to_us, cur)" icon="users" to="/used/people?owing=they_owe"
                 :hint="d.books.we_owe ? $t('وعليك للبائعين {0}', [fmtMoney(d.books.we_owe, cur)]) : undefined" />
       </div>

@@ -170,6 +170,70 @@ const IM1 = imei('35693803100001'), IM2 = imei('35693803100002');
   ok(/سامي/.test(t) && /ليه 500/.test(t), 'a seller the shop still owes shows «ليه 500»');
   await page.screenshot({ path: `${OUT}/used-10-people.png` });
 
+  // ---- phase 2: a sale with a warranty, a return, a stocktake, the reports
+  const brId = branches.branches[0].id;
+  const w = await api(o, 'POST', '/api/v1/used/purchases', { branch_id: brId, seller: { name: 'بائع الضمان', phone: '01055550000' }, devices: [{ brand: 'Realme', model: 'C55', imei1: imei('35693803100004'), cost: 1500, asking: 2000 }, { brand: 'Infinix', model: 'Hot 30', imei1: imei('35693803100005'), cost: 1200 }], paid: 2700 });
+  for (const dv of w.devices) await api(o, 'POST', `/api/v1/used/devices/${dv.id}/status`, { to: 'ready' });
+  await go(`/used/sell?device=${w.devices[0].id}`);
+  await page.evaluate(() => { const lab = [...document.querySelectorAll('label')].find((x) => x.textContent.trim() === 'الضمان'); const sel = lab && document.getElementById(lab.getAttribute('for')); if (sel) { sel.value = '14'; sel.dispatchEvent(new Event('change', { bubbles: true })); } });
+  await wait(300);
+  await click('سجّل فاتورة البيع'); await wait(3500);
+  t = await body();
+  ok(/ضمان لحد/.test(t) && /الضمان 14 يوم من تاريخ الفاتورة/.test(t), 'the sale invoice prints the warranty and its terms');
+  await page.screenshot({ path: `${OUT}/used-12-warranty-a4.png`, fullPage: true });
+  // the buyer brings it back: one press, the device and the refund
+  await click('^مرتجع$'); await wait(800);
+  await page.evaluate(() => { document.querySelector('.ui-modal input[type=checkbox]')?.click(); });
+  await wait(200);
+  await fill('سبب المرتجع', 'الشاشة فيها مشكلة', '.ui-modal');
+  await page.screenshot({ path: `${OUT}/used-13-return.png` });
+  await click('^سجّل المرتجع$', '.ui-modal'); await grab(2500);
+  t = await body();
+  ok(/رجع \(UGR-\d{6}\)/.test(t), 'the invoice marks the device as returned with its return number');
+  const backDev = await api(o, 'GET', `/api/v1/used/devices/find?code=${imei('35693803100004')}`);
+  ok(backDev.status === 'inspection', 'the returned device is back for inspection');
+  // a device back to its seller
+  await go(`/used/devices/${w.devices[1].id}`);
+  await click('رجّعه للبائع'); await wait(700);
+  await fill('البائع رجّع كام', 1100, '.ui-modal'); await fill('السبب', 'الجهاز طلع عليه حساب', '.ui-modal');
+  ok(/الخسارة[\s\S]*100/.test(await page.evaluate(() => document.querySelector('.ui-modal')?.innerText || '')), 'the loss shows before it is saved: 100');
+  await click('^رجّعه$', '.ui-modal'); await grab(2000);
+  ok((await api(o, 'GET', `/api/v1/used/devices/${w.devices[1].id}`)).device.status === 'returned', 'it left the shop as «رجع لصاحبه»');
+  // the stocktake: scan one, finish, approve
+  await go('/used/counts');
+  await click('ابدأ جرد'); await wait(3000);
+  ok(/\/used\/counts\//.test(page.url()), 'a stocktake opens on its own page');
+  const inShop = (await api(o, 'GET', '/api/v1/used/devices?status=in_shop')).items;
+  await page.focus('.ug-scan input'); await page.keyboard.type(inShop[0].code, { delay: 8 }); await page.keyboard.press('Enter'); await wait(1500);
+  await page.focus('.ug-scan input'); await page.keyboard.type('999999999999999', { delay: 8 }); await page.keyboard.press('Enter'); await wait(1500);
+  t = await body();
+  ok(/لقيناه/.test(t) && /رقم مش متسجل/.test(t), 'scans say found and unknown');
+  await page.screenshot({ path: `${OUT}/used-14-count.png`, fullPage: true });
+  await click('^خلصت العد$'); await wait(600); await click('^خلصت$', '.ui-modal'); await wait(1500);
+  t = await body();
+  ok(/اللي هيحصل لما الجرد يتعمد/.test(t), 'before approval it says what approving will do');
+  await click('^اعتمد الجرد$'); await wait(600); await click('^اعتمد$', '.ui-modal'); await grab(2000);
+  t = await body();
+  ok(/اتعمد/.test(t) && /اتشطب \d+ جهاز/.test(t), 'approved: what was written off is on the page');
+  await page.screenshot({ path: `${OUT}/used-15-count-approved.png`, fullPage: true });
+  // the reports, on screen and as a CSV for Excel
+  await go('/used/reports?kind=sales');
+  t = await body();
+  ok(/تقارير المستعمل/.test(t) && /UGS-\d{6}/.test(t), 'the sales report lists the sales');
+  await page.screenshot({ path: `${OUT}/used-16-reports.png`, fullPage: true });
+  const csv = await fetch(`${BASE}/api/v1/used/reports/sales?format=csv`, { headers: { Cookie: o.c, Origin: BASE } });
+  const raw = new Uint8Array(await csv.arrayBuffer());
+  const csvText = new TextDecoder('utf-8').decode(raw);
+  ok(csv.status === 200 && raw[0] === 0xEF && raw[1] === 0xBB && raw[2] === 0xBF && /الفاتورة/.test(csvText), 'the Excel file starts with the UTF-8 mark and has its Arabic headers');
+  await go('/used/reports/print?kind=sales', 2500);
+  ok(/مبيعات المستعمل/.test(await body()), 'the report prints on A4');
+  const sum = await api(o, 'GET', '/api/v1/used/summary');
+  ok(sum.sold.returned >= 1 && sum.profit.losses >= 100, `the dashboard counts the return and the loss (${sum.sold.returned}, ${sum.profit.losses})`);
+  // the features page: none of the finished parts is «قيد البناء»
+  const mods = await api(o, 'GET', '/api/v1/modules');
+  const all = mods.groups.flatMap((g) => g.modules);
+  ok(['used_goods', 'pharmacy', 'wallets'].every((k) => all.find((m) => m.key === k)?.available === true), 'used goods, the pharmacy and wallets are no longer «قيد البناء»');
+
   // ---- the phone width
   await page.setViewport({ width: 390, height: 844 });
   await go('/used/buy'); await page.screenshot({ path: `${OUT}/used-11-buy-phone.png`, fullPage: true });

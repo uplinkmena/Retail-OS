@@ -19,6 +19,7 @@
               <UiButton v-for="m in d.moves" :key="m" :variant="m === 'ready' ? 'primary' : m === 'written_off' ? 'danger' : 'outline'" :loading="busy === m" @click="move(m)">{{ UG_MOVE[m] }}</UiButton>
               <UiButton variant="outline" icon="check" @click="openInspect">{{ $t('سجّل الفحص') }}</UiButton>
               <UiButton variant="outline" icon="tool" @click="openCost">{{ $t('ضيف تكلفة') }}</UiButton>
+              <UiButton v-if="can('used.return') && ['purchased', 'inspection', 'maintenance', 'ready'].includes(dev.status)" variant="outline" icon="refresh" @click="openBack">{{ $t('رجّعه للبائع') }}</UiButton>
             </div>
           </section>
 
@@ -35,6 +36,7 @@
                 <template v-if="dev.note"><dt>{{ $t('ملاحظة') }}</dt><dd>{{ dev.note }}</dd></template>
                 <dt>{{ $t('الفرع') }}</dt><dd>{{ dev.branch_name || '—' }}</dd>
                 <dt>{{ $t('اتشترى من') }}</dt><dd><RouterLink v-if="d.purchase" :to="`/used/print/purchase/${d.purchase.id}`">{{ d.purchase.seller_name }} · <span class="mono ltr">{{ d.purchase.code }}</span></RouterLink></dd>
+                <template v-if="d.sale && d.sale.warranty_until"><dt>{{ $t('الضمان') }}</dt><dd><UiBadge :tone="d.sale.in_warranty ? 'success' : 'neutral'" dot>{{ d.sale.in_warranty ? $t('في الضمان لحد {0}', [fmtDate(d.sale.warranty_until)]) : $t('الضمان خلص {0}', [fmtDate(d.sale.warranty_until)]) }}</UiBadge></dd></template>
                 <template v-if="d.sale"><dt>{{ $t('اتباع لـ') }}</dt><dd><RouterLink :to="`/used/print/sale/${d.sale.id}`">{{ d.sale.customer_name || $t('مشتري') }} · <span class="mono ltr">{{ d.sale.code }}</span></RouterLink></dd></template>
               </dl>
             </div>
@@ -119,6 +121,22 @@
       </template>
     </UiModal>
 
+    <UiModal :open="backOpen" :title="$t('رجّع الجهاز للبائع')" @close="backOpen = false">
+      <div class="stack">
+        <p class="caption t-2">{{ $t('الجهاز بيطلع من المحل «رجع لصاحبه». اكتب البائع هيرجّع كام، واللي ماترجعش بيتحسب خسارة.') }}</p>
+        <div class="form-grid">
+          <UiField :label="$t('البائع رجّع كام')" v-slot="x"><UiInput :id="x.id" v-model.number="back.amount" type="number" min="0" inputmode="decimal" /></UiField>
+          <UiField :label="$t('الفلوس')" v-slot="x"><UiSelect :id="x.id" v-model="back.settle" :options="[{ value: 'cash', label: $t('دخلت خزنة المستعمل') }, { value: 'account', label: $t('تتخصم من اللي ليه عندنا') }]" /></UiField>
+        </div>
+        <UiField :label="$t('السبب')" required v-slot="x"><UiInput :id="x.id" v-model="back.reason" :placeholder="$t('الجهاز طلع عليه حساب، مش بتاعه…')" /></UiField>
+        <div v-if="dev.total_cost != null" class="ug-line"><span>{{ $t('الخسارة') }}</span><strong class="num ug-out">{{ fmtMoney(Math.max(0, dev.total_cost - (Number(back.amount) || 0)), cur) }}</strong></div>
+      </div>
+      <template #footer>
+        <UiButton variant="primary" :loading="busy === 'back'" :disabled="back.reason.trim().length < 3" @click="saveBack">{{ $t('رجّعه') }}</UiButton>
+        <UiButton variant="ghost" @click="backOpen = false">{{ $t('إلغاء') }}</UiButton>
+      </template>
+    </UiModal>
+
     <UiModal :open="editOpen" :title="$t('تعديل بيانات الجهاز')" @close="editOpen = false">
       <div class="form-grid">
         <UiField :label="$t('الماركة')" v-slot="x"><UiInput :id="x.id" v-model="ed.brand" /></UiField>
@@ -161,7 +179,8 @@ function eventText(e: any): { title: string; text?: string; tone?: any } {
   switch (e.kind) {
     case 'bought': return { title: t('اتشترى {0}', [money]).trim(), text: [e.note, e.doc_code].filter(Boolean).join(' · ') + by, tone: 'primary' };
     case 'sold': return { title: t('اتباع {0}', [money]).trim(), text: [e.note, e.doc_code].filter(Boolean).join(' · ') + by, tone: 'success' };
-    case 'returned': return { title: t('رجع لصاحبه'), text: [e.doc_code, e.note].filter(Boolean).join(' · ') + by, tone: 'warning' };
+    case 'returned': return { title: e.to_status === 'inspection' ? t('رجع من المشتري {0}', [money]).trim() : t('رجع لصاحبه {0}', [money]).trim(), text: [e.doc_code, e.note].filter(Boolean).join(' · ') + by, tone: 'warning' };
+    case 'counted': return { title: e.to_status === 'written_off' ? t('عجز في الجرد') : t('اتلقى في الجرد'), text: (e.note || '') + by, tone: e.to_status === 'written_off' ? 'danger' : undefined };
     case 'cost': return { title: t('{0}: {1}', [UG_COST[e.cost_kind] || t('تكلفة'), money || '—']), text: (e.note || '') + by, tone: 'warning' };
     case 'inspection': return { title: t('اتفحص'), text: inspectionText(e.note) + by };
     case 'price': return { title: t('سعر البيع بقى {0}', [money || '—']), text: (e.note || '') + by };
@@ -214,6 +233,13 @@ async function openPrice() {
   const n = v.trim() === '' ? null : Number(v.replace(/[٠-٩]/g, (x) => String(x.charCodeAt(0) - 0x0660)).replace(/,/g, ''));
   if (n !== null && !(n >= 0)) return toast.error(t('اكتب رقم'));
   try { await api.put(`/api/v1/used/devices/${dev.value.id}`, { asking: n }); await load(); } catch (e) { toast.error(errText(e)); }
+}
+const backOpen = ref(false); const back = reactive<any>({ amount: 0, settle: 'cash', reason: '' });
+function openBack() { Object.assign(back, { amount: dev.value.cost ?? 0, settle: 'cash', reason: '' }); backOpen.value = true; }
+async function saveBack() {
+  busy.value = 'back';
+  try { await api.post(`/api/v1/used/devices/${dev.value.id}/return-to-seller`, { amount: Number(back.amount) || 0, settle: back.settle, reason: back.reason.trim() }); backOpen.value = false; toast.success(t('الجهاز رجع للبائع')); await load(); }
+  catch (e) { toast.error(errText(e)); } finally { busy.value = ''; }
 }
 const editOpen = ref(false);
 const ed = reactive<any>({ brand: '', model: '', details: '', accessories: '', note: '' });

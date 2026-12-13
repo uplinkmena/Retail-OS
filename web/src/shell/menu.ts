@@ -234,7 +234,9 @@ export function useMenu() {
       { to: '/used/invoices', label: t('الفواتير'), icon: 'receipt', perm: 'used.view', mod: 'used_goods' },
       { to: '/used/cash', label: t('خزنة المستعمل'), icon: 'wallet', perm: 'used.view', mod: 'used_goods' },
       { to: '/used/people', label: t('الحسابات'), icon: 'users', perm: 'used.view', mod: 'used_goods' },
-    ].filter((i) => (!i.perm || can(i.perm)) && (!i.mod || hasModule(i.mod))) },
+      { to: '/used/counts', label: t('الجرد'), icon: 'barcode', perm: 'used.count|used.approve', mod: 'used_goods' },
+      { to: '/used/reports', label: t('التقارير'), icon: 'chart', perm: 'used.view', mod: 'used_goods' },
+    ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
     { label: t('الخدمات'), items: [
       { to: '/today', label: t('اليوم'), icon: 'calendar', perm: 'appointment.view', mod: 'appointments' },
       { to: '/appointments', label: t('المواعيد'), icon: 'clock', perm: 'appointment.view', mod: 'appointments' },

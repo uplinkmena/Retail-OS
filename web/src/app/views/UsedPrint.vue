@@ -6,7 +6,8 @@
       <span class="grow"></span>
       <UiButton variant="ghost" icon="close" :to="kind === 'sale' ? '/used/invoices' : '/used/invoices?kind=purchases'">{{ $t('رجوع') }}</UiButton>
       <UiButton v-if="kind === 'purchase' && devices.length" variant="secondary" icon="barcode" @click="printDeviceLabels(devices)">{{ $t('اطبع ملصقات الأجهزة') }}</UiButton>
-      <UiButton v-if="doc?.status === 'done' && can('used.cancel')" variant="danger" icon="ban" @click="cancel">{{ $t('الغي الفاتورة') }}</UiButton>
+      <UiButton v-if="kind === 'sale' && doc?.status === 'done' && can('used.return') && returnable.length" variant="secondary" icon="refresh" @click="openReturn">{{ $t('مرتجع') }}</UiButton>
+      <UiButton v-if="doc?.status === 'done' && can('used.cancel') && !anyReturned" variant="danger" icon="ban" @click="cancel">{{ $t('الغي الفاتورة') }}</UiButton>
       <UiButton variant="primary" icon="printer" :disabled="!doc" @click="print">{{ $t('اطبع') }}</UiButton>
     </div>
     <UiAlert v-if="fresh && doc" tone="success" class="no-print" style="max-width:210mm;margin:16px auto 0">
@@ -31,7 +32,9 @@
         <tbody>
           <tr v-for="(l, i) in rows" :key="l.code">
             <td>{{ i + 1 }}</td>
-            <td><strong>{{ deviceName(l) }}</strong><span v-if="l.details"> · {{ l.details }}</span><br><small class="ltr">{{ l.code }}</small><small v-if="l.accessories"> · {{ l.accessories }}</small></td>
+            <td><strong>{{ deviceName(l) }}</strong><span v-if="l.details"> · {{ l.details }}</span><br><small class="ltr">{{ l.code }}</small><small v-if="l.accessories"> · {{ l.accessories }}</small>
+              <template v-if="kind === 'sale' && l.warranty_until"><br><small><strong>{{ $t('ضمان لحد {0}', [fmtDate(l.warranty_until)]) }}</strong></small></template>
+              <template v-if="l.returned_at"><br><small style="color:#b42318"><strong>{{ $t('رجع ({0}) واترد {1}', [l.return_code, fmtMoney(l.refunded || 0, cur)]) }}</strong></small></template></td>
             <td class="ltr"><span v-if="l.imei1">{{ l.imei1 }}</span><template v-if="l.imei2"><br>{{ l.imei2 }}</template><template v-if="l.serial"><br>{{ l.serial }}</template></td>
             <td>{{ UG_GRADE[l.grade] }}</td>
             <td class="n">{{ fmtDec(l.price) }}</td>
@@ -52,24 +55,50 @@
       <section class="ct-terms">
         <p v-if="kind === 'purchase'">{{ $t('أقر أنا البائع إن الأجهزة دي ملكي وخالية من أي نزاع، وإني استلمت المبلغ المكتوب أعلاه.') }}</p>
         <p v-else>{{ $t('الجهاز مستعمل واتسلم للمشتري بعد ما شافه وجرّبه وبالحالة المكتوبة أعلاه.') }}</p>
+        <p v-if="kind === 'sale' && doc.warranty_days">{{ $t('الضمان {0} يوم من تاريخ الفاتورة على عيوب التشغيل، ومش بيشمل الكسر أو المياه أو فتح الجهاز بره المحل.', [doc.warranty_days]) }}</p>
       </section>
       <div class="ct-sign">
         <div><span>{{ kind === 'purchase' ? $t('البائع') : $t('المشتري') }}</span><i></i></div>
         <div><span>{{ $t('عن المحل') }}</span><i></i></div>
       </div>
     </article>
+
+    <UiModal :open="retOpen" :title="$t('مرتجع من {0}', [doc?.code || ''])" size="lg" @close="retOpen = false">
+      <div class="stack">
+        <p class="caption t-2">{{ $t('اختار الجهاز اللي راجع واكتب المبلغ اللي هيرجع للمشتري. الجهاز بيرجع «تحت الفحص» قبل ما يتباع تاني.') }}</p>
+        <div v-for="l in returnable" :key="l.device_id" class="ug-sell-line">
+          <label class="row" style="gap:10px;min-width:0">
+            <input v-model="ret.pick[l.device_id]" type="checkbox" :aria-label="deviceName(l)" style="width:20px;height:20px" />
+            <span class="stack" style="gap:0;min-width:0"><strong class="sm">{{ deviceName(l) }}</strong>
+              <span class="caption t-3"><span class="mono ltr">{{ l.code }}</span> · {{ $t('اتباع بـ {0}', [fmtMoney(l.net, cur)]) }} · <span :class="l.in_warranty ? 'ug-in' : 't-3'">{{ l.warranty_until ? (l.in_warranty ? $t('في الضمان') : $t('الضمان خلص')) : $t('من غير ضمان') }}</span></span></span>
+          </label>
+          <UiInput v-model.number="ret.amount[l.device_id]" type="number" min="0" inputmode="decimal" :disabled="!ret.pick[l.device_id]" :aria-label="$t('المبلغ اللي هيرجع')" />
+          <span></span>
+        </div>
+        <div class="form-grid">
+          <UiField :label="$t('الفلوس هترجع إزاي؟')" v-slot="x"><UiSelect :id="x.id" v-model="ret.settle" :options="[{ value: 'cash', label: $t('من خزنة المستعمل') }, ...(doc?.account_id ? [{ value: 'account', label: $t('تتخصم من اللي عليه') }] : [])]" /></UiField>
+          <UiField :label="$t('سبب المرتجع')" required v-slot="x"><UiInput :id="x.id" v-model="ret.reason" :placeholder="$t('الشاشة فيها مشكلة، غيّر رأيه…')" /></UiField>
+        </div>
+        <div class="ug-line total"><span>{{ $t('هيرجع للمشتري') }}</span><span class="num">{{ fmtMoney(retTotal, cur) }}</span></div>
+      </div>
+      <template #footer>
+        <UiButton variant="primary" :loading="retBusy" :disabled="!retLines.length || ret.reason.trim().length < 3" @click="saveReturn">{{ $t('سجّل المرتجع') }}</UiButton>
+        <UiButton variant="ghost" @click="retOpen = false">{{ $t('إلغاء') }}</UiButton>
+      </template>
+    </UiModal>
   </main>
 </template>
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, reactive, ref } from 'vue';
 import { useRoute } from 'vue-router';
-import { UiAlert, UiBadge, UiButton, fmtDate, fmtDec, fmtMoney, prompt, toast } from '../../ui';
+import { UiAlert, UiBadge, UiButton, UiField, UiInput, UiModal, UiSelect, fmtDate, fmtDec, fmtMoney, prompt, toast } from '../../ui';
 import { api, errText } from '../../api';
 import { printIfCopy, printPage } from '../printing';
 import { can, me } from '../session';
 import { t } from '../../i18n';
 import { UG_GRADE, UG_METHOD, deviceName, printDeviceLabels } from '../used';
 import '../contract.css';
+import '../used.css';
 
 /** A used-goods invoice on A4, both sides sign; from here it is printed, its devices labelled, or it is cancelled with a reason. */
 const route = useRoute();
@@ -80,6 +109,24 @@ const data = ref<any>(null); const error = ref('');
 const doc = computed(() => (kind.value === 'sale' ? data.value?.sale : data.value?.purchase) || null);
 const devices = computed(() => (kind.value === 'purchase' ? data.value?.devices || [] : []));
 const rows = computed(() => (kind.value === 'sale' ? data.value?.lines || [] : devices.value.map((d: any) => ({ ...d, price: d.cost }))));
+/** A return: which devices, how much goes back to the buyer, from the box or off what they owe, and why. */
+const anyReturned = computed(() => kind.value === 'sale' && (data.value?.lines || []).some((l: any) => l.returned_at));
+const returnable = computed(() => (kind.value === 'sale' ? (data.value?.lines || []).filter((l: any) => !l.returned_at) : []));
+const retOpen = ref(false); const retBusy = ref(false);
+const ret = reactive<any>({ pick: {}, amount: {}, settle: 'cash', reason: '' });
+const retLines = computed(() => returnable.value.filter((l: any) => ret.pick[l.device_id]).map((l: any) => ({ device_id: l.device_id, amount: Number(ret.amount[l.device_id]) || 0 })));
+const retTotal = computed(() => retLines.value.reduce((s: number, l: any) => s + l.amount, 0));
+function openReturn() {
+  Object.assign(ret, { pick: {}, amount: Object.fromEntries(returnable.value.map((l: any) => [l.device_id, l.net])), settle: 'cash', reason: '' });
+  retOpen.value = true;
+}
+async function saveReturn() {
+  retBusy.value = true;
+  try {
+    const r = await api.post(`/api/v1/used/sales/${doc.value.id}/returns`, { lines: retLines.value, settle: ret.settle, reason: ret.reason.trim() });
+    retOpen.value = false; toast.success(t('المرتجع اتسجل: رجع {0}، والجهاز راح للفحص', [fmtMoney(r.amount, cur.value)])); await load();
+  } catch (e) { toast.error(errText(e)); } finally { retBusy.value = false; }
+}
 async function load() {
   try { data.value = await api.get(`/api/v1/used/${kind.value === 'sale' ? 'sales' : 'purchases'}/${route.params.id}`); document.title = doc.value.code; }
   catch (e) { error.value = errText(e); }

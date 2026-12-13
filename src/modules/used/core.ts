@@ -306,7 +306,7 @@ export async function cancelPurchase(c: PoolClient, ctx: UgCtx, id: string, reas
 
 /* ================================================================ selling */
 
-export type SaleIn = { branch_id: string; customer?: PersonIn | null; lines: { device_id: string; price: number }[]; discount?: number; extra?: number; paid: number; method?: Method; note?: string | null };
+export type SaleIn = { branch_id: string; customer?: PersonIn | null; lines: { device_id: string; price: number }[]; discount?: number; extra?: number; paid: number; method?: Method; note?: string | null; warranty_days?: number };
 
 /**
  * Selling devices on an invoice of the used-goods business's own numbers. Only a device that is ready (or held) in this branch can
@@ -339,10 +339,13 @@ export async function createSale(c: PoolClient, ctx: UgCtx, s: SaleIn): Promise<
   if (rest > 0.005 && !hasPerson) throw errors.validation('Who owes it?', 'الباقي هيتسجل على مين؟ اكتب اسم المشتري وموبايله.');
   const who = hasPerson ? await personAccount(c, ctx, s.customer!) : null;
   const method = s.method || 'cash';
+  const warranty = Math.max(0, Math.min(730, Math.round(Number(s.warranty_days) || 0)));
   const code = await nextCode(c, ctx.tenantId, 'ug_sale', 'UGS');
-  const sale = await row<any>(c, `INSERT INTO ug_sales(tenant_id, code, branch_id, account_id, customer_name, customer_phone, subtotal, discount, extra, total, paid, method, note, created_by, by_label)
-    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) RETURNING *`,
-  [ctx.tenantId, code, branch.id, who?.account.id ?? null, who?.account.name ?? null, who?.account.phone ?? null, subtotal, discount, extra, total, paid, method, cleanText(s.note), ctx.userId, ctx.userLabel]);
+  const sale = await row<any>(c, `INSERT INTO ug_sales(tenant_id, code, branch_id, account_id, customer_name, customer_phone, subtotal, discount, extra, total, paid, method, note, created_by, by_label, warranty_days)
+    VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16) RETURNING *`,
+  [ctx.tenantId, code, branch.id, who?.account.id ?? null, who?.account.name ?? null, who?.account.phone ?? null, subtotal, discount, extra, total, paid, method, cleanText(s.note), ctx.userId, ctx.userLabel, warranty]);
+  // the last day of the warranty, on the store's own calendar: «ضمان 14 يوم» bought today ends 14 days from today
+  const until = warranty > 0 ? (await row<any>(c, `SELECT ((now() AT TIME ZONE $1)::date + $2::int) AS d`, [ctx.timezone, warranty]))!.d : null;
   // each line's share of what the buyer pays: its price, less its share of the discount, plus its share of the extras; the last
   // line takes the pennies, so the lines add up to the invoice exactly
   let given = 0;
@@ -352,7 +355,7 @@ export async function createSale(c: PoolClient, ctx: UgCtx, s: SaleIn): Promise<
     const net = i === s.lines.length - 1 ? m2(total - given) : m2((price / subtotal) * total);
     given = m2(given + net);
     const cost = m2(num(d.cost) + num(d.extra_cost));
-    await c.query(`INSERT INTO ug_sale_lines(tenant_id, sale_id, device_id, price, net, cost, sort) VALUES ($1,$2,$3,$4,$5,$6,$7)`, [ctx.tenantId, sale!.id, d.id, price, net, cost, i]);
+    await c.query(`INSERT INTO ug_sale_lines(tenant_id, sale_id, device_id, price, net, cost, sort, warranty_until) VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`, [ctx.tenantId, sale!.id, d.id, price, net, cost, i, until]);
     await c.query(`UPDATE ug_devices SET status='sold', sale_id=$3, sold_price=$4 WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, d.id, sale!.id, net]);
     await event(c, ctx, d.id, { kind: 'sold', from: d.status, to: 'sold', amount: net, doc_code: code, note: who?.account.name ?? null });
   }
@@ -368,6 +371,9 @@ export async function cancelSale(c: PoolClient, ctx: UgCtx, id: string, reason: 
   if (!s) throw errors.notFound('Sale');
   if (s.status !== 'done') throw errors.state('Already cancelled', 'الفاتورة دي اتلغت قبل كده');
   if (!cleanText(reason)) throw errors.validation('Why?', 'اكتب سبب الإلغاء');
+  if (await row(c, `SELECT 1 FROM ug_sale_lines WHERE tenant_id=$1 AND sale_id=$2 AND returned_at IS NOT NULL LIMIT 1`, [ctx.tenantId, id])) {
+    throw errors.state('Some devices were returned', 'الفاتورة دي فيها جهاز رجع بمرتجع. رجّع الأجهزة الباقية بمرتجع بدل الإلغاء.');
+  }
   const lines = await rows<any>(c, `SELECT l.*, d.status, d.sale_id FROM ug_sale_lines l JOIN ug_devices d ON d.id=l.device_id AND d.tenant_id=l.tenant_id WHERE l.tenant_id=$1 AND l.sale_id=$2 FOR UPDATE OF d`, [ctx.tenantId, id]);
   const paid = num(s.paid), rest = m2(num(s.total) - paid);
   if (paid > 0) await cashMove(c, ctx, { branchId: s.branch_id, kind: 'reversal', amount: -paid, method: s.method, doc_type: 'sale', doc_id: s.id, doc_code: s.code, account_id: s.account_id, reason: `إلغاء ${s.code}: الفلوس رجعت للمشتري` });
@@ -402,7 +408,7 @@ export async function settleAccount(c: PoolClient, ctx: UgCtx, accountId: string
 
 /* ================================================================ the box by hand: opening, income, expense, transfers, closing */
 
-export async function boxEntry(c: PoolClient, ctx: UgCtx, b: { branch_id: string; kind: 'opening' | 'income' | 'expense'; amount: number; method?: Method; reason: string }): Promise<any> {
+export async function boxEntry(c: PoolClient, ctx: UgCtx, b: { branch_id: string; kind: 'opening' | 'income' | 'expense'; amount: number; method?: Method; reason: string; category?: string | null }): Promise<any> {
   const branch = await branchOf(c, ctx.tenantId, b.branch_id);
   const amount = m2(b.amount);
   if (!(amount > 0)) throw errors.validation('How much?', 'اكتب المبلغ');
@@ -412,6 +418,7 @@ export async function boxEntry(c: PoolClient, ctx: UgCtx, b: { branch_id: string
     if (any) throw errors.state('The box has started', 'رصيد أول المدة بيتسجل مرة واحدة قبل أي حركة. لو فيه فلوس زيادة سجّلها «وارد».');
   }
   const m = await cashMove(c, ctx, { branchId: branch.id, kind: b.kind, amount: b.kind === 'expense' ? -amount : amount, method: b.method || 'cash', doc_type: 'manual', reason: cleanText(b.reason) });
+  if (b.kind === 'expense') await c.query(`UPDATE ug_cash SET category=$3 WHERE tenant_id=$1 AND id=$2`, [ctx.tenantId, m!.id, cleanText(b.category) || 'other']);
   await auditIn(c, { tenantId: ctx.tenantId, actor: ctx.actor, action: `used.cash_${b.kind}`, branchId: branch.id, target: { type: 'ug_cash', id: m!.id, label: m!.code }, after: { amount, reason: b.reason } });
   return m;
 }
@@ -475,19 +482,30 @@ export async function summary(c: PoolClient, tenantId: string, tz: string, q: { 
   const stock = await rows<any>(c, `SELECT status, count(*)::int AS n, coalesce(sum(cost + extra_cost),0) AS v FROM ug_devices WHERE tenant_id=$1 AND ($2::uuid IS NULL OR branch_id=$2) AND status = ANY($3::text[]) GROUP BY status`, [tenantId, br, ACTIVE]);
   const bought = await row<any>(c, `SELECT count(*)::int AS invoices, coalesce(sum(total),0) AS total, (SELECT count(*)::int FROM ug_devices d WHERE d.tenant_id=$1 AND d.purchase_id IN (SELECT id FROM ug_purchases WHERE tenant_id=$1 AND status='done' AND ${inRange()})) AS devices
       FROM ug_purchases WHERE tenant_id=$1 AND status='done' AND ${inRange()}`, p);
-  const sold = await row<any>(c, `SELECT count(DISTINCT s.id)::int AS invoices, count(l.id)::int AS devices, coalesce(sum(l.net),0) AS revenue, coalesce(sum(l.cost),0) AS cost, coalesce(sum(s.discount) FILTER (WHERE l.sort = 0),0) AS discount
-      FROM ug_sales s JOIN ug_sale_lines l ON l.sale_id=s.id AND l.tenant_id=s.tenant_id WHERE s.tenant_id=$1 AND s.status='done' AND ${inRange('s.created_at').replace('branch_id', 's.branch_id')}`, p);
+  // a device brought back is no longer sold: its price leaves the revenue but what was kept back stays, and its cost is back on the shelf
+  const sold = await row<any>(c, `SELECT count(DISTINCT s.id)::int AS invoices, count(l.id) FILTER (WHERE l.returned_at IS NULL)::int AS devices,
+        coalesce(sum(CASE WHEN l.returned_at IS NULL THEN l.net ELSE l.net - coalesce(r.amount,0) END),0) AS revenue,
+        coalesce(sum(l.cost) FILTER (WHERE l.returned_at IS NULL),0) AS cost, coalesce(sum(s.discount) FILTER (WHERE l.sort = 0),0) AS discount,
+        count(l.id) FILTER (WHERE l.returned_at IS NOT NULL)::int AS returned, coalesce(sum(r.amount),0) AS refunds
+      FROM ug_sales s JOIN ug_sale_lines l ON l.sale_id=s.id AND l.tenant_id=s.tenant_id LEFT JOIN ug_returns r ON r.id=l.return_id AND r.tenant_id=l.tenant_id
+      WHERE s.tenant_id=$1 AND s.status='done' AND ${inRange('s.created_at').replace('branch_id', 's.branch_id')}`, p);
+  const lost = await row<any>(c, `SELECT
+        coalesce((SELECT sum(d.cost + d.extra_cost) FROM ug_events e JOIN ug_devices d ON d.id=e.device_id AND d.tenant_id=e.tenant_id
+          WHERE e.tenant_id=$1 AND e.to_status='written_off' AND e.kind IN ('status','counted') AND d.status='written_off' AND ${inRange('e.created_at').replace('branch_id', 'd.branch_id')}),0) AS written_off,
+        coalesce((SELECT sum(d.cost + d.extra_cost - r.amount) FROM ug_returns r JOIN ug_devices d ON d.id=r.device_id AND d.tenant_id=r.tenant_id
+          WHERE r.tenant_id=$1 AND r.kind='to_seller' AND ${inRange('r.created_at').replace('branch_id', 'r.branch_id')}),0) AS to_seller`, p);
   const spent = await row<any>(c, `SELECT coalesce(-sum(amount) FILTER (WHERE kind='expense'),0) AS expenses, coalesce(-sum(amount) FILTER (WHERE kind='cost'),0) AS device_costs FROM ug_cash WHERE tenant_id=$1 AND ${inRange()}`, p);
   const books = await row<any>(c, `SELECT coalesce(sum(balance) FILTER (WHERE balance > 0),0) AS owed_to_us, coalesce(-sum(balance) FILTER (WHERE balance < 0),0) AS we_owe FROM ug_accounts WHERE tenant_id=$1`, [tenantId]);
   const box = await rows<any>(c, `SELECT method, coalesce(sum(amount),0) AS s FROM ug_cash WHERE tenant_id=$1 AND ($2::uuid IS NULL OR branch_id=$2) GROUP BY method`, [tenantId, br]);
   const aging = await row<any>(c, `SELECT count(*)::int AS n FROM ug_devices WHERE tenant_id=$1 AND ($2::uuid IS NULL OR branch_id=$2) AND status IN ('ready','reserved') AND created_at < now() - interval '30 days'`, [tenantId, br]);
   const by = (s: string) => stock.find((x) => x.status === s);
   const revenue = num(sold!.revenue), cost = num(sold!.cost), expenses = num(spent!.expenses);
+  const losses = m2(num(lost!.written_off) + num(lost!.to_seller));
   return {
     stock: { by_status: Object.fromEntries(ACTIVE.map((s) => [s, by(s)?.n ?? 0])), count: stock.reduce((n, x) => n + x.n, 0), value: m2(stock.reduce((n, x) => n + num(x.v), 0)), aging_30: aging!.n },
     bought: { invoices: bought!.invoices, devices: bought!.devices, total: num(bought!.total) },
-    sold: { invoices: sold!.invoices, devices: sold!.devices, revenue: m2(revenue), cost: m2(cost), discount: num(sold!.discount) },
-    profit: { gross: m2(revenue - cost), expenses: m2(expenses), net: m2(revenue - cost - expenses) },
+    sold: { invoices: sold!.invoices, devices: sold!.devices, revenue: m2(revenue), cost: m2(cost), discount: num(sold!.discount), returned: sold!.returned, refunds: num(sold!.refunds) },
+    profit: { gross: m2(revenue - cost), expenses: m2(expenses), losses, net: m2(revenue - cost - expenses - losses) },
     device_costs: num(spent!.device_costs),
     books: { owed_to_us: num(books!.owed_to_us), we_owe: num(books!.we_owe) },
     box: Object.fromEntries(METHODS.map((m) => [m, num(box.find((x) => x.method === m)?.s ?? 0)])),

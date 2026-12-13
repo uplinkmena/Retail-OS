@@ -6,6 +6,7 @@ import { actorOf, idParam, like, optText, page } from '../../platform/http';
 import { can, need, needAny, needModule, staff, tenant } from '../../platform/auth';
 import { num } from '../inventory/service';
 import { m2 } from '../pos/service';
+import { EXPENSE_KINDS, REPORTS, type Report, approveCount, cancelCount, countView, report, returnFromBuyer, returnToSeller, scanCount, startCount, submitCount, toCsv } from './more';
 import {
   type UgCtx, CATEGORIES, COST_KINDS, GRADES, METHODS, STATUSES, ACTIVE, MOVES,
   addCost, boxCash, boxEntry, cancelPurchase, cancelSale, closeBox, createPurchase, createSale, deviceOut, editDevice, inspectDevice,
@@ -95,7 +96,9 @@ export async function usedRoutes(app: FastifyInstance) {
       const cost = seesCost(req);
       const events = await rows<any>(c, `SELECT id, kind, from_status, to_status, amount, cost_kind, doc_code, note, by_label, created_at FROM ug_events WHERE tenant_id=$1 AND device_id=$2 ORDER BY created_at, id`, [t.id, id]);
       const purchase = await row<any>(c, `SELECT id, code, seller_name, seller_phone, created_at, status FROM ug_purchases WHERE tenant_id=$1 AND id=$2`, [t.id, d.purchase_id]);
-      const sale = d.sale_id ? await row<any>(c, `SELECT id, code, customer_name, customer_phone, created_at, status FROM ug_sales WHERE tenant_id=$1 AND id=$2`, [t.id, d.sale_id]) : null;
+      const sale = d.sale_id ? await row<any>(c, `SELECT s.id, s.code, s.customer_name, s.customer_phone, s.created_at, s.status, l.warranty_until,
+            (l.warranty_until IS NOT NULL AND l.warranty_until >= (now() AT TIME ZONE $3)::date) AS in_warranty
+          FROM ug_sales s LEFT JOIN ug_sale_lines l ON l.sale_id=s.id AND l.tenant_id=s.tenant_id AND l.device_id=$4 WHERE s.tenant_id=$1 AND s.id=$2`, [t.id, d.sale_id, t.timezone, d.id]) : null;
       return {
         device: deviceOut(d, cost), purchase, sale, moves: MOVES[d.status] || [],
         events: events.map((e) => ({ ...e, amount: e.amount == null || (!cost && (e.kind === 'cost' || e.kind === 'bought')) ? null : num(e.amount) })),
@@ -203,7 +206,7 @@ export async function usedRoutes(app: FastifyInstance) {
   app.post('/used/sales', { preHandler: need('used.sell') }, async (req, reply) => {
     const t = tenant(req);
     const b = z.object({ branch_id: uuid, customer: person.nullish(), lines: z.array(z.object({ device_id: uuid, price: money.positive() })).min(1).max(50),
-      discount: money.default(0), extra: money.default(0), paid: money, method: z.enum(METHODS).default('cash'), note: optText(500) }).parse(req.body);
+      discount: money.default(0), extra: money.default(0), paid: money, method: z.enum(METHODS).default('cash'), note: optText(500), warranty_days: z.coerce.number().int().min(0).max(730).default(0) }).parse(req.body);
     reply.code(201);
     return withTenant(t.id, async (c) => createSale(c, ctxOf(req), b));
   });
@@ -218,12 +221,15 @@ export async function usedRoutes(app: FastifyInstance) {
     return withTenant(t.id, async (c) => {
       const s = await row<any>(c, `SELECT s.*, b.name AS branch_name FROM ug_sales s LEFT JOIN branches b ON b.id=s.branch_id AND b.tenant_id=s.tenant_id WHERE s.tenant_id=$1 AND s.id=$2`, [t.id, id]);
       if (!s) throw errors.notFound('Sale');
-      const lines = await rows<any>(c, `SELECT l.price, l.net, l.cost, d.id AS device_id, d.code, d.category, d.brand, d.model, d.details, d.imei1, d.imei2, d.serial, d.grade, d.accessories
-          FROM ug_sale_lines l JOIN ug_devices d ON d.id=l.device_id AND d.tenant_id=l.tenant_id WHERE l.tenant_id=$1 AND l.sale_id=$2 ORDER BY l.sort`, [t.id, id]);
+      const lines = await rows<any>(c, `SELECT l.price, l.net, l.cost, l.warranty_until, l.returned_at, r.code AS return_code, r.amount AS refunded,
+            (l.warranty_until IS NOT NULL AND l.warranty_until >= (now() AT TIME ZONE $3)::date) AS in_warranty,
+            d.id AS device_id, d.code, d.category, d.brand, d.model, d.details, d.imei1, d.imei2, d.serial, d.grade, d.accessories
+          FROM ug_sale_lines l JOIN ug_devices d ON d.id=l.device_id AND d.tenant_id=l.tenant_id LEFT JOIN ug_returns r ON r.id=l.return_id AND r.tenant_id=l.tenant_id
+          WHERE l.tenant_id=$1 AND l.sale_id=$2 ORDER BY l.sort`, [t.id, id, t.timezone]);
       const profit = can(req, 'used.profit');
       return {
         sale: { ...s, subtotal: num(s.subtotal), discount: num(s.discount), extra: num(s.extra), total: num(s.total), paid: num(s.paid), rest: m2(num(s.total) - num(s.paid)) },
-        lines: lines.map((l) => ({ ...l, price: num(l.price), net: num(l.net), cost: profit ? num(l.cost) : undefined, profit: profit ? m2(num(l.net) - num(l.cost)) : undefined })),
+        lines: lines.map((l) => ({ ...l, price: num(l.price), net: num(l.net), refunded: l.refunded == null ? null : num(l.refunded), cost: profit ? num(l.cost) : undefined, profit: profit ? m2(num(l.net) - num(l.cost)) : undefined })),
       };
     });
   });
@@ -268,7 +274,7 @@ export async function usedRoutes(app: FastifyInstance) {
   });
   app.post('/used/cash', { preHandler: need('used.cash') }, async (req, reply) => {
     const t = tenant(req);
-    const b = z.object({ branch_id: uuid, kind: z.enum(['opening', 'income', 'expense']), amount: money.positive(), method: z.enum(METHODS).default('cash'), reason: z.string().trim().min(2).max(200) }).parse(req.body);
+    const b = z.object({ branch_id: uuid, kind: z.enum(['opening', 'income', 'expense']), amount: money.positive(), method: z.enum(METHODS).default('cash'), reason: z.string().trim().min(2).max(200), category: z.enum(EXPENSE_KINDS).nullish() }).parse(req.body);
     reply.code(201);
     return withTenant(t.id, async (c) => boxEntry(c, ctxOf(req), b));
   });
@@ -294,6 +300,73 @@ export async function usedRoutes(app: FastifyInstance) {
     const t = tenant(req); const q = z.object({ branch_id: uuid }).parse(req.query || {});
     return withTenant(t.id, async (c) => ({ items: (await rows<any>(c, `SELECT * FROM ug_closings WHERE tenant_id=$1 AND branch_id=$2 ORDER BY created_at DESC LIMIT 60`, [t.id, q.branch_id]))
       .map((x) => ({ ...x, expected: num(x.expected), counted: num(x.counted), diff: num(x.diff) })) }));
+  });
+
+  /* ---------------------------------------------------------------- returns */
+  app.post('/used/sales/:id/returns', { preHandler: need('used.return') }, async (req, reply) => {
+    const t = tenant(req); const { id } = idParam.parse(req.params);
+    const b = z.object({ lines: z.array(z.object({ device_id: uuid, amount: money })).min(1).max(50), settle: z.enum(['cash', 'account']).default('cash'), method: z.enum(METHODS).default('cash'), reason: z.string().trim().min(3).max(300) }).parse(req.body);
+    reply.code(201);
+    return withTenant(t.id, async (c) => returnFromBuyer(c, ctxOf(req), id, b));
+  });
+  app.post('/used/devices/:id/return-to-seller', { preHandler: need('used.return') }, async (req, reply) => {
+    const t = tenant(req); const { id } = idParam.parse(req.params);
+    const b = z.object({ amount: money, settle: z.enum(['cash', 'account']).default('cash'), method: z.enum(METHODS).default('cash'), reason: z.string().trim().min(3).max(300) }).parse(req.body);
+    reply.code(201);
+    return withTenant(t.id, async (c) => returnToSeller(c, ctxOf(req), id, b));
+  });
+
+  /* ---------------------------------------------------------------- the stocktake */
+  app.get('/used/counts', { preHandler: needAny('used.count', 'used.approve') }, async (req) => {
+    const t = tenant(req); const { limit, offset } = page(req.query);
+    return withTenant(t.id, async (c) => {
+      const items = await rows<any>(c, `SELECT ct.id, ct.code, ct.status, ct.created_at, ct.by_label, ct.submitted_at, ct.approved_at, ct.approved_by, b.name AS branch_name,
+          (SELECT count(*)::int FROM ug_count_lines l WHERE l.tenant_id=ct.tenant_id AND l.count_id=ct.id) AS expected,
+          (SELECT count(*)::int FROM ug_count_lines l WHERE l.tenant_id=ct.tenant_id AND l.count_id=ct.id AND l.found_at IS NOT NULL) AS found
+        FROM ug_counts ct LEFT JOIN branches b ON b.id=ct.branch_id AND b.tenant_id=ct.tenant_id WHERE ct.tenant_id=$1 ORDER BY ct.created_at DESC LIMIT $2 OFFSET $3`, [t.id, limit, offset]);
+      return { items };
+    });
+  });
+  app.post('/used/counts', { preHandler: need('used.count') }, async (req, reply) => {
+    const t = tenant(req); const b = z.object({ branch_id: uuid, note: optText(200) }).parse(req.body);
+    reply.code(201);
+    return withTenant(t.id, async (c) => startCount(c, ctxOf(req), b.branch_id, b.note));
+  });
+  app.get('/used/counts/:id', { preHandler: needAny('used.count', 'used.approve') }, async (req) => {
+    const t = tenant(req); const { id } = idParam.parse(req.params);
+    return withTenant(t.id, async (c) => countView(c, t.id, id, can(req, 'used.profit')));
+  });
+  app.post('/used/counts/:id/scan', { preHandler: need('used.count') }, async (req) => {
+    const t = tenant(req); const { id } = idParam.parse(req.params); const b = z.object({ code: z.string().trim().min(2).max(60) }).parse(req.body);
+    return withTenant(t.id, async (c) => scanCount(c, ctxOf(req), id, b.code));
+  });
+  app.post('/used/counts/:id/submit', { preHandler: need('used.count') }, async (req) => {
+    const t = tenant(req); const { id } = idParam.parse(req.params);
+    return withTenant(t.id, async (c) => submitCount(c, ctxOf(req), id));
+  });
+  app.post('/used/counts/:id/approve', { preHandler: need('used.approve') }, async (req) => {
+    const t = tenant(req); const { id } = idParam.parse(req.params);
+    return withTenant(t.id, async (c) => approveCount(c, ctxOf(req), id));
+  });
+  app.post('/used/counts/:id/cancel', { preHandler: needAny('used.count', 'used.approve') }, async (req) => {
+    const t = tenant(req); const { id } = idParam.parse(req.params);
+    return withTenant(t.id, async (c) => cancelCount(c, ctxOf(req), id));
+  });
+
+  /* ---------------------------------------------------------------- reports */
+  /** A report for a period, on screen; `format=csv` gives the same rows for Excel (with the export permission). */
+  app.get('/used/reports/:kind', { preHandler: need('used.view') }, async (req, reply) => {
+    const t = tenant(req);
+    const { kind } = z.object({ kind: z.enum(REPORTS) }).parse(req.params);
+    const q = z.object({ from: day.optional(), to: day.optional(), branch_id: uuid.optional(), format: z.enum(['json', 'csv']).default('json') }).parse(req.query || {});
+    if (q.format === 'csv' && !can(req, 'used.export')) throw errors.forbidden('Exporting needs its permission', 'used.export');
+    const from = q.from || today(t.timezone).slice(0, 8) + '01', to = q.to || today(t.timezone);
+    const r = await withTenant(t.id, (c) => report(c, t.id, t.timezone, kind as Report, { from, to, branch_id: q.branch_id || null }, can(req, 'used.profit')));
+    if (q.format === 'csv') {
+      reply.header('Content-Type', 'text/csv; charset=utf-8').header('Content-Disposition', `attachment; filename="used-${kind}-${from}_${to}.csv"`);
+      return toCsv(r);
+    }
+    return { kind, from, to, ...r };
   });
 }
 

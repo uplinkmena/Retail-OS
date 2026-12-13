@@ -46,7 +46,7 @@
         <div class="panel-body flush">
           <UiTable :columns="columns" :rows="d.items" row-key="id">
             <template #cell-created_at="{ row }"><span class="sm">{{ fmtDate(row.created_at, true) }}</span></template>
-            <template #cell-kind="{ row }"><span class="stack" style="gap:0"><span class="sm">{{ UG_CASH_KIND[row.kind] || row.kind }}</span><span class="caption t-3">{{ row.reason || row.doc_code || '' }}</span></span></template>
+            <template #cell-kind="{ row }"><span class="stack" style="gap:0"><span class="sm">{{ UG_CASH_KIND[row.kind] || row.kind }}<template v-if="row.category"> · {{ UG_EXPENSE[row.category] || row.category }}</template></span><span class="caption t-3">{{ row.reason || row.doc_code || '' }}</span></span></template>
             <template #cell-method="{ row }"><span class="sm">{{ UG_METHOD[row.method] }}</span></template>
             <template #cell-amount="{ row }"><strong class="num sm" :class="row.amount > 0 ? 'ug-in' : 'ug-out'">{{ fmtSigned(row.amount) }}</strong></template>
             <template #cell-by_label="{ row }"><span class="sm">{{ row.by_label }}</span></template>
@@ -77,6 +77,7 @@
       <div v-if="entry" class="stack">
         <UiField :label="$t('المبلغ')" required v-slot="x"><UiInput :id="x.id" v-model.number="entry.amount" type="number" min="0" inputmode="decimal" /></UiField>
         <UiField :label="$t('طريقة الدفع')" v-slot="x"><UiSelect :id="x.id" v-model="entry.method" :options="options(UG_METHOD)" /></UiField>
+        <UiField v-if="entry.kind === 'expense'" :label="$t('البند')" v-slot="x"><UiSelect :id="x.id" v-model="entry.category" :options="options(UG_EXPENSE)" /></UiField>
         <UiField :label="entry.kind === 'expense' ? $t('اتصرف على إيه؟') : $t('السبب')" required v-slot="x"><UiInput :id="x.id" v-model="entry.reason" :placeholder="entry.kind === 'expense' ? $t('كهربا، مواصلات، أكياس…') : ''" /></UiField>
       </div>
       <template #footer>
@@ -120,7 +121,7 @@ import { UiAlert, UiButton, UiEmpty, UiField, UiInput, UiModal, UiPagination, Ui
 import { api, errText, qs } from '../../api';
 import { can, me } from '../session';
 import { t } from '../../i18n';
-import { UG_CASH_KIND, UG_METHOD, options, useUsedBranch } from '../used';
+import { UG_CASH_KIND, UG_EXPENSE, UG_METHOD, options, useUsedBranch } from '../used';
 import '../used.css';
 
 /** The used-goods box: what is in it, each movement, money by hand, transfers with a shop drawer, and the day's count. */
@@ -147,10 +148,10 @@ async function load() {
   } catch (e) { toast.error(errText(e)); }
 }
 const entry = ref<any>(null);
-function openEntry(kind: string) { entry.value = { kind, amount: null, method: 'cash', reason: kind === 'opening' ? t('رصيد أول المدة') : '' }; }
+function openEntry(kind: string) { entry.value = { kind, amount: null, method: 'cash', category: 'other', reason: kind === 'opening' ? t('رصيد أول المدة') : '' }; }
 async function saveEntry() {
   busy.value = true;
-  try { await api.post('/api/v1/used/cash', { branch_id: branchId.value, kind: entry.value.kind, amount: Number(entry.value.amount), method: entry.value.method, reason: entry.value.reason.trim() }); entry.value = null; toast.success(t('اتسجلت')); await load(); }
+  try { await api.post('/api/v1/used/cash', { branch_id: branchId.value, kind: entry.value.kind, amount: Number(entry.value.amount), method: entry.value.method, reason: entry.value.reason.trim(), category: entry.value.kind === 'expense' ? entry.value.category : null }); entry.value = null; toast.success(t('اتسجلت')); await load(); }
   catch (e) { toast.error(errText(e)); } finally { busy.value = false; }
 }
 const transfer = ref<any>(null); const myShift = ref<any>(null);

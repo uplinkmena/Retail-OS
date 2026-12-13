@@ -107,6 +107,10 @@ export const PERMISSION_GROUPS = [
     ['used.cash', 'خزنة المستعمل: تحصيل ودفع وتحويل وتقفيل', 'The used-goods box: collect, pay, transfer and close'],
     ['used.profit', 'رؤية تكلفة الأجهزة وأرباح المستعمل', 'See device costs and used-goods profit'],
     ['used.cancel', 'إلغاء فاتورة شراء أو بيع مستعمل', 'Cancel a used-goods purchase or sale'],
+    ['used.return', 'مرتجعات المستعمل: من مشتري أو للبائع', 'Used-goods returns: from a buyer or to a seller'],
+    ['used.count', 'جرد أجهزة المستعمل', 'Count the used devices'],
+    ['used.approve', 'اعتماد جرد المستعمل وتسوياته', 'Approve a used-goods stocktake and its adjustments'],
+    ['used.export', 'تصدير تقارير المستعمل', 'Export used-goods reports'],
   ] },
   { key: 'restaurant', ar: 'الصالة والمطبخ', en: 'Floor & kitchen', perms: [
     ['table.serve', 'فتح ترابيزة وتسجيل الأصناف وبعتها للمطبخ', 'Open tables, take orders and send them to the kitchen'],

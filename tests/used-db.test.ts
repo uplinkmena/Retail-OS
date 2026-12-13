@@ -385,3 +385,168 @@ test('TEST 9 – permissions are checked by the server: seeing, buying, the box 
   assert.equal(cancel.statusCode, 403);
   await Promise.all([none.close(), viewer.close()]);
 });
+
+/* ---------------------------------------------------------------- phase 2: warranty, returns, stocktake, reports */
+
+const more = url ? require('../src/modules/used/more') as typeof import('../src/modules/used/more') : null;
+const cairoToday = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const plusDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
+const ymd = (v: any) => (v instanceof Date ? new Date(v.getTime() - v.getTimezoneOffset() * 60000).toISOString().slice(0, 10) : String(v).slice(0, 10));
+
+test('a sale carries its warranty: the last day is on the store calendar, and the device page knows it', { skip }, async () => {
+  const r = await buy([{ ...phone, imei1: nextImei(), cost: 1000 }], 1000);
+  await ready(r.devices[0].id);
+  const s = await sellUg([{ device_id: r.devices[0].id, price: 1300 }], 1300, { warranty_days: 14 });
+  assert.equal(s.warranty_days, 14);
+  const l = await U((c) => c.query(`SELECT warranty_until FROM ug_sale_lines WHERE tenant_id=$1 AND sale_id=$2`, [A.tenant.id, s.id]));
+  assert.equal(ymd(l.rows[0].warranty_until), plusDays(cairoToday(), 14));
+  const none = await sellUg([{ device_id: (await buy([{ ...phone, imei1: nextImei(), cost: 200 }], 200).then(async (x) => { await ready(x.devices[0].id); return x.devices[0].id; })), price: 300 }], 300);
+  const l2 = await U((c) => c.query(`SELECT warranty_until FROM ug_sale_lines WHERE tenant_id=$1 AND sale_id=$2`, [A.tenant.id, none.id]));
+  assert.equal(l2.rows[0].warranty_until, null, 'no warranty, no date');
+});
+
+test('a buyer returns a device: the money goes back from the box, the device goes to inspection, the sale stays and its profit shrinks', { skip }, async () => {
+  const r = await buy([{ ...phone, imei1: nextImei(), cost: 2000 }, { ...phone, imei1: nextImei(), cost: 1000 }], 3000);
+  for (const d of r.devices) await ready(d.id);
+  const s = await sellUg([{ device_id: r.devices[0].id, price: 2600 }, { device_id: r.devices[1].id, price: 1400 }], 4000, { warranty_days: 7 });
+  const shop0 = await shopState(); const used0 = await usedState();
+  const before = await U((c) => ug!.summary(c, A.tenant.id, 'Africa/Cairo', { from: '2000-01-01', to: '2100-01-01' }));
+  // the first comes back in warranty, 100 kept as a fee
+  const out = await U((c) => more!.returnFromBuyer(c, uctx(), s.id, { lines: [{ device_id: r.devices[0].id, amount: 2500 }], settle: 'cash', reason: 'الشاشة فيها مشكلة' }));
+  assert.equal(out.amount, 2500);
+  assert.equal(out.returns[0].in_warranty, true);
+  assert.match(out.returns[0].code, /^UGR-\d{6}$/);
+  const used1 = await usedState();
+  assert.equal(used1.box, used0.box - 2500);
+  assert.equal(used1.sales, used0.sales, 'the sale is not deleted');
+  assert.deepEqual(await shopState(), shop0, 'the shop did not see it');
+  const d = await U((c) => c.query(`SELECT status, sale_id FROM ug_devices WHERE tenant_id=$1 AND id=$2`, [A.tenant.id, r.devices[0].id]));
+  assert.deepEqual([d.rows[0].status, d.rows[0].sale_id], ['inspection', null], 'it is inspected again before it is sold again');
+  const after = await U((c) => ug!.summary(c, A.tenant.id, 'Africa/Cairo', { from: '2000-01-01', to: '2100-01-01' }));
+  // the line's revenue becomes the fee kept (100) and its cost goes back to the shelf
+  assert.equal(Math.round((before.sold.revenue - after.sold.revenue) * 100) / 100, 2500);
+  assert.equal(Math.round((before.sold.cost - after.sold.cost) * 100) / 100, 2000);
+  assert.equal(after.sold.returned, before.sold.returned + 1);
+  // the same device cannot come back twice, more than was paid is refused, and the sale can no longer be cancelled
+  await assert.rejects(U((c) => more!.returnFromBuyer(c, uctx(), s.id, { lines: [{ device_id: r.devices[0].id, amount: 1 }], settle: 'cash', reason: 'تاني' })), /Already back/);
+  await assert.rejects(U((c) => more!.returnFromBuyer(c, uctx(), s.id, { lines: [{ device_id: r.devices[1].id, amount: 5000 }], settle: 'cash', reason: 'كتير' })), /Amount/);
+  await assert.rejects(U((c) => ug!.cancelSale(c, uctx(), s.id, 'إلغاء')), /returned/);
+  // a walk-in sale has no account to put a refund on
+  await assert.rejects(U((c) => more!.returnFromBuyer(c, uctx(), s.id, { lines: [{ device_id: r.devices[1].id, amount: 100 }], settle: 'account', reason: 'حساب' })), /No account/);
+});
+
+test('a refund onto the buyer\'s account takes it off what they owe, with no cash', { skip }, async () => {
+  const r = await buy([{ ...phone, imei1: nextImei(), cost: 500 }], 500);
+  await ready(r.devices[0].id);
+  const s = await sellUg([{ device_id: r.devices[0].id, price: 900 }], 300, { customer: { name: 'رامي', phone: '01077770000' } });
+  const box0 = (await usedState()).box;
+  await U((c) => more!.returnFromBuyer(c, uctx(), s.id, { lines: [{ device_id: r.devices[0].id, amount: 600 }], settle: 'account', reason: 'رجّعه' }));
+  const acc = await U((c) => c.query(`SELECT balance FROM ug_accounts WHERE tenant_id=$1 AND id=$2`, [A.tenant.id, s.account_id]));
+  assert.equal(inv!.num(acc.rows[0].balance), 0, 'owed 600, refunded 600 on the account');
+  assert.equal((await usedState()).box, box0);
+});
+
+test('a device goes back to its seller: the money they return comes into the box, and what did not come back is a loss', { skip }, async () => {
+  const r = await buy([{ ...phone, imei1: nextImei(), cost: 3000 }], 3000, { name: 'سيد', phone: '01066660000' });
+  const before = await U((c) => ug!.summary(c, A.tenant.id, 'Africa/Cairo', { from: '2000-01-01', to: '2100-01-01' }));
+  const box0 = (await usedState()).box;
+  const ret = await U((c) => more!.returnToSeller(c, uctx(), r.devices[0].id, { amount: 2800, settle: 'cash', reason: 'الجهاز طلع عليه حساب' }));
+  assert.equal(ret.kind, 'to_seller');
+  assert.equal((await usedState()).box, box0 + 2800);
+  const d = await U((c) => c.query(`SELECT status FROM ug_devices WHERE tenant_id=$1 AND id=$2`, [A.tenant.id, r.devices[0].id]));
+  assert.equal(d.rows[0].status, 'returned');
+  const after = await U((c) => ug!.summary(c, A.tenant.id, 'Africa/Cairo', { from: '2000-01-01', to: '2100-01-01' }));
+  assert.equal(Math.round((after.profit.losses - before.profit.losses) * 100) / 100, 200);
+  await assert.rejects(U((c) => more!.returnToSeller(c, uctx(), r.devices[0].id, { amount: 1, settle: 'cash', reason: 'تاني' })), /A returned device/);
+});
+
+test('an expense keeps what it was for', { skip }, async () => {
+  const m = await U((c) => ug!.boxEntry(c, uctx(), { branch_id: BRANCH, kind: 'expense', amount: 75, reason: 'نور الشهر', category: 'utilities' }));
+  const x = await U((c) => c.query(`SELECT category, amount FROM ug_cash WHERE tenant_id=$1 AND id=$2`, [A.tenant.id, m.id]));
+  assert.deepEqual([x.rows[0].category, inv!.num(x.rows[0].amount)], ['utilities', -75]);
+});
+
+test('the stocktake: found, twice, another branch, gone from the shop, unknown and missing — and only the approval changes the books', { skip }, async () => {
+  const other = (await U((c) => c.query(`INSERT INTO branches(tenant_id, code, name) VALUES ($1,'B2','فرع تاني') RETURNING id`, [A.tenant.id]))).rows[0].id;
+  // what the books say is on the main branch's shelf right now, before this test's devices
+  const r = await buy([{ ...phone, imei1: nextImei(), cost: 100 }, { ...phone, imei1: nextImei(), cost: 150 }], 250);
+  const elsewhere = await U((c) => ug!.createPurchase(c, uctx(), { branch_id: other, seller: { name: 'فرع تاني' }, devices: [{ ...phone, imei1: nextImei(), cost: 120 }], paid: 0 }));
+  const goneR = await buy([{ ...phone, imei1: nextImei(), cost: 90 }], 90);
+  await ready(goneR.devices[0].id);
+  await sellUg([{ device_id: goneR.devices[0].id, price: 120 }], 120);
+  const ct = await U((c) => more!.startCount(c, uctx(), BRANCH, 'جرد آخر الشهر'));
+  assert.match(ct.code, /^UGT-\d{6}$/);
+  await assert.rejects(U((c) => more!.startCount(c, uctx(), BRANCH)), /A stocktake is open/);
+  const v0 = await U((c) => more!.countView(c, A.tenant.id, ct.id, true));
+  const expected = v0.totals.expected;
+  assert.ok(expected >= 2);
+  // scan: the first device (by its label code), again (by IMEI), one of the other branch, one sold, and a stranger
+  assert.equal((await U((c) => more!.scanCount(c, uctx(), ct.id, r.devices[0].code))).kind, 'found');
+  assert.equal((await U((c) => more!.scanCount(c, uctx(), ct.id, r.devices[0].imei1))).kind, 'duplicate');
+  assert.equal((await U((c) => more!.scanCount(c, uctx(), ct.id, elsewhere.devices[0].imei1))).kind, 'wrong_branch');
+  assert.equal((await U((c) => more!.scanCount(c, uctx(), ct.id, goneR.devices[0].imei1))).kind, 'not_in_shop');
+  assert.equal((await U((c) => more!.scanCount(c, uctx(), ct.id, '999999999999999'))).kind, 'unknown');
+  const v1 = await U((c) => more!.countView(c, A.tenant.id, ct.id, true));
+  assert.equal(v1.totals.found, 1);
+  assert.equal(v1.totals.missing, expected - 1);
+  assert.deepEqual([v1.totals.duplicate, v1.totals.wrong_branch, v1.totals.not_in_shop, v1.totals.unknown], [1, 1, 1, 1]);
+  assert.ok(v1.missing.some((m: any) => m.id === r.devices[1].id), 'the second device was not scanned: missing');
+  assert.equal(v1.totals.missing_value, Math.round(v1.missing.reduce((s: number, m: any) => s + m.total_cost, 0) * 100) / 100);
+  // nothing has moved yet
+  const still = await U((c) => c.query(`SELECT status FROM ug_devices WHERE tenant_id=$1 AND id=$2`, [A.tenant.id, r.devices[1].id]));
+  assert.equal(still.rows[0].status, 'purchased');
+  await assert.rejects(U((c) => more!.approveCount(c, uctx(), ct.id)), /Not submitted/);
+  await U((c) => more!.submitCount(c, uctx(), ct.id));
+  await assert.rejects(U((c) => more!.scanCount(c, uctx(), ct.id, r.devices[1].code)), /Not open/);
+  const ap = await U((c) => more!.approveCount(c, uctx(), ct.id));
+  assert.equal(ap.status, 'approved');
+  assert.ok(ap.result.written_off.includes(r.devices[1].code));
+  assert.deepEqual(ap.result.moved, [elsewhere.devices[0].code]);
+  const after = await U((c) => c.query(`SELECT id, status, branch_id FROM ug_devices WHERE tenant_id=$1 AND id = ANY($2::uuid[])`, [A.tenant.id, [r.devices[0].id, r.devices[1].id, elsewhere.devices[0].id]]));
+  const by = Object.fromEntries(after.rows.map((x: any) => [x.id, x]));
+  assert.equal(by[r.devices[0].id].status, 'purchased', 'found: untouched');
+  assert.equal(by[r.devices[1].id].status, 'written_off', 'missing: written off as a stocktake shortfall');
+  assert.equal(by[elsewhere.devices[0].id].branch_id, BRANCH, 'found on this shelf: moved to this branch');
+  const ev = await U((c) => c.query(`SELECT kind, note FROM ug_events WHERE tenant_id=$1 AND device_id=$2 ORDER BY created_at DESC LIMIT 1`, [A.tenant.id, r.devices[1].id]));
+  assert.equal(ev.rows[0].kind, 'counted');
+  assert.match(ev.rows[0].note, /عجز جرد UGT-/);
+  const shop = await shopState();
+  assert.equal(shop.serials, 0, 'the shop stock was never part of it');
+});
+
+test('reports: the period\'s rows on screen and the same in a CSV Excel opens in Arabic; cost and profit only with their permission', { skip }, async () => {
+  const q = { from: '2000-01-01', to: '2100-01-01' };
+  const s = await U((c) => more!.report(c, A.tenant.id, 'Africa/Cairo', 'sales', q, true));
+  assert.ok(s.rows.length > 0);
+  assert.ok(s.columns.some((x: any) => x.key === 'profit'));
+  assert.equal(s.totals.net, Math.round(s.rows.reduce((n: number, r: any) => n + r.net, 0) * 100) / 100);
+  const hidden = await U((c) => more!.report(c, A.tenant.id, 'Africa/Cairo', 'sales', q, false));
+  assert.ok(!hidden.columns.some((x: any) => x.key === 'cost' || x.key === 'profit'));
+  assert.ok(!('profit' in hidden.rows[0]));
+  for (const k of more!.REPORTS) {
+    const r = await U((c) => more!.report(c, A.tenant.id, 'Africa/Cairo', k, q, true));
+    assert.ok(Array.isArray(r.rows), k);
+  }
+  const csv = more!.toCsv(s);
+  assert.ok(csv.startsWith('﻿'), 'UTF-8 mark for Excel');
+  assert.match(csv.split('\r\n')[0], /الفاتورة/);
+  assert.equal(more!.toCsv({ columns: [{ key: 'a', label: 'a' }], rows: [{ a: '=1+1' }, { a: -5 }] }).split('\r\n').slice(1, 3).join('|'), `"'=1+1"|-5`, 'a formula stays text, a number stays a number');
+  const st = await U((c) => more!.report(c, A.tenant.id, 'Africa/Cairo', 'staff', q, true));
+  assert.ok(st.rows.some((r: any) => r.by === 'منى'));
+});
+
+test('the new doors each need their own permission', { skip }, async () => {
+  const viewer = await appFor(['used_goods'], ['used.view']);
+  const sid = '00000000-0000-4000-8000-000000000000';
+  assert.equal((await viewer.inject({ method: 'POST', url: `/api/v1/used/sales/${sid}/returns`, payload: { lines: [{ device_id: sid, amount: 1 }], reason: 'xxx' } })).statusCode, 403);
+  assert.equal((await viewer.inject({ method: 'POST', url: '/api/v1/used/counts', payload: { branch_id: BRANCH } })).statusCode, 403);
+  assert.equal((await viewer.inject({ method: 'GET', url: '/api/v1/used/reports/sales?format=csv' })).statusCode, 403);
+  const ok = await viewer.inject({ method: 'GET', url: '/api/v1/used/reports/sales?from=2000-01-01&to=2100-01-01' });
+  assert.equal(ok.statusCode, 200);
+  assert.ok(!ok.json().columns.some((x: any) => x.key === 'profit'));
+  const exporter = await appFor(['used_goods'], ['used.view', 'used.export']);
+  const csv = await exporter.inject({ method: 'GET', url: '/api/v1/used/reports/purchases?from=2000-01-01&to=2100-01-01&format=csv' });
+  assert.equal(csv.statusCode, 200);
+  assert.match(String(csv.headers['content-type']), /text\/csv/);
+  await Promise.all([viewer.close(), exporter.close()]);
+});
