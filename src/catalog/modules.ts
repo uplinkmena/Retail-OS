@@ -4,7 +4,7 @@
  * has not shipped yet can still be enabled — the choice is stored and takes effect when it ships —
  * but the UI labels it honestly as "under construction" and nothing pretends it works.
  */
-export const BUILT_MILESTONE = 37;
+export const BUILT_MILESTONE = 38;
 
 export type ModuleDef = { key: string; ar: string; en: string; desc: string; group: string; since: number; core?: boolean; requires?: string[] };
 
@@ -120,6 +120,7 @@ export const MODULES: ModuleDef[] = [
   { key: 'owner_daily_report', ar: 'تقرير آخر اليوم للمالك', en: 'Owner daily report', desc: 'المبيعات والربح وفرق الخزنة والنواقص على واتساب كل يوم.', group: 'comms', since: 5, requires: ['whatsapp'] },
   { key: 'chat_ordering', ar: 'الطلب بالشات', en: 'Chat ordering', desc: 'العميل يكتب طلبه على واتساب فيتحول لسلة جاهزة يأكدها بضغطة.', group: 'comms', since: 17, requires: ['whatsapp', 'online_store'] },
   // organisation
+  { key: 'hr', ar: 'الموظفين والحضور', en: 'Staff & attendance', desc: 'كل موظف برقم سري: إثبات حضور من شاشة المحل بصورة، أو من موبايله وهو في المحل. التأخير، السلف من الدرج بالأقساط، والإجازات برصيدها.', group: 'org', since: 38 },
   { key: 'multi_branch', ar: 'الفروع المتعددة', en: 'Multiple branches', desc: 'أكثر من فرع بموظفين وخزنة ومخزون وتقارير لكل فرع.', group: 'org', since: 1 },
   { key: 'approvals', ar: 'الموافقات', en: 'Approvals', desc: 'خصم كبير أو مرتجع أو تسوية تحتاج موافقة مدير، مع تسجيل كامل.', group: 'org', since: 4 },
   { key: 'online_payments', ar: 'الدفع الإلكتروني', en: 'Online payments', desc: 'العميل يدفع الطلب أو العربون أو القسط قبل ما يوصل — بتحويل بيتأكد، أو ببوابة دفع.', group: 'orders', since: 13, requires: ['online_store'] },

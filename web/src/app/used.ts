@@ -80,7 +80,6 @@ export function useUsedBranch() {
   return { branches, branchId, branchOptions, ready: () => loaded! };
 }
 
-/** Labels for devices on the 50 × 25 mm serial sticker: the shop's code as the barcode (UG-000123), the model and IMEI as words. */
 /** How used-device labels print on this PC (chosen in the label dialog, kept for next time). */
 export type UsedLabelOpts = {
   size: 'serial' | 'shelf' | 'custom'; w: number; h: number; dpi: 203 | 300; barcode: 'code' | 'imei';

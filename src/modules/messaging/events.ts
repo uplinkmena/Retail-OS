@@ -925,6 +925,38 @@ export const EVENTS: EventDef[] = [
 كود التصريح: {{code}}`,
   },
   {
+    key: 'hr_staff_link',
+    ar: 'لينك الحضور للموظف',
+    en: 'Staff attendance link',
+    desc: 'لينك صفحة الموظف على موبايله: يسجّل حضوره وانصرافه وهو في المحل برقمه السري، ويشوف أيامه ويطلب إجازة. بيتبعت بإيدك من ملف الموظف.',
+    descEn: 'The employee\'s own page on their phone: clock in and out at the shop with their PIN, see their days and ask for leave. Sent by hand from the employee\'s file.',
+    audience: 'customer', since: 38, module: 'hr', manual: true,
+    vars: [V.store, { key: 'person', ar: 'اسم الموظف', en: 'Employee', sample: 'محمد علي' }, { key: 'link', ar: 'اللينك', en: 'Link', sample: 'https://retail.uplinko-tech.com/e/abc' }],
+    body: `*{{store}}*
+أهلاً {{person}} 👋
+ده لينك الحضور بتاعك. افتحه من موبايلك وانت في المحل، واكتب رقمك السري وصوّر نفسك عشان تسجّل حضورك أو انصرافك.
+{{link}}
+(احفظه على الشاشة الرئيسية، ومتبعتهوش لحد)`,
+  },
+  {
+    key: 'hr_payslip',
+    ar: 'قسيمة المرتب',
+    en: 'Payslip',
+    desc: 'تفاصيل مرتب الشهر للموظف بعد تقفيل الشهر: الأساسي، أيام الشغل والغياب، التأخير، الإضافي والمكافآت، الخصومات، وأقساط السلف. بتتبعت من صفحة المرتبات.',
+    descEn: 'The month\'s pay for an employee once the month is closed: base, days worked and absent, lateness, overtime and bonuses, deductions and advance instalments. Sent from the payroll page.',
+    audience: 'customer', since: 38, module: 'hr', manual: true,
+    vars: [V.store, { key: 'person', ar: 'اسم الموظف', en: 'Employee', sample: 'محمد علي' }, { key: 'month', ar: 'الشهر', en: 'Month', sample: 'مارس 2026' },
+      { key: 'details', ar: 'التفاصيل', en: 'Details', sample: 'المرتب الأساسي: 6,000.00\nأيام الشغل: 26 · حضر 25 · غاب 1\n➖ خصم غياب (1 يوم): 200.00' }, { key: 'net', ar: 'الصافي', en: 'Net', sample: '5,800.00' }],
+    body: `*{{store}}*
+قسيمة مرتب {{month}}
+{{person}}
+━━━━━━━━━━━━
+{{details}}
+━━━━━━━━━━━━
+💰 *الصافي: {{net}}*
+لو عندك أي استفسار كلّم الإدارة.`,
+  },
+  {
     key: 'nursery_app_invite',
     ar: 'لينك تطبيق ولي الأمر',
     en: 'Parent app link',

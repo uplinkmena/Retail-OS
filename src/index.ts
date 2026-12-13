@@ -110,6 +110,9 @@ import { floristRoutes } from './modules/florist/routes';
 import { pharmacyRoutes } from './modules/pharmacy/routes';
 import { walletHookRoutes, walletRoutes } from './modules/wallets/routes';
 import { usedRoutes } from './modules/used/routes';
+import { hrRoutes } from './modules/hr/routes';
+import { payrollRoutes } from './modules/hr/payroll-routes';
+import { staffAppRoutes } from './modules/hr/staff-app';
 import { listenHost } from './platform/network';
 import { boardPublicRoutes, signageRoutes } from './modules/signage/routes';
 import { scaleRoutes } from './modules/pos/scale-routes';
@@ -230,6 +233,8 @@ async function main() {
     // the member's card on their phone: one member, read-only, by its link
     await v1.register(memberCardRoutes, { prefix: '/card' });
     await v1.register(nurseryPassRoutes, { prefix: '/pass' });
+    // an employee's own page on their phone: one person, by their personal link, clocking in only at the shop
+    await v1.register(staffAppRoutes, { prefix: '/staff-app' });
     await v1.register(async (store) => {
       store.addHook('preHandler', staffGuard(app));
       // A revoked licence set to read-only or suspended has to mean *every* write, not the ones somebody
@@ -318,6 +323,8 @@ async function main() {
       await store.register(pharmacyRoutes);
       await store.register(walletRoutes);
       await store.register(usedRoutes);
+      await store.register(hrRoutes);
+      await store.register(payrollRoutes);
       await store.register(signageRoutes);
       await store.register(scaleRoutes);
       await store.register(tutoringRoutes);

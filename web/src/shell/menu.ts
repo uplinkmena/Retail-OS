@@ -237,6 +237,17 @@ export function useMenu() {
       { to: '/used/counts', label: t('الجرد'), icon: 'barcode', perm: 'used.count|used.approve', mod: 'used_goods' },
       { to: '/used/reports', label: t('التقارير'), icon: 'chart', perm: 'used.view', mod: 'used_goods' },
     ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
+    // staff & attendance: every kind of shop
+    { label: t('الموظفين'), items: [
+      { to: '/hr', label: t('الحضور النهارده'), icon: 'clock', perm: 'hr.view', mod: 'hr' },
+      { to: '/hr/staff', label: t('الموظفين'), icon: 'users', perm: 'hr.view', mod: 'hr' },
+      { to: '/hr/attendance', label: t('البصمات'), icon: 'camera', perm: 'hr.view', mod: 'hr' },
+      { to: '/hr/leaves', label: t('الإجازات'), icon: 'calendar', perm: 'hr.view', mod: 'hr' },
+      { to: '/hr/advances', label: t('السلف'), icon: 'wallet', perm: 'hr.advances|hr.pay', mod: 'hr' },
+      { to: '/hr/payroll', label: t('المرتبات'), icon: 'cash', perm: 'hr.pay', mod: 'hr' },
+      { to: '/hr/clock', label: t('شاشة الحضور'), icon: 'laptop', perm: 'hr.clock', mod: 'hr' },
+      { to: '/hr/settings', label: t('إعدادات الحضور'), icon: 'sliders', perm: 'hr.manage', mod: 'hr' },
+    ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
     { label: t('الخدمات'), items: [
       { to: '/today', label: t('اليوم'), icon: 'calendar', perm: 'appointment.view', mod: 'appointments' },
       { to: '/appointments', label: t('المواعيد'), icon: 'clock', perm: 'appointment.view', mod: 'appointments' },
