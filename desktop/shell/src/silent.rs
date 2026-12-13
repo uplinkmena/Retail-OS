@@ -60,9 +60,15 @@ pub async fn print_url(app: AppHandle, jobs: tauri::State<'_, Jobs>, path: Strin
         .skip_taskbar(true)
         .focused(false)
         .build();
-    if let Err(e) = built {
-        let _ = jobs.0.lock().map(|mut m| m.remove(&label));
-        return Err(format!("window:{e}"));
+    match built {
+        Err(e) => {
+            let _ = jobs.0.lock().map(|mut m| m.remove(&label));
+            return Err(format!("window:{e}"));
+        }
+        // Windows did not keep the position given at creation (the copy showed over the till, 2026-12-13): set it again
+        Ok(w) => {
+            let _ = w.set_position(tauri::PhysicalPosition::new(-32000, -32000));
+        }
     }
     let waited = tauri::async_runtime::spawn_blocking(move || rx.recv_timeout(Duration::from_secs(60))).await;
     let _ = jobs.0.lock().map(|mut m| m.remove(&label));

@@ -195,7 +195,7 @@ import { UiAlert, UiBadge, UiButton, UiIcon, UiModal, UiSkeleton, UiSwitch, toas
 import { errText } from '../../api';
 import { isRtl, t } from '../../i18n';
 import { me } from '../session';
-import { devices, send, windowsPrinters, paperPx, type WinPrinter } from '../devices';
+import { devices, send, windowsPrinters, paperPx, printPicture, rollMm, type WinPrinter } from '../devices';
 import { INIT, FEED_CUT, KICK, raster, rasterColumns, concat } from '../escpos';
 import { drawTestPage, printDriverTest } from '../printing';
 import '../wizard.css';
@@ -268,7 +268,9 @@ async function printTest() {
   sending.value = true; sendErr.value = ''; stuck.value = null;
   try {
     if (d.via === 'driver') {
-      await printDriverTest({ printer: d.name, paper: paperKey(), driver: picked.value?.driver, port: picked.value?.port });
+      // a roll: the test page drawn here, through the driver as a picture; a sheet: the system's test page
+      if (d.a4) await printDriverTest({ printer: d.name, paper: 'a4', driver: picked.value?.driver, port: picked.value?.port });
+      else await printPicture(drawTestPage(paperPx(d.width, false), me.value?.tenant.name || ''), { printer: d.name, widthMm: rollMm(paperKey()), title: t('ورقة تجربة') });
     } else {
       const page = drawTestPage(paperPx(d.width, d.narrow), me.value?.tenant.name || '');
       const ink = d.dark ? 190 : 150;

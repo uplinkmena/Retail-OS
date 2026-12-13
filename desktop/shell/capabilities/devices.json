@@ -13,6 +13,7 @@
   "permissions": [
     "allow-printers",
     "allow-escpos",
+    "allow-print-picture",
     "allow-print-url",
     "allow-print-ready",
     "allow-page-ready"

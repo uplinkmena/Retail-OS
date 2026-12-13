@@ -171,6 +171,20 @@ async fn escpos(printer: String, data: Vec<u8>, title: Option<String>) -> Result
     tauri::async_runtime::spawn_blocking(move || printing::print_raw(&printer, &title, &data)).await.map_err(|e| format!("task:{e}"))?
 }
 
+/// Print a picture the page drew (a receipt, a test page: 1 bit a dot, 1 = black) through the printer's own Windows driver, `width_mm`
+/// wide on the paper. Returns Windows' number for the job: Windows has it, which is not yet the paper.
+#[tauri::command]
+async fn print_picture(printer: String, width: u32, height: u32, bits: Vec<u8>, width_mm: Option<f64>, copies: Option<u32>, title: Option<String>) -> Result<u32, String> {
+    if printer.trim().is_empty() || width == 0 || width > 4000 || height == 0 || height > 40000 || bits.len() > 24 * 1024 * 1024 {
+        return Err("args:0".to_string());
+    }
+    let title = title.unwrap_or_else(|| "UPLINKO".to_string());
+    let copies = copies.unwrap_or(1).clamp(1, 5);
+    tauri::async_runtime::spawn_blocking(move || printing::print_bitmap(&printer, &title, width, height, &bits, width_mm.unwrap_or(0.0), copies))
+        .await
+        .map_err(|e| format!("task:{e}"))?
+}
+
 /// The color of the waiting screen (ui/index.html). The window is this color from the moment it shows: on a slow PC WebView2 takes
 /// half a minute to start, and a white window that long looked like the old white screen.
 const WAITING_COLOR: tauri::window::Color = tauri::window::Color(0x0e, 0x1a, 0x2b, 0xff);
@@ -226,6 +240,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             printers,
             escpos,
+            print_picture,
             silent::print_url,
             silent::print_ready,
             guard::page_ready,

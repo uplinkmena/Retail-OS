@@ -152,7 +152,7 @@ import { UiAlert, UiBadge, UiButton, UiField, UiIcon, UiInput, UiSelect, UiSkele
 import { api, errText } from '../../api';
 import { can, me } from '../session';
 import { t } from '../../i18n';
-import { devices, direct, kickDrawer, pairSerial, pairUsb, paperPx, printCanvas, support, windowsPrinters, type WinPrinter } from '../devices';
+import { devices, direct, kickDrawer, pairSerial, pairUsb, paperPx, printCanvas, printPicture, rollMm, support, windowsPrinters, type WinPrinter } from '../devices';
 import { drawReceipt, printDriverTest } from '../printing';
 import ReceiptPaper from '../components/ReceiptPaper.vue';
 import PrinterWizard from '../components/PrinterWizard.vue';
@@ -235,7 +235,8 @@ async function testPrint() {
       if (!support.windows) throw new Error(t('الطباعة عن طريق الدرايفر من برنامج UPLINKO على الويندوز بس.'));
       const p = (await windowsPrinters()).find((x) => x.name === devices.windows);
       if (!p) throw new Error(t('ويندوز مش لاقي الطابعة «{0}» دلوقتي. شغّل المعالج واختارها تاني.', [devices.windows || '']));
-      await printDriverTest({ printer: p.name, paper: devices.receipt_paper, driver: p.driver, port: p.port });
+      if (devices.receipt_paper === 'a4') await printDriverTest({ printer: p.name, paper: 'a4', driver: p.driver, port: p.port });
+      else await printPicture(await drawReceipt(sample.value, r, paperPx(devices.receipt_paper === 'r58' ? 58 : 80, false)), { printer: p.name, widthMm: rollMm(devices.receipt_paper), title: t('إيصال تجربة') });
     } else {
       await printCanvas(await drawReceipt(sample.value, r, paperPx(devices.width)), 1, false);
     }

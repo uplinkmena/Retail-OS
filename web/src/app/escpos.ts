@@ -21,6 +21,22 @@ export type PixelSource = { width: number; height: number; getContext: (kind: '2
  * A drawn receipt as printer dots, `GS v 0` strips of at most 255 rows each (a printer's buffer is small). Transparent pixels
  * print as paper, and anything darker than the threshold prints as ink.
  */
+/**
+ * The picture as plain 1-bit rows (ceil(w/8) bytes a row, first dot in the high bit, 1 = black), for printing it through the
+ * printer's own Windows driver (desktop/shell/src/printing.rs print_bitmap): the same dots ESC/POS would send, with no commands.
+ */
+export function packBits(canvas: PixelSource, threshold = 150): { width: number; height: number; bits: Uint8Array } {
+  const w = canvas.width, h = canvas.height; const px = canvas.getContext('2d')!.getImageData(0, 0, w, h).data;
+  const bw = Math.ceil(w / 8); const bits = new Uint8Array(bw * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4; const a = px[i + 3];
+      const lum = a < 128 ? 255 : 0.299 * px[i] + 0.587 * px[i + 1] + 0.114 * px[i + 2];
+      if (lum < threshold) bits[y * bw + (x >> 3)] |= 0x80 >> (x & 7);
+    }
+  }
+  return { width: w, height: h, bits };
+}
 export function raster(canvas: PixelSource, threshold = 150): Uint8Array {
   const w = canvas.width, h = canvas.height; const px = canvas.getContext('2d')!.getImageData(0, 0, w, h).data;
   const bw = Math.ceil(w / 8); const strips = Math.ceil(h / 255);

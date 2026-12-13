@@ -2,7 +2,7 @@ import { api, errText } from '../api';
 import { toast, fmtDec, fmtNum, fmtDate, currencyLabel } from '../ui';
 import { t } from '../i18n';
 import { toSvg } from '../lib/barcode';
-import { devices, direct, drawerReady, ipc, kickDrawer, paperPx, printCanvas } from './devices';
+import { devices, direct, drawerReady, driverRoll, ipc, kickDrawer, paperPx, printCanvas, printPicture, rollMm } from './devices';
 
 /**
  * Printing a sale. On a direct thermal printer the receipt is drawn here — the browser shapes the Arabic — and sent
@@ -239,7 +239,13 @@ export async function printKept(local: any, opts: { cash?: boolean } = {}): Prom
   // its number comes later from the server: no barcode for a number it does not have yet
   const rs = { ...(ctx.receipt || {}), show_barcode: false, copies: 1 };
   try {
-    // a printer with its own driver: the receipt page, from what this PC kept (the page reads it here, no server needed)
+    // a roll through its driver: the receipt drawn here, as a picture (desktop/shell/src/printing.rs print_bitmap)
+    if (driverRoll()) {
+      await printPicture(await drawReceipt(d, rs, paperPx(devices.receipt_paper === 'r58' ? 58 : 80, false)), { widthMm: rollMm(devices.receipt_paper), title: t('إيصال') });
+      if (opts.cash && devices.open_on_cash && drawerReady()) kickDrawer().catch(() => undefined);
+      return true;
+    }
+    // A4 through its driver: the receipt page, from what this PC kept (the page reads it here, no server needed)
     if (devices.printer === 'windows' && devices.receipt_via === 'driver' && devices.windows && ipc()) {
       try { localStorage.setItem(KEPT_RECEIPT, JSON.stringify({ ...d, receipt: rs })); } catch { return false; }
       await printPath('/receipt/kept?silent=1', devices.windows, PAPER[devices.receipt_paper], 1);
@@ -255,7 +261,17 @@ export const KEPT_RECEIPT = 'ros.kept-receipt';
 
 /** Print a finished sale on this computer's printer; cash opens the drawer when the till is set to. */
 export async function printSale(id: string, opts: { cash?: boolean } = {}) {
-  // a printer with its own driver: the receipt page, printed by the program with no dialog
+  // a roll through its driver: the receipt drawn here, as a picture — the road Windows' own test page takes
+  if (driverRoll()) {
+    try {
+      const d = await api.get(`/api/v1/pos/sales/${id}/receipt`);
+      rememberReceipt(d);
+      await printPicture(await drawReceipt(d, d.receipt, paperPx(devices.receipt_paper === 'r58' ? 58 : 80, false)), { widthMm: rollMm(devices.receipt_paper), copies: Math.max(1, Math.min(3, Number(d.receipt?.copies) || 1)), title: d.sale?.code || t('إيصال') });
+      if (opts.cash && devices.open_on_cash && drawerReady()) kickDrawer().catch(() => undefined);
+      return;
+    } catch (e) { toast.error(t('الطابعة ماطبعتش: {0}', [errText(e)])); return; }
+  }
+  // A4 through its driver: the receipt page, printed by the program with no dialog
   if (devices.printer === 'windows' && devices.receipt_via === 'driver' && devices.windows && ipc()) {
     try {
       const d = await api.get(`/api/v1/pos/sales/${id}/receipt`);

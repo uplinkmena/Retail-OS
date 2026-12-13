@@ -8723,4 +8723,7 @@ export const en: Record<string, string> = {
 "وقع واتكسر، طلع مسروق …": "Dropped and broken, turned out stolen …",
 "بائعين ومشترين المستعمل بس، وقايمتهم لوحدها: مش بيتضافوا لعملاء المحل، وحسابهم هنا منفصل عن الآجل.": "Used-goods sellers and buyers only, in a list of their own: they are not added to the shop customers, and their account here is separate from shop credit.",
 "الاسم أو الموبايل أو رقم البطاقة": "Name, mobile or national ID",
+"إيصال تجربة": "Test receipt",
+"درايفر الطابعة رفض الورقة (رقم ويندوز {0}). اتأكد إن الطابعة شغالة، أو سطّب الدرايفر بتاعها من الشركة.": "The printer driver refused the page (Windows code {0}). Check the printer is on, or install its own driver from the maker.",
+"ورقة تجربة": "Test page",
 };

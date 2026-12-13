@@ -1,5 +1,9 @@
 // Printing from the program itself, with no print dialog.
 //
+// Two ways to a printer: ESC/POS bytes as a RAW job (a thermal printer that speaks it: fastest, cuts, opens the drawer), or the
+// receipt as a picture through the printer's own Windows driver (GDI, print_bitmap) — the road Windows' own test page takes, so any
+// printer Windows prints on prints this too, whatever its make, with no WebView2 print and no window of its own.
+//
 // The page draws the receipt (the browser shapes the Arabic) and turns it into the bytes a thermal printer understands (ESC/POS,
 // web/src/app/escpos.ts). This only delivers them: to the Windows printer the owner picked, by its name, as a RAW job, so the
 // driver passes them through untouched. The same way opens the cash drawer that hangs off the printer.
@@ -198,10 +202,133 @@ mod win {
             out
         }
     }
+
+    /* ------------------------------------------------------------------ a picture through the printer's own driver (GDI) */
+
+    #[repr(C)]
+    struct DocInfoW {
+        cb_size: i32,
+        doc_name: *const u16,
+        output: *const u16,
+        datatype: *const u16,
+        fw_type: u32,
+    }
+
+    #[repr(C)]
+    struct BitmapInfo1 {
+        size: u32,
+        width: i32,
+        height: i32,
+        planes: u16,
+        bit_count: u16,
+        compression: u32,
+        size_image: u32,
+        x_ppm: i32,
+        y_ppm: i32,
+        clr_used: u32,
+        clr_important: u32,
+        // the two colours of a 1-bit picture, as RGBQUAD: bit 0 white, bit 1 black
+        colors: [u32; 2],
+    }
+
+    #[link(name = "gdi32")]
+    extern "system" {
+        fn CreateDCW(driver: *const u16, device: *const u16, port: *const u16, devmode: *const c_void) -> *mut c_void;
+        fn DeleteDC(hdc: *mut c_void) -> i32;
+        fn StartDocW(hdc: *mut c_void, info: *const DocInfoW) -> i32;
+        fn EndDoc(hdc: *mut c_void) -> i32;
+        fn AbortDoc(hdc: *mut c_void) -> i32;
+        fn StartPage(hdc: *mut c_void) -> i32;
+        fn EndPage(hdc: *mut c_void) -> i32;
+        fn GetDeviceCaps(hdc: *mut c_void, index: i32) -> i32;
+        fn SetStretchBltMode(hdc: *mut c_void, mode: i32) -> i32;
+        fn StretchDIBits(hdc: *mut c_void, xd: i32, yd: i32, wd: i32, hd: i32, xs: i32, ys: i32, ws: i32, hs: i32, bits: *const c_void, info: *const c_void, usage: u32, rop: u32) -> i32;
+    }
+
+    const HORZRES: i32 = 8;
+    const VERTRES: i32 = 10;
+    const LOGPIXELSX: i32 = 88;
+    const COLORONCOLOR: i32 = 3;
+    const DIB_RGB_COLORS: u32 = 0;
+    const SRCCOPY: u32 = 0x00CC_0020;
+
+    /// The picture (1 bit a dot, rows of `ceil(w/8)` bytes, 1 = black) on that printer through its own driver, the way Windows prints
+    /// its own test page: a document, pages, the dots stretched to `width_mm` of the paper at the driver's resolution. A receipt
+    /// longer than the driver's page goes on as many pages as it needs. Returns Windows' number for the job.
+    pub fn print_bitmap(printer: &str, title: &str, w: u32, h: u32, bits: &[u8], width_mm: f64, copies: u32) -> Result<u32, String> {
+        let row = ((w + 7) / 8) as usize;
+        if w == 0 || h == 0 || bits.len() < row * h as usize {
+            return Err("args:bits".to_string());
+        }
+        // DIB rows are whole DWORDs
+        let stride = (((w + 31) / 32) * 4) as usize;
+        let mut dib = vec![0u8; stride * h as usize];
+        for y in 0..h as usize {
+            dib[y * stride..y * stride + row].copy_from_slice(&bits[y * row..y * row + row]);
+        }
+        let name = wide(printer);
+        let spool = wide("WINSPOOL");
+        let doc = wide(title);
+        unsafe {
+            let hdc = CreateDCW(spool.as_ptr(), name.as_ptr(), null(), null());
+            if hdc.is_null() {
+                return Err(last("open"));
+            }
+            let out = (|| -> Result<u32, String> {
+                let page_w = GetDeviceCaps(hdc, HORZRES).max(1);
+                let page_h = GetDeviceCaps(hdc, VERTRES).max(1);
+                let dpi = GetDeviceCaps(hdc, LOGPIXELSX).max(72) as f64;
+                let want = if width_mm > 0.0 { (width_mm / 25.4 * dpi).round() as i32 } else { page_w };
+                let dest_w = want.clamp(1, page_w);
+                let scale = dest_w as f64 / w as f64;
+                // a sheet much wider than the picture (A4 with a receipt on it) gets it in the middle; a roll, at its edge
+                let x = if page_w as f64 > dest_w as f64 * 1.3 { (page_w - dest_w) / 2 } else { 0 };
+                let rows_per_page = ((page_h as f64 / scale).floor() as u32).max(1);
+                let info = DocInfoW { cb_size: std::mem::size_of::<DocInfoW>() as i32, doc_name: doc.as_ptr(), output: null(), datatype: null(), fw_type: 0 };
+                let job = StartDocW(hdc, &info);
+                if job <= 0 {
+                    return Err(last("doc"));
+                }
+                SetStretchBltMode(hdc, COLORONCOLOR);
+                for _ in 0..copies.max(1) {
+                    let mut y0 = 0u32;
+                    while y0 < h {
+                        let rows = rows_per_page.min(h - y0);
+                        let bmi = BitmapInfo1 {
+                            size: 40, width: w as i32, height: -(rows as i32), planes: 1, bit_count: 1, compression: 0, size_image: 0,
+                            x_ppm: 0, y_ppm: 0, clr_used: 2, clr_important: 2, colors: [0x00FF_FFFF, 0x0000_0000],
+                        };
+                        if StartPage(hdc) <= 0 {
+                            AbortDoc(hdc);
+                            return Err(last("page"));
+                        }
+                        let dest_h = ((rows as f64) * scale).round().max(1.0) as i32;
+                        let ptr = dib.as_ptr().add(y0 as usize * stride) as *const c_void;
+                        let drawn = StretchDIBits(hdc, x, 0, dest_w, dest_h, 0, 0, w as i32, rows as i32, ptr, &bmi as *const BitmapInfo1 as *const c_void, DIB_RGB_COLORS, SRCCOPY);
+                        if drawn == 0 || drawn == -1 {
+                            AbortDoc(hdc);
+                            return Err(last("draw"));
+                        }
+                        if EndPage(hdc) <= 0 {
+                            AbortDoc(hdc);
+                            return Err(last("endpage"));
+                        }
+                        y0 += rows;
+                    }
+                }
+                if EndDoc(hdc) <= 0 {
+                    return Err(last("end"));
+                }
+                Ok(job as u32)
+            })();
+            DeleteDC(hdc);
+            out
+        }
+    }
 }
 
 #[cfg(windows)]
-pub use win::{list, print_raw};
+pub use win::{list, print_bitmap, print_raw};
 
 #[cfg(not(windows))]
 pub fn list() -> Result<Vec<Printer>, String> {
@@ -210,5 +337,10 @@ pub fn list() -> Result<Vec<Printer>, String> {
 
 #[cfg(not(windows))]
 pub fn print_raw(_printer: &str, _title: &str, _data: &[u8]) -> Result<(), String> {
+    Err("windows:0".to_string())
+}
+
+#[cfg(not(windows))]
+pub fn print_bitmap(_printer: &str, _title: &str, _w: u32, _h: u32, _bits: &[u8], _width_mm: f64, _copies: u32) -> Result<u32, String> {
     Err("windows:0".to_string())
 }

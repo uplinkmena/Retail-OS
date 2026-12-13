@@ -1,6 +1,6 @@
 import { reactive, watch } from 'vue';
 import { t } from '../i18n';
-import { INIT, FEED_CUT, KICK, raster, rasterColumns, concat } from './escpos';
+import { INIT, FEED_CUT, KICK, raster, rasterColumns, concat, packBits } from './escpos';
 
 /**
  * The devices on THIS computer: the receipt printer and the cash drawer behind it. They belong to the till's
@@ -100,6 +100,7 @@ export function winError(raw: string): string {
   if (code === '5') return t('ويندوز رافض يبعت للطابعة دي. افتح البرنامج تاني وجرّب، ولو فضل كده كلّم الدعم.');
   if (step === 'doc' && code === '1804') return t('درايفر الطابعة دي مش بيقبل الطباعة المباشرة (ESC/POS)، بس بيطبع عادي عن طريق ويندوز. اختار «عن طريق درايفر ويندوز» كطريقة للطباعة.');
   if (step === 'write') return t('الطابعة وقفت في نص الطباعة. اتأكد إنها شغالة وفيها ورق والكابل داخل كويس.');
+  if (/^(draw|page|endpage|end)$/.test(step)) return t('درايفر الطابعة رفض الورقة (رقم ويندوز {0}). اتأكد إن الطابعة شغالة، أو سطّب الدرايفر بتاعها من الشركة.', [code || '0']);
   if (/^(open|doc|page|list)$/.test(step) && /^\d+$/.test(code || '')) return t('الطابعة ماطبعتش (رقم ويندوز {0}). اتأكد إنها شغالة ومتوصلة.', [code]);
   return t('الطابعة ماطبعتش: {0}', [raw]);
 }
@@ -174,5 +175,23 @@ export async function kickDrawer() {
   if (!drawerReady()) throw new Error(t('الدرج مش متوصل بطابعة مباشرة'));
   await send(concat(INIT, kickBytes()));
 }
+/** The printable width of a roll through its driver: 72 mm of an 80 mm roll, 48 mm of a 58 mm one. */
+export const rollMm = (paper: 'r80' | 'r58' | 'a4') => (paper === 'r58' ? 48 : 72);
+/**
+ * A drawn page (a receipt, a test page) through the printer's own Windows driver, as a picture — the road Windows' own test page takes:
+ * any printer Windows prints on prints it, with no ESC/POS and no print window. Resolves with Windows' number for the job once
+ * Windows has it (which is not yet the paper).
+ */
+export async function printPicture(canvas: HTMLCanvasElement, o: { printer?: string | null; widthMm: number; copies?: number; title?: string }): Promise<number> {
+  const door = ipc();
+  if (!door) throw new Error(t('الطباعة المباشرة دي من شباك برنامج UPLINKO على الجهاز بس.'));
+  const printer = o.printer || devices.windows;
+  if (!printer) throw new Error(t('اختار الطابعة الأول من «الطابعة والدرج».'));
+  const p = packBits(canvas, inkThreshold());
+  try { return await door.invoke('print_picture', { printer, width: p.width, height: p.height, bits: Array.from(p.bits), widthMm: o.widthMm, copies: o.copies || 1, title: o.title || 'UPLINKO' }); }
+  catch (e) { throw new Error(winError(String(e))); }
+}
+/** This PC prints its receipts through the printer's driver on a roll (A4 receipts stay a page of the system). */
+export const driverRoll = () => devices.printer === 'windows' && devices.receipt_via === 'driver' && !!devices.windows && !!ipc() && devices.receipt_paper !== 'a4';
 /** The width of the picture in printer dots: 576 for 80 mm (512 on a narrower head), 384 for 58 mm (360). */
 export const paperPx = (w: 58 | 80, narrow = devices.narrow) => (w === 58 ? (narrow ? 360 : 384) : (narrow ? 512 : 576));

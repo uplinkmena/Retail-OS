@@ -53,7 +53,7 @@ import { UiAlert, UiButton, UiField, UiSelect, UiSwitch, toast } from '../../ui'
 import { errText } from '../../api';
 import { t } from '../../i18n';
 import { me } from '../session';
-import { devices, ipc, paperPx, printCanvas, windowsPrinters, type WinPrinter } from '../devices';
+import { devices, ipc, paperPx, printCanvas, printPicture, rollMm, windowsPrinters, type WinPrinter } from '../devices';
 import { PAPER, drawTestPage, printPath } from '../printing';
 
 const program = !!ipc();
@@ -81,7 +81,8 @@ function setReceipt(name: string) {
 async function testReceipt() {
   testing.value = 'receipt'; error.value = '';
   try {
-    if (devices.receipt_via === 'driver') await printPath(`/print-test?paper=${devices.receipt_paper}&silent=1`, devices.windows!, PAPER[devices.receipt_paper]);
+    if (devices.receipt_via === 'driver' && devices.receipt_paper !== 'a4') await printPicture(drawTestPage(paperPx(devices.receipt_paper === 'r58' ? 58 : 80, false), me.value?.tenant?.name || ''), { widthMm: rollMm(devices.receipt_paper), title: t('ورقة تجربة') });
+    else if (devices.receipt_via === 'driver') await printPath(`/print-test?paper=a4&silent=1`, devices.windows!, PAPER.a4);
     else await printCanvas(drawTestPage(paperPx(devices.width), me.value?.tenant?.name || ''));
     toast.success(t('ورقة التجربة اتبعتت للطابعة'));
   } catch (e) { error.value = errText(e); } finally { testing.value = ''; }

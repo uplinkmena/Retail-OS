@@ -1,7 +1,7 @@
 /** The bytes a thermal printer is sent: the receipt as raster strips, the cut, and the cash-drawer pulse. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { INIT, FEED_CUT, KICK, raster, rasterColumns, concat, type PixelSource } from '../web/src/app/escpos';
+import { INIT, FEED_CUT, KICK, raster, rasterColumns, concat, packBits, type PixelSource } from '../web/src/app/escpos';
 
 /** A canvas stand-in: width × height pixels, black where `ink(x, y)` says so, transparent elsewhere (paper). */
 const paper = (w: number, h: number, ink: (x: number, y: number) => boolean): PixelSource => ({
@@ -68,4 +68,15 @@ test('the older printers get the same picture as ESC * bands 24 dots high, a col
 test('glued parts keep their order and nothing is lost', () => {
   assert.deepEqual([...concat([1, 2], new Uint8Array([3]), [], [4, 5])], [1, 2, 3, 4, 5]);
   assert.equal(concat().length, 0);
+});
+
+test('the picture for the Windows driver is the same dots as ESC/POS, with no commands: rows of ceil(w/8) bytes, 1 = black', () => {
+  const src = paper(10, 3, (x, y) => (x === 0 && y === 0) || (x === 9 && y === 2));
+  const p = packBits(src);
+  assert.deepEqual([p.width, p.height], [10, 3]);
+  assert.equal(p.bits.length, 2 * 3, '10 dots are 2 bytes a row');
+  assert.deepEqual([...p.bits], [0x80, 0, 0, 0, 0, 0x40]);
+  // exactly the rows the raster strip carries after its 8-byte header
+  const r = raster(src);
+  assert.deepEqual([...p.bits], [...r.slice(8)]);
 });
