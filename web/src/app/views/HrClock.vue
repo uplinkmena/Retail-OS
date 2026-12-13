@@ -92,7 +92,7 @@ async function camera() {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 960 } }, audio: false });
     if (video.value) { video.value.srcObject = stream; await video.value.play().catch(() => undefined); }
     camLive.value = true;
-  } catch { camWhy.value = t('مقدرناش نفتح الكاميرا. اسمح للبرنامج يستخدمها، والبصمة هتتسجل من غير صورة لحد كده.'); }
+  } catch (e: any) { camWhy.value = e?.name === 'NotFoundError' ? t('مفيش كاميرا متوصلة بالجهاز ده. البصمة بتتسجل من غير صورة، ولو وصّلت كاميرا افتح الشاشة تاني.') : t('مقدرناش نفتح الكاميرا. اسمح للبرنامج يستخدمها، والبصمة هتتسجل من غير صورة لحد كده.'); }
 }
 function snap(): Promise<Blob | null> {
   const v = video.value;

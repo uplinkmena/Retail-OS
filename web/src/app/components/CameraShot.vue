@@ -35,7 +35,7 @@ async function start() {
     await nextTick();
     if (video.value) { video.value.srcObject = stream; await video.value.play().catch(() => undefined); }
     live.value = true;
-  } catch { why.value = t('مقدرناش نفتح الكاميرا. اسمح للبرنامج يستخدمها، أو اختار صورة من الملفات.'); }
+  } catch (e: any) { why.value = e?.name === 'NotFoundError' ? t('مفيش كاميرا متوصلة بالجهاز ده. اختار صورة من الملفات.') : t('مقدرناش نفتح الكاميرا. اسمح للبرنامج يستخدمها، أو اختار صورة من الملفات.'); }
 }
 function flip() { front.value = !front.value; void start(); }
 function close() { stop(); emit('close'); }

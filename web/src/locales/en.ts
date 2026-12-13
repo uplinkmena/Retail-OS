@@ -9289,4 +9289,7 @@ export const en: Record<string, string> = {
 "الرسالة مقفولة": "the message is switched off",
 "رسالة القسيمة مش موجودة": "the payslip message is missing",
 "رسالة القسيمة مقفولة": "the payslip message is switched off",
+"الموارد البشرية": "Human resources",
+"مفيش كاميرا متوصلة بالجهاز ده. البصمة بتتسجل من غير صورة، ولو وصّلت كاميرا افتح الشاشة تاني.": "No camera is connected to this device. Punches are recorded without a photo; if you connect one, open the screen again.",
+"مفيش كاميرا متوصلة بالجهاز ده. اختار صورة من الملفات.": "No camera is connected to this device. Choose a photo from your files.",
 };

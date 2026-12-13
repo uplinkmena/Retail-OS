@@ -194,5 +194,5 @@ onMounted(async () => {
 .sa-day .num{text-align:end}
 .sa-selfie{display:flex;flex-direction:column;align-items:center;gap:6px}
 .sa-selfie img{width:160px;height:160px;border-radius:50%;object-fit:cover;border:3px solid var(--brand)}
-.sa-ok{width:64px;height:64px;border-radius:50%;background:var(--good);color:#fff;display:grid;place-items:center}
+.sa-ok{width:64px;height:64px;border-radius:50%;background:var(--ok);color:#fff;display:grid;place-items:center}
 </style>

@@ -60,7 +60,7 @@ async function api(jar, method, path, body) {
   // ---- the menu and today's board
   await go('/hr', 3500);
   const menu = await page.evaluate(() => [...document.querySelectorAll('nav a, aside a')].map((a) => a.textContent.trim()).join('|'));
-  ok(/الحضور النهارده/.test(menu) && /البصمات/.test(menu) && /شاشة الحضور/.test(menu) && /إعدادات الحضور/.test(menu), 'the side menu has the «الموظفين» group');
+  ok(/الحضور النهارده/.test(menu) && /البصمات/.test(menu) && /شاشة الحضور/.test(menu) && /إعدادات الحضور/.test(menu), 'the side menu has the «الموارد البشرية» group');
   let t = await body();
   ok(/سارة محمود/.test(t) && /عمر خالد/.test(t) && /غايبين/.test(t), 'the board lists the staff with today\'s counts');
   await page.screenshot({ path: `${OUT}/hr-1-board.png` });

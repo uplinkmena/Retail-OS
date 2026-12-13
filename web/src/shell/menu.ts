@@ -238,7 +238,7 @@ export function useMenu() {
       { to: '/used/reports', label: t('التقارير'), icon: 'chart', perm: 'used.view', mod: 'used_goods' },
     ].filter((i) => (!i.perm || i.perm.split('|').some(can)) && (!i.mod || hasModule(i.mod))) },
     // staff & attendance: every kind of shop
-    { label: t('الموظفين'), items: [
+    { label: t('الموارد البشرية'), items: [
       { to: '/hr', label: t('الحضور النهارده'), icon: 'clock', perm: 'hr.view', mod: 'hr' },
       { to: '/hr/staff', label: t('الموظفين'), icon: 'users', perm: 'hr.view', mod: 'hr' },
       { to: '/hr/attendance', label: t('البصمات'), icon: 'camera', perm: 'hr.view', mod: 'hr' },
